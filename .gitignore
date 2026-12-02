@@ -1,0 +1,30 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+coverage/
+
+# 本地日志与环境配置
+*.log
+*.local
+.env
+.env.*
+!.env.example
+
+# 历史旧原型（仓外只读参考，不纳入正式代码仓）
+prototypes/
+
+# 本地验收截图 / trace / 仓外凭证
+.local-evidence/
+.secrets/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 系统与编辑器杂项
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,56 @@
+#!/bin/sh
+commit_msg_file=$1
+
+if [ ! -f "$commit_msg_file" ]; then
+  echo "错误: 未找到提交信息文件: $commit_msg_file" >&2
+  exit 1
+fi
+
+if command -v node >/dev/null 2>&1; then
+  node -e '
+const fs = require("fs");
+const raw = fs.readFileSync(process.argv[1], "utf8");
+const lines = raw.split(/\r?\n/);
+const firstLine = (lines.find((l) => l.trim().length > 0 && !l.trim().startsWith("#")) || "").trim();
+
+if (!firstLine) {
+  console.error("错误: 提交信息不能为空。");
+  process.exit(1);
+}
+
+// Allow Git auto-generated revert / fixup / squash headers when needed
+if (/^(Revert |fixup! |squash! )/.test(firstLine)) {
+  process.exit(0);
+}
+
+const m = firstLine.match(/^(feat|fix|docs|style|refactor|perf|test|chore|revert|build|ci)(\([a-z0-9/_-]+\))?: (.+)$/);
+if (!m) {
+  console.error("错误: 提交信息格式不符合规范。");
+  console.error("正确格式: <type>(<scope>): <中文简述>  （scope 可选）");
+  console.error("允许 type: feat | fix | docs | style | refactor | perf | test | chore | revert | build | ci");
+  console.error("示例: feat(market): 新增跨城特产行情传闻卡片");
+  process.exit(1);
+}
+
+const subject = m[3].trim();
+const charLen = [...subject].length;
+if (charLen < 1 || charLen > 50) {
+  console.error(`错误: <subject> 长度须为 1~50 个字符（当前 ${charLen} 个字符）：${subject}`);
+  process.exit(1);
+}
+
+if (/[.。]$/.test(subject)) {
+  console.error(`错误: <subject> 末尾不要加句号：${subject}`);
+  process.exit(1);
+}
+' "$commit_msg_file"
+  exit $?
+fi
+
+# Fallback if node is unavailable
+first_line=$(grep -v '^#' "$commit_msg_file" | grep -v '^[[:space:]]*$' | head -n 1 | tr -d '\r')
+if ! printf '%s\n' "$first_line" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|chore|revert|build|ci)(\([a-z0-9/_-]+\))?: .+'; then
+  echo "错误: 提交信息格式须为 <type>(<scope>): <中文简述>" >&2
+  exit 1
+fi
+exit 0
