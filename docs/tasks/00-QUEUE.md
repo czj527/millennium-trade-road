@@ -22,7 +22,7 @@
 | Task ID | 任务主题 | 执行端 | 分配分支 | 当前状态 | 工单 / 依据入口 |
 | --- | --- | --- | --- | --- | --- |
 | `TASK-20261202-01` | 归档旧仓并建立新仓、`GDD-001` 与 `ARCH-001` 基线 | Antigravity | `main / dev` | 已完成 | [ledger.html](../ledger.html) |
-| `TASK-20261209-01` | 升级 v2.0 双平台异步工作流、门禁、冒烟、Amux 生图与开单脚手架 | Antigravity | `chore/async-studio-v2` | 待合入 `dev` | [ledger.html](../ledger.html) |
+| `TASK-20261209-01` | 升级 v2.0 双平台异步工作流、门禁、冒烟、Amux 生图与开单脚手架 | Antigravity | `chore/async-studio-v2` | 已完成（已合入 `dev`） | [ledger.html](../ledger.html) |
 | `TASK-20261209-02` | Phase 0：搭建纯无头框架骨架、DSL 运行器与 `_seed-minimal` 种子包 | 计划派单 Zcode | `feat/phase0-seed-framework` | 待开工单（`BRIEF`） | [ARCH-001 第六节](../architecture/ARCH-001-数据驱动框架与内容填充规范.md) |
 
 > **快捷开单脚手架**：在 PowerShell 运行 `.\scripts\New-TaskBrief.ps1 -TaskId TASK-20261209-02 -Slug phase0-seed-framework -Title "Phase 0 纯无头框架骨架与种子包" -CreateBranch` 可一键生成工单骨架与分支。
