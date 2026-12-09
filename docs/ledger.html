@@ -666,8 +666,32 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-02 11:30 +08:00",
+    "updatedAt": "2026-12-09 12:40 +08:00",
     "tasks": [
+      {
+        "id": "TASK-20261209-01",
+        "title": "移植并升级 v2.0 双平台异步工作室规范、静态门禁、Amux 生图与开单脚本",
+        "reqCode": "async-studio-v2",
+        "date": "2026-12-09",
+        "dateLabel": "2026-12-09",
+        "level": "规范",
+        "category": "工程基建",
+        "status": "待合入",
+        "statusGroup": "待验收",
+        "worktree": "分支 chore/async-studio-v2（待确认线性合入 dev）",
+        "modules": ["workflow/ci", "geo/art"],
+        "summary": "适配 Antigravity(Gemini Pro) 策划/总控 + Zcode(DeepSeek) 白天异步编码 + 晚间 10 分钟实玩验收模式：更新 AGENTS.md v2.0、CLAUDE.md、00-QUEUE、ART_BIBLE 与 01~04 手册；新增 check_repo.mjs、smoke_playtest.mjs、支持 --trim --resize 与每日 180 次熔断的 Amux 生图 CLI (gen_art.py + process_art.py) 及一键开单脚本 New-TaskBrief.ps1；离线配置 .secrets/art.env。",
+        "verification": "node scripts/check_repo.mjs 通过；gen_art.py --dry-run 与离线 --postprocess-only 压缩验证通过；New-TaskBrief.ps1 PowerShell 语法解析与 py_compile 通过。",
+        "opsNote": "本地凭证仅存在于 .secrets/art.env（已在 .gitignore 忽略）；CI 已更新为无条件先跑 check_repo.mjs。",
+        "commits": [
+          { "branch": "chore/async-studio-v2", "shas": ["HEAD"], "note": "待晚间确认合入 dev 并推送 origin/dev" }
+        ],
+        "docs": [
+          { "label": "工程规范入口 AGENTS.md", "href": "../AGENTS.md" },
+          { "label": "白天异步队列 00-QUEUE.md", "href": "./tasks/00-QUEUE.md" },
+          { "label": "美术圣经 ART_BIBLE.md", "href": "./architecture/ART_BIBLE.md" }
+        ]
+      },
       {
         "id": "TASK-20261202-01",
         "title": "归档旧原型仓并初始化《千禧淘金路》新仓、核心设计案与数据驱动框架规范",

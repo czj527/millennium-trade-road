@@ -4,37 +4,37 @@
 
 ## 当前项目阶段
 
-- **状态**：立项与核心设计/架构基线已留档（`v0.1.0-docs`），**待启动 Phase 0 最小可运行框架搭建**。
-- **前序原型归档**：早期探索原型已只读归档于 `czj527/globe-flippers`（Tag `v0.1.0`），本仓直接继承其最核心的 2,030 座中国真实城镇编译底库（`public/data/`）与成熟的双分支/多 Agent 工程治理规范，以零历史代码包袱轻装启航。
+- **工程治理与工具链**：已完成 **v2.0 双平台异步游戏工作室**升级（Antigravity 定设计/契约/美术方向 + 白天 **Zcode / DeepSeek** 异步实施与硬门禁 + 晚间实玩验收），并接入 Amux 双生图模型管线。
+- **代码进度**：立项设计案与架构规范（`v0.1.0-docs`）已就绪，即将启动 **Phase 0 最小可运行框架搭建**。
+- **前序原型归档**：早期探索原型已只读归档于 `czj527/globe-flippers`（Tag `v0.1.0`），本仓直接继承其 2,030 座中国真实城镇编译底库（`public/data/`），以零历史包袱轻装启航。
 
 ## 核心文档索引
 
 | 文档 | 定位 |
 | :--- | :--- |
-| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 核心游戏设计案（2000–2020 四幕结构、五年纪事与终局双轨、四季天气、2,030 城风物考据、二十年 NPC 人脉与随身手机、完全可选人生支线、第一幕 Demo 边界） |
-| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 工程框架与内容填充契约（引擎零剧本硬编码架构、统一条件/效果 DSL、8 大内容槽位 TS Schema、10 条自动化 Content Linter 门禁与 Phase 0–3 施工路线） |
-| [AGENTS.md](AGENTS.md) | 仓库唯一工程规范入口、六条全局红线与按需文档路由 |
+| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | 工程规范正本（v2.0）、三方分工、六条全局红线与外部 Agent 双禁令 |
+| [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | 白天异步任务队列、Zcode 派单指令模板与任务目录索引 |
+| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 核心游戏设计案（2000–2020 四幕结构、五年纪事与终局双轨、四季天气、2,030 城风物、可选人生支线、第一幕 Demo 边界） |
+| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 数据驱动框架与 8 大内容槽位 TS Schema、统一 DSL、Content Linter 门禁与 Phase 0–3 路线 |
+| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | Direction A 暖色手账视觉圣经、零 Emoji 纪律与 Amux 双模型生图/裁切流程 |
 | [docs/ledger.html](docs/ledger.html) | 离线交互式项目任务总台账（浏览器直接打开） |
 
-## 仓库内置资产（已就绪）
-
-- `public/data/towns-cn.json`：全国 **2,030 座真实城镇**（T1=8, T2=83, T3=1939，0 缺失中文名，已校准天门/襄阳等历史地名误译）
-- `public/data/towns-us.json` & `towns-ru.json` & `countries-meta.json`：为远期跨地区 2000–2020 DLC 预留的地理底库
-- `scripts/build_world_data.py`：地理名录编译脚本
-- `scripts/New-TaskWorktree.ps1` & `Remove-TaskWorktree.ps1`：并发开发兄弟目录 worktree 脚本（`..\mtr-wt\<task>`）
-- `.githooks/commit-msg` & `.github/workflows/ci.yml`：中文规范提交钩子与 GitHub Actions 自动门禁
-
-## 后续启动开发（Phase 0 起手式）
-
-当你有时间启动开发时，按以下两步即可无缝开工：
+## 工具链与日常起步
 
 ```powershell
 # 1. 启用内置中文 commit-msg 格式校验钩子（首次克隆必跑）
 git config core.hooksPath .githooks
 
-# 2. 从 dev 检出 Phase 0 特性分支（或使用 New-TaskWorktree.ps1 开兄弟工作树）
-git checkout dev
-git checkout -b feat/phase0-seed-framework
-```
+# 2. 跑通仓内静态门禁（引擎纯净度 / 地理底库 / 资产体积 <=400KB / 无泄密追踪）
+node scripts/check_repo.mjs
 
-随后对照 [ARCH-001](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) 第六节，先搭建 `src/types/` + `src/engine/` 骨架与 `_seed-minimal` 最小种子包，跑通全流程与 `Content Linter` 后，再分批填充第一幕（2000–2005）内容。
+# 3. Phase 0 建立 package.json 后：
+#    pnpm run check   # 静态门禁 + Content Linter + Vitest + tsc + Vite 构建
+#    pnpm run smoke   # 无头 Playwright 自动跑通桌面/移动并截图至 .local-evidence/smoke/
+
+# 4. 一键新建白天派给 Zcode 的工单与分支
+.\scripts\New-TaskBrief.ps1 -TaskId TASK-20261209-02 -Slug phase0-seed-framework -Title "Phase 0 纯无头框架骨架与种子包" -CreateBranch
+
+# 5. 美术生图（先复制 .env.example 到 .secrets/art.env 填好凭证）
+python scripts/gen_art.py --help
+```

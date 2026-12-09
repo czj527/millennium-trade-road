@@ -5,30 +5,10 @@ on:
     branches:
       - main
       - dev
-    paths:
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'tsconfig.json'
-      - 'vite.config.ts'
-      - 'vitest.config.ts'
-      - 'src/**'
-      - 'tests/**'
-      - 'scripts/lint_content.ts'
-      - '.github/workflows/ci.yml'
   pull_request:
     branches:
       - main
       - dev
-    paths:
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'tsconfig.json'
-      - 'vite.config.ts'
-      - 'vitest.config.ts'
-      - 'src/**'
-      - 'tests/**'
-      - 'scripts/lint_content.ts'
-      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 concurrency:
@@ -37,7 +17,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Content Lint, Test & Build
+    name: Repo Guard, Typecheck, Content Lint, Test & Build
     runs-on: ubuntu-latest
 
     steps:
@@ -51,8 +31,16 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Phase 0 代码骨架尚未初始化，跳过构建与测试门禁。"
+            echo "Phase 0 代码骨架尚未初始化，先仅运行仓库静态门禁。"
           fi
+
+      - name: Setup Node.js for repo guard
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run static architecture, geo & asset guards
+        run: node scripts/check_repo.mjs
 
       - name: Setup pnpm
         if: steps.check_pkg.outputs.exists == 'true'
@@ -60,7 +48,7 @@ jobs:
         with:
           version: 11
 
-      - name: Setup Node.js
+      - name: Setup Node.js (pnpm cache)
         if: steps.check_pkg.outputs.exists == 'true'
         uses: actions/setup-node@v4
         with:

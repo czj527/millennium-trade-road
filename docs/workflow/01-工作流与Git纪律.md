@@ -1,90 +1,63 @@
-# 01｜工作流与 Git 纪律（v1.0）
+# 01｜工作流与 Git 纪律（v2.0）
 
-> 借鉴 MMM `v1.2` 双卡点与线性历史规范，适配《千禧淘金路 / Millennium Trade Road》单仓私有 GitHub 工程。
+> 面向 **Antigravity（制作人/审阅）+ Zcode/DeepSeek（白天异步编码）+ 晚间人类拍板** 的单仓双分支 Git 流程。
 
 ---
 
-## 1. 分支模型（`main` / `dev` + 短命特性分支）
+## 1. 分支模型（`main` / `dev` + 单任务短命分支）
 
-| 分支 | 定位 | 保护与合入规则 |
+| 分支 | 定位 | 权限与合入规则 |
 | --- | --- | --- |
-| `main` | 稳定可玩里程碑基线 | 只接受来自已充分验收 `dev` 的线性快进合入；合入后打语义化 Tag（如 `v0.1.0`、`v0.2.0`）；**严禁直接开发或直推** |
-| `dev` | 日常集成主干 | 各 S / M / L 任务完成并验证后，先 `rebase dev` 再 `--ff-only` 线性合入；Push 自动触发 GitHub Actions CI（`pnpm test` + `pnpm run build`） |
-| `feat/<task>` / `fix/<task>` / `docs/<task>` / `chore/<task>` | 单任务开发分支 | 从最新 `dev` 检出，单任务闭环后线性合入 `dev` 并按需清理 |
+| `main` | 稳定可玩里程碑基线 | 仅接受已验收 `dev` 的 `--ff-only` 快进合入并打 Tag（如 `v0.1.0-docs`、`v0.2.0-phase0`）；**严禁直开发或直推** |
+| `dev` | 日常集成主干 | 每晚人类确认无误后，由特性分支 `rebase dev` + `--ff-only` 线性合入；Push 自动触发 GitHub Actions CI |
+| `feat/<task>` / `fix/<task>` / `chore/<task>` | 单任务开发分支 | 从最新 `dev` 检出，白天交由 Zcode/DeepSeek 实施并在该分支提交 |
 
 ---
 
 ## 2. 普通分支 vs 兄弟目录 Worktree
 
-1. **常规 S 级修改 / 单线功能开发**：
+1. **绝大多数单线白天任务**：直接从最新 `dev` 切出短命分支（或直接用 `New-TaskBrief.ps1 -CreateBranch` 一键建分支）：
    ```powershell
    git checkout dev
    git pull --ff-only origin dev
-   git checkout -b fix/mobile-topbar-wrap
+   git checkout -b feat/phase0-seed-framework
    ```
-2. **M / L 并行或主工作区保持运行（如 `pnpm dev` 常驻 `5173`）**：
-   使用仓内配套脚本在兄弟目录 `..\mtr-wt\<task>` 创建隔离工作树，避免污染当前未提交状态或与兄弟目录共享同一仓库元数据：
+2. **主工作区保持运行调试或需并发开发**：使用脚本在兄弟目录 `..\mtr-wt\<task>` 开独立 worktree（注意另起 Vite 时错开默认端口）：
    ```powershell
-   # 开启独立 worktree（自动基于 dev 建分支 feat/<TaskName>）
-   .\scripts\New-TaskWorktree.ps1 -TaskName story-chapter-2 -InstallDeps
-
-   # 完成后在确认无未提交改动的前提下安全回收（保留分支与 docs/tasks 记录）
-   .\scripts\Remove-TaskWorktree.ps1 -TaskName story-chapter-2
+   .\scripts\New-TaskWorktree.ps1 -TaskName phase0-seed-framework
+   # 验完合入后再安全回收：
+   .\scripts\Remove-TaskWorktree.ps1 -TaskName phase0-seed-framework
    ```
-   - 严禁多人/多 Agent 在同一目录并行写同一批文件；若在 `..\mtr-wt\` 下另起 Vite，注意 `--port` 错开默认的 `5173`。
 
 ---
 
-## 3. Git 提交规范（中文 Subject + 原子提交）
+## 3. 中文提交规范（全平台统一钩子）
 
-仓库已内置 [`.githooks/commit-msg`](../../.githooks/commit-msg) 钩子，首次在某台机器克隆或初始化后执行一次即可启用本地强校验：
-
+首次在某台机器克隆后运行一次：
 ```powershell
 git config core.hooksPath .githooks
 ```
-
-### 提交格式
-```text
-<type>(<scope>): <中文简述>
-
-[可选正文：说明动机、公式调整原因或与旧行为差异，每行建议不超过 72 字符]
-
-[可选页脚：BREAKING CHANGE / Closes #issue]
-```
-
-- **必填 `<type>`**：`feat` | `fix` | `docs` | `style` | `refactor` | `perf` | `test` | `chore` | `revert` | `build` | `ci`
-- **推荐游戏 `<scope>`**：
-  - `core`：全局框架与入口配置
-  - `engine`：纯仿真引擎、时钟、寻路与状态流转
-  - `market`：定价公式、供需库存、黑市与特产委托
-  - `map`：MapLibre 图层、拾取与路线可视化
-  - `ui`：抽屉、弹窗、列表、响应式布局与主题样式
-  - `story`：开篇/章节剧情、NPC 好感与对话事件
-  - `content`：商品/载具/地契/奇遇数据表
-  - `geo`：2,030 城镇地理名录编译与省市修正
-  - `art`：WebP 资产管线与 manifest
-  - `save`：存档字段、版本迁移与兼容性
-  - `test` / `docs` / `ci` / `workflow`
-- **`<subject>` 硬规定**：**统一使用中文**，长度 `1~50` 字符，**末尾不加句号**，做到“一次提交只做一件事”。
-  - 合法示例：`feat(market): 新增跨城特产行情传闻卡片`
-  - 合法示例：`fix(map): 修复高分屏下小城镇点击拾取偏移`
-  - 非法示例：`feat: update market.`（英文/带句号，会被钩子拦截）
+[`.githooks/commit-msg`](../../.githooks/commit-msg) 对所有平台（Antigravity、Zcode、命令行）强制校验：
+- 格式：`<type>(<scope>): <中文简述>`
+- `type`：`feat` | `fix` | `docs` | `style` | `refactor` | `perf` | `test` | `chore` | `revert` | `build` | `ci`
+- 常用 `scope`：`core` | `dsl` | `engine` | `market` | `travel` | `weather` | `npc` | `life` | `scenario` | `map` | `ui` | `phone` | `audio` | `geo` | `lore` | `art` | `save` | `lint` | `test` | `docs` | `ci` | `workflow`
+- `subject` 必须用中文、长度 `1~50` 字符、**末尾不加句号**。
 
 ---
 
-## 4. 线性合入与双卡点规则（重要）
+## 4. 外部 Agent 双禁令与晚间合入卡点
 
-1. **禁止产生 `merge commit`**：
-   ```powershell
-   # 1) 在特性分支上对齐最新 dev
-   git checkout feat/story-chapter-2
-   git rebase dev
-
-   # 2) 切回 dev 线性快进合入（严禁普通 merge）
-   git checkout dev
-   git merge --ff-only feat/story-chapter-2
-   ```
-2. **两道停下询问卡点**：
-   - **卡点 A（合入 `dev` / `main` 前）**：必须先确认本地 `pnpm test` 与 `pnpm run build` 全绿（M/L 须含独立验收结论），然后**停下来请用户明确确认**再执行 `rebase` + `--ff-only`；
-   - **卡点 B（`git push` 到 GitHub 前）**：推送 `origin/dev` 或 `origin/main` 与 Tag 前，**必须再次停下来请用户确认**（除非用户当次已明确一次性授权两步）。
-   - 严禁 `--force` 强推 `main` 或 `dev`。
+1. **外部编码 Agent（Zcode / DeepSeek）双禁令**：
+   - **只能**在分配的任务分支提交，**严禁**切回 `dev`/`main` 执行合并；
+   - **严禁**主动执行 `git push`；
+   - 交卷前必须跑通 `node scripts/check_repo.mjs`（Phase 0 起为 `pnpm run check`；改 UI/地图加跑 `pnpm run smoke`）。
+2. **晚间人类终审双卡点**：
+   - 先确认 `REPORT.md` 门禁全绿 + 截图/实玩正常；
+   - 经你确认后执行线性合入（禁止 `merge commit`）：
+     ```powershell
+     git checkout feat/<task>
+     git rebase dev
+     git checkout dev
+     git merge --ff-only feat/<task>
+     ```
+   - 再次确认后执行 `git push origin dev`（里程碑时再快进 `main` 并打 Tag 推送）。
