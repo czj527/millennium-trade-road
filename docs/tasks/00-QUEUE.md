@@ -24,6 +24,7 @@
 | `TASK-20261202-01` | 归档旧仓并建立新仓、`GDD-001` 与 `ARCH-001` 基线 | Antigravity | `main / dev` | 已完成 | [ledger.html](../ledger.html) |
 | `TASK-20261209-01` | 升级 v2.0 双平台异步工作流、门禁、冒烟、Amux 生图与开单脚手架 | Antigravity | `chore/async-studio-v2` | 已完成（已合入 `dev`） | [ledger.html](../ledger.html) |
 | `TASK-20261209-02` | Phase 0A：纯无头引擎骨架、DSL、`_seed-minimal` 种子包与门禁 | Zcode（DeepSeek-V4.1-Flash）实施 + Antigravity（Neon）终审收口 | `feat/phase0a-engine-seed` | 已完成（已合入 `dev`） | [BRIEF.md](./TASK-20261209-02-phase0a-engine-seed/BRIEF.md) · [REPORT.md](./TASK-20261209-02-phase0a-engine-seed/REPORT.md) |
-| `TASK-20261210-01` | Phase 0B：极简可玩壳（MapLibre 舆图 + 手账 + 黑白手机 + 音效） | Antigravity（Neon 视觉骨架 / Hydrogen 联调主导；次级面板按需拆小单派 Zcode） | `feat/phase0b-playable-shell` | 待开工（下一单） | [ARCH-001 第六节](../architecture/ARCH-001-数据驱动框架与内容填充规范.md) |
+| `TASK-20261210-01` | Phase 0B：极简可玩壳（MapLibre 舆图 + 手账 + 黑白手机 + 音效） | Antigravity `/swarm`（Neon 主视觉 / Opus 5.5 图标与手机试点 / Hydrogen 脚手架·地图·QA，第 3 轮 429 热切 Hydrogen 收尾） | `feat/phase0b-playable-shell` | 已完成（已合入 `dev`） | [BRIEF.md](./TASK-20261210-01-phase0b-playable-shell/BRIEF.md) · [REPORT.md](./TASK-20261210-01-phase0b-playable-shell/REPORT.md) |
+| `TASK-20261210-02` | Phase 1 前置：《文案圣经》+ `lint:content` 去 AI 味预警 + Nano Banana 3 首张盲测 + `cn-2000` 骨架 | Antigravity（Neon 定调/文案圣经 + `image-generator` 盲测；Zcode 仅承接词表脚本与客观数据槽位） | `feat/phase1-cn2000-prep` | 待开工（下一单） | [GDD-001](../design/GDD-001-千禧淘金路核心设计案.md) · [ART_BIBLE.md](../architecture/ART_BIBLE.md) |
 
 > **快捷开单脚手架**：在 PowerShell 运行 `.\scripts\New-TaskBrief.ps1 -TaskId TASK-20261209-02 -Slug phase0-seed-framework -Title "Phase 0 纯无头框架骨架与种子包" -CreateBranch` 可一键生成工单骨架与分支。

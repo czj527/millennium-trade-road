@@ -120,4 +120,10 @@ dist/assets/index-Ct8Iow8o.js                1,496.66 kB │ gzip: 430.32 kB
 
 - **未验（本轮随机触发未命中）**：`EventModal`（4 趟随机未抽中道路事件）与 NPC 人情技能实际触发（当前交情 `尚欠火候`）；将在 Phase 1 扩大事件池或专项单测中继续覆盖。
 - **未验（云端环境）**：GitHub Actions Ubuntu / Node 22 CI 待分支合入并推送后复核。
-- **分支纪律**：本轮所有改动已整理为 `feat/phase0b-playable-shell` 上单笔提交，未合并 `dev`/`main`，未执行 `git push`。
+- **未验（交互与感官）**：WebAudio 真实扬声器出声未人工耳听（无头 0 报错）；移动端底栏展开态未单独留图。
+
+## 5. 主控终审与合入记录（2026-12-09）
+
+- **合入方式**：经制作人拍板后，将 `feat/phase0b-playable-shell`（`936e89f`，25 文件 `+10554/-8`）**线性快进（`--ff-only`）合入本地 `dev`**（无 merge commit，暂未推送 `origin/dev`）。
+- **模型调度备忘**：`phone-icons` 初始使用 `Claude Opus 5.5 (Medium)` 产出 `Icons.tsx`、`PhoneDrawer.tsx`、`phone.css` 并完成首轮 `useMemo` 修复；第 3 轮修改 1 行天线顶距 CSS 时触发第三方 `RESOURCE_EXHAUSTED (429)`，已热切至 `Gemini 4 Hydrogen (High)` 无损收尾。
+- **同步更新**：已在 `docs/architecture/ART_BIBLE.md`、`AGENTS.md`、`docs/workflow/04-游戏技术基线与踩坑清单.md` 登记双通道生图（Antigravity 内置 `image-generator` / Nano Banana 3 + Amux `gpt-image-2.6`）、Opus 5.5 额度边界与 Phase 0B MapLibre/状态变更踩坑，并同步更新 `docs/PROGRESS.md`、`docs/tasks/00-QUEUE.md` 与 `docs/ledger.html`。

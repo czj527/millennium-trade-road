@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | **策划 / 主程 / 美术总监 / 文案总编剧** | Antigravity（**Gemini 4 Neon**） | 维护 `GDD-001` / `ARCH-001` / `ART_BIBLE.md` / `WRITING_BIBLE.md`、冻结 `src/types/` 与核心验收测试骨架、写 `BRIEF.md`、**搭首版 UI 视觉骨架**、**主笔核心剧情/NPC/拜年/纪事文案**、审 diff 并输出合入前终审简报 | — |
 | **联调执行 / 文案副笔** | Antigravity（**Gemini 4 Hydrogen**） | 复杂交互接线与 MapLibre 拾取、Playwright `smoke` 截图联调与终端排障、晚间在线小步快跑迭代；照《文案圣经》**每次 10–15 条小批次**扩写日常事件、新闻与重点城市风物志 | 禁止大批量一口气生成上百条同质化文案 |
+| **可选视觉单品专员（按需）** | Antigravity `/swarm`（**Claude Opus 5.5 Medium**） | 仅在 1–2 轮可一次性定型的聚焦 UI/SVG 视觉单品上点状使用（如复古手机外壳、成套矢量图标） | 第三方额度极紧（实测约 2 轮后触发 `429`，且面板余量显示可能滞后）；严禁分配多轮联调或长返工任务 |
 | **白天异步施工工程师** | 外部工具 **Zcode（DeepSeek-V4.1-Flash）** | 按 `BRIEF.md` 在指定分支实施规格明确的引擎/工具代码、单测、**把 Gemini 定稿文案录入 TS 内容槽位**、整理客观地理/特产事实初表、跑通门禁并回填 `REPORT.md` | **严禁直接撰写或改写玩家可见的剧情/对话/风物/短信文案**；禁止自定玩法/公式、禁止越权改目录、禁止合并 `dev`/`main` 或 `git push` |
 | **玩家 & 终审人** | 你本人 | 仅在「派单前」「合入前」两个刹车点看《1 分钟人话速览》拍板，阶段试玩核心手感与文案去 AI 味，掌握合并与推送权 | — |
 
@@ -35,7 +36,7 @@
 | `src/engine/` | 纯确定性无头仿真引擎（历法、天气、双层定价、三层物流、隐性 NPC 人脉、可选人生支线、五年纪事、存档与 Bot 压测） | **严禁引入** `react`、`react-dom`、`maplibre-gl`、`../ui/`、`../map/`、`../audio/` 或访问 `window.`/`document.`；**严禁硬编码**特定剧本/人物/年份逻辑（全部由 `ScenarioPack` + DSL 驱动） |
 | `src/content/scenarios/` | 数据驱动剧本内容包（`_seed-minimal/` 空壳种子、`cn-2000/` 中国篇等） | 严格遵循 `ARCH-001` 8 大槽位契约并通过 `Content Linter` 门禁 |
 | `src/map/` & `src/ui/` & `src/audio/` | MapLibre GL 现代地理舆图、随时代演进的手账/手机 UI 与 WebAudio 音效层 | 消费引擎接口与内容表；**严禁系统原生 Emoji 充当游戏图标**；杜绝高频全树无意义重渲染 |
-| `public/data/` & `public/assets/` | 编译后的城镇地理底库、分省风物库（`towns-lore.json`）与统一矢量/WebP 美术资产 | `towns-cn.json`（2,030 城）由 `build_world_data.py` 编译；增补图片须经 `gen_art.py` + `process_art.py` 控体 ≤400 KB |
+| `public/data/` & `public/assets/` | 编译后的城镇地理底库、分省风物库（`towns-lore.json`）与统一矢量/WebP 美术资产 | `towns-cn.json`（2,030 城）由 `build_world_data.py` 编译；增补图片走双通道（Antigravity 内置 `image-generator` / Nano Banana 3 主力精修，或 `gen_art.py` 调 Amux `gpt-image-2.6` 批量/动图兜底）并统一裁边压至 WebP ≤400 KB |
 | `tests/` & `scripts/lint_content.ts` | Vitest 单元测试、经济硬不变量、Content Linter 10 条门禁与无头 Bot 压测 | 凡改经济公式、槽位契约、存档字段或批量填内容，必须保证门禁全绿 |
 | `docs/` | `PROGRESS.md`、`design/GDD-*`、`architecture/ARCH-*` & `ART_BIBLE.md`、`workflow/01..05`、`tasks/00-QUEUE.md` & `<id>/BRIEF+REPORT`、`ledger.html` | 严禁写入真实密钥；每完成一单更新 `REPORT.md`、`docs/PROGRESS.md` 与 `docs/ledger.html` |
 | `.secrets/` · `.local-evidence/`（忽略） | 本地 API 密钥（`art.env`）、无头冒烟截图与配额记录（已入 `.gitignore`） | **严禁提交或泄露任何真实密钥** |
@@ -72,7 +73,7 @@
 | [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | 白天异步任务队列与 Zcode 起手指令模板 | 派发或领取新任务时 |
 | [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 2000–2020 四幕设计、五年纪事、四季天气、2,030 城风物、第一幕 Demo 边界 | 启动玩法设计、内容填充或规划前 |
 | [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 引擎与内容解耦拓扑、DSL 契约、8 大槽位 TS Schema、Content Linter 与 Phase 0–3 | 搭建 Phase 0 框架或编写任意内容槽位前 |
-| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | Direction A 去 AI 味视觉圣经、零 Emoji 原则与 Amux 双模型生图/裁切流程 | 新增或精修美术/图标/立绘前 |
+| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | Direction A 去 AI 味视觉圣经、零 Emoji 原则与双通道生图（Nano Banana 3 + Amux `gpt-image-2.6`）/ Opus 5.5 选型 | 新增或精修美术/图标/立绘前 |
 | [docs/workflow/01-工作流与Git纪律.md](docs/workflow/01-工作流与Git纪律.md) · [02](docs/workflow/02-阶段开发与独立验收.md) · [03](docs/workflow/03-可复制模板.md) | 分支与 worktree 纪律、白天异步+晚间验收闭环、`BRIEF`/`REPORT`/`GDD` 可复制模板 | 建分支、开单、写回执或合并前 |
 | [docs/workflow/04-游戏技术基线与踩坑清单.md](docs/workflow/04-游戏技术基线与踩坑清单.md) | 经济约束、MapLibre 拾取兜底、存档兼容、门禁与 Amux 生图 CLI 技术基线 | 改动核心系统或排障前 |
 | [docs/workflow/05-L级大型任务与Swarm协作规范.md](docs/workflow/05-L级大型任务与Swarm协作规范.md) | 大版本分型、契约冻结与 Swarm 护栏 | 评估跨省批量考据或后三幕大版本前 |

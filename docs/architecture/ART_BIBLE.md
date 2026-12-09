@@ -1,6 +1,7 @@
-# 《千禧淘金路》美术圣经与生图管线（`ART_BIBLE.md`）
+# 《千禧淘金路》美术圣经与双通道生图管线（`ART_BIBLE.md`）
 
-> 核心理念：**去 AI 塑料感、零系统 Emoji、70% 靠工程配色/排版/矢量线条 + 30% 靠“参考图锚定 + 原生透明 WebP + 标准化裁切压缩”**。
+> 核心理念：**去 AI 塑料感、零系统 Emoji、70% 靠工程配色/排版/矢量线条 + 30% 靠“参考图锚定 + 原生透明资产 + 标准化裁切压缩”**。
+> 生产工具：**Antigravity 内置 `image-generator`（Nano Banana 3，2026-12-08 发布）** + **Amux CLI `gpt-image-2.6`（`flare` / `sunburst`）** 双通道互补；UI 代码与手工矢量单品可选 `Claude Opus 5.5 (Medium)` 点状攻坚。
 
 ---
 
@@ -22,7 +23,21 @@
 
 ---
 
-## 二、Amux 双模型选型与参数速查
+## 二、双通道生图与视觉模型选型速查
+
+### 2.1 双通道总览（按场景互补选用）
+
+| 工具 / 通道 | 模型 | 突出强项 | 成本与调用方式 | 推荐负责资产 | 当前核验状态 |
+| --- | --- | --- | --- | --- | --- |
+| **Antigravity 内置 `image-generator` 子代理** | **Google Nano Banana 3**（2026-12-08 发布） | 对象级局部编辑、**3–6 层图层拆分**、多轮角色/画风一致性、原生透明 RGBA PNG 与**分层 SVG**、最高 8K 放大 | 直接由 Antigravity 发起子代理调用，走当前套餐生图额度，交互精修零配置 | **主力精修**：7 大 NPC / 主角跨 20 年同脸演进立绘、16:9 五年纪事插画（可利用分层做微视差）、关键商品母版参考图 | 公开能力已核实；**本机账号首张实测待跑**（启用前先出 1 张到 `.local-evidence/` 确认透明底与分层回传形态） |
+| **Amux 网关 CLI（`scripts/gen_art.py`）** | **OpenAI `gpt-image-2.6`**（`flare` / `sunburst`） | `flare` 出图快、`sunburst` 细节稳、支持**原生透明 WebP** 与**原生动态 GIF**、支持 1~16 张 `--ref` | 本地调 `https://gateway.amux.ai/v1`（密钥在 `.secrets/art.env`），**$0.01/张**，自带 **180 次/日**配额熔断与 `--trim --resize` | **批量 / 备选**：大批量商品脚本跑图、需要轻量动态 GIF 时、或 Antigravity 生图额度紧张时兜底 | `--dry-run` 与离线 `--postprocess-only` 已通 |
+| **Antigravity `/swarm` 代码视觉专员（非生图）** | **Claude Opus 5.5 (`medium`)** | 纯代码 `1.5px` 手绘风 SVG 图标集、复古硬件 CSS 外壳与排版质感极强 | 仅在 `/swarm` 中按需临时指定 1 个聚焦切片 | **点状精修**：Phase 0B 已用其产出 47 枚图标与 `MTR-2000` 绿屏随身机；后续可用于塞班/智能机外壳等关键单品 | **已实测（第三方额度极紧）**：约 2 轮主力写码/修 bug 后第 3 轮即触发 `429`（约 4.5h 重置），且 `swarm models` 百分比可能滞后于实时耗尽；**严禁分配多轮联调或长任务** |
+
+> **合规与落盘统一要求**：
+> - Nano Banana 3 产出默认嵌入 SynthID 隐形水印与 C2PA 元数据；无论使用哪家生图，Steam 上架前均须按平台规则统一披露 AI 生成资产。
+> - 无论产出源自 `image-generator` 还是 `gen_art.py`，进入 `public/assets/` 前都须经 `scripts/process_art.py`（或 `--trim --resize`）统一裁边并压为 WebP（图标/头像 `≤ 80 KB`、插画 `≤ 250 KB`、门禁硬上限 `≤ 400 KB`）。
+
+### 2.2 Amux `gpt-image-2.6` 参数速查
 
 本地通过 `https://gateway.amux.ai/v1` 调用（真实密钥仅放 `.secrets/art.env`，**每日上限保护 180 次**；两款模型计费同为 **$0.01/张**）：
 

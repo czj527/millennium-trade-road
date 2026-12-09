@@ -666,8 +666,33 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-09 16:12 +08:00",
+    "updatedAt": "2026-12-09 17:10 +08:00",
     "tasks": [
+      {
+        "id": "TASK-20261210-01",
+        "title": "Phase 0B：极简可玩壳（全离线 MapLibre 舆图 + 手账 UI + MTR-2000 绿屏手机 + WebAudio）",
+        "reqCode": "ARCH-001 / Phase 0B",
+        "date": "2026-12-09",
+        "dateLabel": "2026-12-09",
+        "level": "M",
+        "category": "可玩界面壳",
+        "status": "已完成",
+        "statusGroup": "已完成",
+        "worktree": "feat/phase0b-playable-shell（已线性快进合入 dev，待人工推送）",
+        "modules": ["map", "ui", "workflow/ci"],
+        "summary": "基于 _seed-minimal 6 城种子包通过 Antigravity /swarm 完成 Phase 0B 极简可玩壳（零改动 src/engine、src/types、src/content）：React 19 + MapLibre GL v6 全离线宣纸风舆图（显式打包 worker URL、DOM Marker 中文城名、±18px + ±22px 双重拾取兜底、1.2–2.8s 可跳过 rAF 航线动画）；Gemini 4 Neon 主导暖色手账设计令牌与响应式布局（桌面 396px 抽屉 + 移动折叠底栏、原生 <dialog> 开局/事件/五年纪事弹窗、仅 ?dev=1 露出快进）；Claude Opus 5.5 (Medium) 试点产出 47 枚 1.5px 棕墨手绘风 SVG 图标与 MTR-2000 绿底点阵黑白手机外壳；补齐 WebAudio 合成音效与可选载具/人生支线面板。收尾同步在 ART_BIBLE / AGENTS / 04 技术基线登记 Nano Banana 3（Antigravity 内置 image-generator）+ Amux gpt-image-2.6 双通道生图与 Opus 5.5 额度边界。",
+        "verification": "verifier 最后一次编辑后复跑 pnpm run check（exit 0：check_repo 12 引擎纯文件 / 2030 城、lint:content 0 error、Vitest 5 文件 115/115、tsc --noEmit、vite build 72 modules + maplibre-gl-worker-BIfDCW5g.mjs）与 pnpm run smoke（exit 0：canvasCount=1、console/page/HTTP 4xx+ 均 0、mobileOverflowPx=0）；1280×720 Playwright 交互走查通过买卖、白沙镇 fog 零 ¥ 泄价、画布直点选城、赶路跳过与 2005 纪事/拜年信/无数值条通讯录；4 张截图已人工视觉复核（两轮修掉 7 项缺陷含天线裁边与发件人称呼统一）。未验：道路事件随机弹出、托人办事触发、扬声器实听、移动端展开态截图、远端 GitHub CI。",
+        "opsNote": "Opus 5.5 (Medium) 约 2 轮主力写码/修 bug 后在第 3 轮触发第三方 429（~4h26m 重置，swarm models 余量滞后），已无损热切 Gemini 4 Hydrogen (High) 完成最后 1 行天线 CSS；未动用任何生图模型（public/assets=0）。",
+        "commits": [
+          { "branch": "dev", "shas": ["936e89f"], "note": "Phase 0B 全量可玩壳（25 文件，+10554/-8，线性快进合入 dev，另附工具登记与收口 docs 提交）" }
+        ],
+        "docs": [
+          { "label": "人话开发日志 PROGRESS.md", "href": "./PROGRESS.md" },
+          { "label": "任务工单 BRIEF.md", "href": "./tasks/TASK-20261210-01-phase0b-playable-shell/BRIEF.md" },
+          { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261210-01-phase0b-playable-shell/REPORT.md" },
+          { "label": "美术与双通道生图 ART_BIBLE.md", "href": "./architecture/ART_BIBLE.md" }
+        ]
+      },
       {
         "id": "TASK-20261209-02",
         "title": "Phase 0A：纯无头引擎骨架、DSL、_seed-minimal 种子包与 Content Linter",
@@ -678,7 +703,7 @@
         "category": "核心框架",
         "status": "已完成",
         "statusGroup": "已完成",
-        "worktree": "feat/phase0a-engine-seed（已线性快进合入 dev，待人工推送）",
+        "worktree": "feat/phase0a-engine-seed（已线性快进合入 dev 并推送 origin/dev）",
         "modules": ["engine", "content", "workflow/ci"],
         "summary": "完成 Phase 0A 纯无头仿真底座：冻结 src/types/{dsl,scenario,state}.ts 共享契约；Zcode（DeepSeek-V4.1-Flash）实现 12 个确定性无头引擎模块、12 字段紧凑地理加载器、6 城最小种子包、Content Linter 10 条规则与首轮 QA 修复；Antigravity（Neon）逐行审计后落地 4 处终审口径微调（净值含不动产/车辆并扣负债、房贷先息后本与断供顺延、差异化拜年按发件人每年择优 1 条、读档校验待决事件存在性）、补齐 pnpm 11 allowBuilds.esbuild 与静态/CI 门禁加固，并同步升级 v2.1 三模型协作规范、GDD-001 v1.1 与人话日志 docs/PROGRESS.md。",
         "verification": "主仓亲自实跑 pnpm install --frozen-lockfile 与 pnpm run check 全绿（exit 0）：check_repo 12 文件纯净 / towns-cn=2030 / 无泄密；lint:content 0 error 0 warning；Vitest 5 文件 115/115 通过；tsc --noEmit 与 vite build 成功（27 modules）。未验：pnpm run smoke（无 UI 改动，留 Phase 0B）与 GitHub Ubuntu/Node 22 CI。",
