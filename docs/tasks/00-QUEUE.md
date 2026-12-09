@@ -23,6 +23,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `TASK-20261202-01` | 归档旧仓并建立新仓、`GDD-001` 与 `ARCH-001` 基线 | Antigravity | `main / dev` | 已完成 | [ledger.html](../ledger.html) |
 | `TASK-20261209-01` | 升级 v2.0 双平台异步工作流、门禁、冒烟、Amux 生图与开单脚手架 | Antigravity | `chore/async-studio-v2` | 已完成（已合入 `dev`） | [ledger.html](../ledger.html) |
-| `TASK-20261209-02` | Phase 0：搭建纯无头框架骨架、DSL 运行器与 `_seed-minimal` 种子包 | 计划派单 Zcode | `feat/phase0-seed-framework` | 待开工单（`BRIEF`） | [ARCH-001 第六节](../architecture/ARCH-001-数据驱动框架与内容填充规范.md) |
+| `TASK-20261209-02` | Phase 0A：纯无头引擎骨架、DSL、`_seed-minimal` 种子包与门禁 | 已派单 Zcode | `feat/phase0a-engine-seed` | 进行中（契约已冻结） | [BRIEF.md](./TASK-20261209-02-phase0a-engine-seed/BRIEF.md) |
+| `TASK-20261210-01` | Phase 0B：极简可玩壳（MapLibre 舆图 + 手账 + 黑白手机 + 音效） | 计划派单 Zcode | `feat/phase0b-playable-shell` | 排队中（待 0A 合入） | [ARCH-001 第六节](../architecture/ARCH-001-数据驱动框架与内容填充规范.md) |
 
 > **快捷开单脚手架**：在 PowerShell 运行 `.\scripts\New-TaskBrief.ps1 -TaskId TASK-20261209-02 -Slug phase0-seed-framework -Title "Phase 0 纯无头框架骨架与种子包" -CreateBranch` 可一键生成工单骨架与分支。

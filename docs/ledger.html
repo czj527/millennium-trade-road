@@ -666,8 +666,32 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-09 12:41 +08:00",
+    "updatedAt": "2026-12-09 14:42 +08:00",
     "tasks": [
+      {
+        "id": "TASK-20261209-02",
+        "title": "Phase 0A：纯无头引擎骨架、DSL、_seed-minimal 种子包与 Content Linter",
+        "reqCode": "ARCH-001 / Phase 0A",
+        "date": "2026-12-09",
+        "dateLabel": "2026-12-09",
+        "level": "M",
+        "category": "核心框架",
+        "status": "已派单 Zcode",
+        "statusGroup": "进行中",
+        "worktree": "feat/phase0a-engine-seed（待 Zcode 实施与晚间验收）",
+        "modules": ["engine", "content", "workflow/ci"],
+        "summary": "Antigravity 已在 feat/phase0a-engine-seed 分支冻结 src/types/{dsl,scenario,state}.ts 共享契约并出具完整 BRIEF.md（含工程脚手架、12 个无头引擎模块公式、6 城最小种子包、Content Linter 10 条规则与 2,030 城紧凑地理零套利/Bot 压测要求），派单 Zcode（DeepSeek）白天异步实施。",
+        "verification": "派单前静态门禁 node scripts/check_repo.mjs 与台账 JSON 解析通过；代码实现与 pnpm run check 待 Zcode 回执。",
+        "opsNote": "Phase 0B（极简 MapLibre/手账/手机可玩壳）将在本单验收合入 dev 后派发。",
+        "commits": [
+          { "branch": "feat/phase0a-engine-seed", "shas": ["pending"], "note": "已落盘冻结类型契约与 BRIEF 工单，等待 Zcode 实施提交" }
+        ],
+        "docs": [
+          { "label": "任务工单 BRIEF.md", "href": "./tasks/TASK-20261209-02-phase0a-engine-seed/BRIEF.md" },
+          { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261209-02-phase0a-engine-seed/REPORT.md" },
+          { "label": "ARCH-001 框架规范", "href": "./architecture/ARCH-001-数据驱动框架与内容填充规范.md" }
+        ]
+      },
       {
         "id": "TASK-20261209-01",
         "title": "移植并升级 v2.0 双平台异步工作室规范、静态门禁、Amux 生图与开单脚本",
