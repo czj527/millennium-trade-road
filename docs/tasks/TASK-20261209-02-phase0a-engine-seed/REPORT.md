@@ -122,3 +122,15 @@ BRIEF 未写死、需制作人晚间拍板的口径（本轮未自行改动）�
 - **非阻断技术债**：`tsconfig.json` 仅含 ES2022 lib（Phase 0B 接 DOM 时补）；`src/engine` 存在函数级 ESM 循环依赖（当前运行正常，后续重构需避免顶层求值）。
 - **交接说明（工作树）**：本工作树为 detached HEAD，`feat/phase0a-engine-seed` 同时被 `D:/millennium-trade-road` 工作区占用，Git 拒绝在本工作树切换该分支。为避免改动另一处工作区或分支指针，两笔提交（`3b9fbbb` + 本轮修复提交）均基于分支尖端 `d0ca7e2` 在当前工作树落盘；未 merge、未 push、无 merge commit。晚间验收可在主工作区对 `git log -1` 的提交执行 `merge --ff-only`。
 - **台账**：`docs/ledger.html` 与 `docs/tasks/00-QUEUE.md` 不在本单 BRIEF 写域内，未改动；建议制作人收工后同步登记。
+
+---
+
+## 6. 主控终审与合入记录（Antigravity · Gemini 4 Neon · 2026-12-09）
+
+- **验收结论**：通过，已获玩家拍板线性快进合入 `dev`（未执行 `git push`）。
+- **合并摘要**：Zcode 初版 `3b9fbbb` 一次性完成 38 文件骨架且白名单/红线干净；首轮逐行审计查出 5 项 P1 后，Zcode 于 `e52bcc9` 全部修复并顺手补齐多项 P2；主控于 `36af6cd` 落地 4 项终审微调（净值计入房产当年估值与私家车并扣余本与老友借款、按揭先息后本与断供顺延、拜年短信按发件人每年择优 1 条、读档校验 `pendingEvent.eventId` 与选项范围）、补齐 `pnpm-workspace.yaml`（`allowBuilds.esbuild: true`，排除 pnpm 11 CI 报错），并将引擎硬编码检查与 `pnpm run lint:content` 分别下沉到 `scripts/check_repo.mjs` 和 `.github/workflows/ci.yml`。
+- **BLOCKERS 拍板关闭**：1）`computeNetWorth` 采用资产净值扣负债口径；2）按揭采用先息后本 + 断供顺延（无需改冻结契约或升 `SAVE_VERSION`）；3）Bot 维持直接读取内部定价用于后台经济压测。
+- **主控复跑结果（`36af6cd`）**：
+  - `pnpm install --frozen-lockfile`：通过（`pnpm v11.0.8`）
+  - `pnpm run check`：`CHECK_EXIT:0`（`check_repo` 12 文件纯净 / `towns-cn=2030` / 无泄密；`lint:content` `errors=0 warnings=0`；Vitest 5 文件 `115/115` 通过；`tsc --noEmit` + `vite build` `27 modules transformed`）
+  - `pnpm run smoke` / GitHub Ubuntu Node 22 CI：未验（本单无 UI 改动，CI 待推送后复核）。

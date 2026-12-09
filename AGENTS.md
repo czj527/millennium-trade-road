@@ -1,16 +1,29 @@
-# 《千禧淘金路 / Millennium Trade Road》工程规范入口 · v2.0（双平台异步工作室）
+# 《千禧淘金路 / Millennium Trade Road》工程规范入口 · v2.1（三模型异步工作室）
 
-> 本文件是唯一平台无关规则正本（兼容 Zcode/DeepSeek、Claude Code 与 Antigravity）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md` 前直接改代码**。
+> 本文件是唯一平台无关规则正本（兼容 Zcode / DeepSeek-V4.1-Flash、Claude Code 与 Antigravity）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md` 前直接改代码**。
 
 ---
 
-## 一、三方协作分工（白天异步开发 · 晚上玩家验收）
+## 一、三模型协作分工与掌舵节奏
 
-| 角色 | 运行端 | 核心职责 | 严禁越界行为 |
+| 角色 | 运行端 / 模型 | 核心职责 | 严禁越界行为 |
 | --- | --- | --- | --- |
-| **制作人 / 主程 / 美术总监** | Antigravity（Gemini Pro） | 维护 `GDD-001` & `ARCH-001`、冻结契约、写 `docs/tasks/<id>/BRIEF.md`、维护 `ART_BIBLE.md`、审高危改动与视觉美观度 | — |
-| **主力实现工程师** | 外部工具 **Zcode（DeepSeek）** | 按 `BRIEF.md` 在指定分支实施、搭建引擎/DSL/内容槽位与单测、跑通静态门禁 + 构建测试（涉 UI 加跑 `smoke`）、写 `REPORT.md` | 禁止自定玩法/公式、禁止改写未授权目录、禁止合并 `dev`/`main` 或 `git push` |
-| **玩家 & 终审人** | 你本人（晚间回家） | 看 `REPORT.md` 与 `.local-evidence/smoke/` 截图 → `pnpm dev` 实玩 10 分钟 → 拍板合入 `dev` 与推送 | — |
+| **策划 / 主程 / 美术总监 / 文案总编剧** | Antigravity（**Gemini 4 Neon**） | 维护 `GDD-001` / `ARCH-001` / `ART_BIBLE.md` / `WRITING_BIBLE.md`、冻结 `src/types/` 与核心验收测试骨架、写 `BRIEF.md`、**搭首版 UI 视觉骨架**、**主笔核心剧情/NPC/拜年/纪事文案**、审 diff 并输出合入前终审简报 | — |
+| **联调执行 / 文案副笔** | Antigravity（**Gemini 4 Hydrogen**） | 复杂交互接线与 MapLibre 拾取、Playwright `smoke` 截图联调与终端排障、晚间在线小步快跑迭代；照《文案圣经》**每次 10–15 条小批次**扩写日常事件、新闻与重点城市风物志 | 禁止大批量一口气生成上百条同质化文案 |
+| **白天异步施工工程师** | 外部工具 **Zcode（DeepSeek-V4.1-Flash）** | 按 `BRIEF.md` 在指定分支实施规格明确的引擎/工具代码、单测、**把 Gemini 定稿文案录入 TS 内容槽位**、整理客观地理/特产事实初表、跑通门禁并回填 `REPORT.md` | **严禁直接撰写或改写玩家可见的剧情/对话/风物/短信文案**；禁止自定玩法/公式、禁止越权改目录、禁止合并 `dev`/`main` 或 `git push` |
+| **玩家 & 终审人** | 你本人 | 仅在「派单前」「合入前」两个刹车点看《1 分钟人话速览》拍板，阶段试玩核心手感与文案去 AI 味，掌握合并与推送权 | — |
+
+### 掌舵机制：1 分钟人话速览 + 双刹车点
+
+- **每轮顶部强制《1 分钟人话速览》**（不超过 15 行，尽量不用代码名与术语，技术细节放下方按需展开）：
+  1. **本轮目标**：一句话说清解决什么问题；
+  2. **能力变化**：现在多了什么能做的、还不能做什么；
+  3. **AI 替你暂定的选择**：凡文档未写死、AI 暂定下来的规则或体验口径；
+  4. **代码位置**：在隔离副本 / 开发分支 / `dev`，主仓是否干净；
+  5. **风险与未测项**：只写会影响玩家或后续开发的点；
+  6. **现在要你做什么**：收口成 1 个明确动作或选择题。
+- **派单前刹车（开工 Gate）**：写完 `BRIEF.md` 后，先向人类展示 5 行人话版（做完多什么 + 关键规则），确认后再发给 Zcode。
+- **合入前刹车（收工 Gate）**：无论中间打回返工几轮，最终由主控合成**一页终审简报**交由人类拍板合入，并同步追加 `docs/PROGRESS.md`。
 
 ---
 
@@ -24,7 +37,7 @@
 | `src/map/` & `src/ui/` & `src/audio/` | MapLibre GL 现代地理舆图、随时代演进的手账/手机 UI 与 WebAudio 音效层 | 消费引擎接口与内容表；**严禁系统原生 Emoji 充当游戏图标**；杜绝高频全树无意义重渲染 |
 | `public/data/` & `public/assets/` | 编译后的城镇地理底库、分省风物库（`towns-lore.json`）与统一矢量/WebP 美术资产 | `towns-cn.json`（2,030 城）由 `build_world_data.py` 编译；增补图片须经 `gen_art.py` + `process_art.py` 控体 ≤400 KB |
 | `tests/` & `scripts/lint_content.ts` | Vitest 单元测试、经济硬不变量、Content Linter 10 条门禁与无头 Bot 压测 | 凡改经济公式、槽位契约、存档字段或批量填内容，必须保证门禁全绿 |
-| `docs/` | `design/GDD-*`、`architecture/ARCH-*` & `ART_BIBLE.md`、`workflow/01..05`、`tasks/00-QUEUE.md` & `<id>/BRIEF+REPORT`、`ledger.html` | 严禁写入真实密钥；每完成一单更新 `REPORT.md` 与 `docs/ledger.html` |
+| `docs/` | `PROGRESS.md`、`design/GDD-*`、`architecture/ARCH-*` & `ART_BIBLE.md`、`workflow/01..05`、`tasks/00-QUEUE.md` & `<id>/BRIEF+REPORT`、`ledger.html` | 严禁写入真实密钥；每完成一单更新 `REPORT.md`、`docs/PROGRESS.md` 与 `docs/ledger.html` |
 | `.secrets/` · `.local-evidence/`（忽略） | 本地 API 密钥（`art.env`）、无头冒烟截图与配额记录（已入 `.gitignore`） | **严禁提交或泄露任何真实密钥** |
 
 ### 任务分级与分支/工作树策略
@@ -47,7 +60,7 @@
 5. **Git 线性历史与双禁令**：
    - 提交格式必须符合 `<type>(<scope>): <中文简述>`（≤50 字、末尾无句号，由 `.githooks/commit-msg` 校验）；
    - 外部 Agent 只在指定 `feat/*` / `fix/*` 分支提交，**严禁自行合入 `dev`/`main`，严禁 `git push`，严禁产生 `merge commit` 或使用 `--force`**。
-6. **去 AI 味视觉洁净与实事求是**：禁止用系统原生 Emoji 充当游戏图标，新增美术先查 `ART_BIBLE.md`；未实测项一律写「未验」，只报最后一次编辑后实际运行过的命令与结果。
+6. **去 AI 味视觉/文案洁净与实事求是**：禁止用系统原生 Emoji 充当游戏图标，新增美术先查 `ART_BIBLE.md`；**玩家可见文案统一由 Gemini 分级主笔，严禁交给 DeepSeek 直出**，规避 AI 八股、套话与同质化（Phase 1 起受 `WRITING_BIBLE.md` 与 `lint:content` 约束）；未实测项一律写「未验」，只报最后一次编辑后实际运行过的命令与结果。
 
 ---
 
@@ -55,6 +68,7 @@
 
 | 文档 | 用途 | 何时才需要读 |
 | --- | --- | --- |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | 纯文本人话开发日志（每合入一单追加 5–8 行，随时总览全局） | 快速掌握当前进度或任务收尾登记时 |
 | [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | 白天异步任务队列与 Zcode 起手指令模板 | 派发或领取新任务时 |
 | [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 2000–2020 四幕设计、五年纪事、四季天气、2,030 城风物、第一幕 Demo 边界 | 启动玩法设计、内容填充或规划前 |
 | [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 引擎与内容解耦拓扑、DSL 契约、8 大槽位 TS Schema、Content Linter 与 Phase 0–3 | 搭建 Phase 0 框架或编写任意内容槽位前 |

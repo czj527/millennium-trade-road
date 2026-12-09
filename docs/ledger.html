@@ -666,7 +666,7 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-09 14:42 +08:00",
+    "updatedAt": "2026-12-09 16:12 +08:00",
     "tasks": [
       {
         "id": "TASK-20261209-02",
@@ -676,17 +676,18 @@
         "dateLabel": "2026-12-09",
         "level": "M",
         "category": "核心框架",
-        "status": "已派单 Zcode",
-        "statusGroup": "进行中",
-        "worktree": "feat/phase0a-engine-seed（待 Zcode 实施与晚间验收）",
+        "status": "已完成",
+        "statusGroup": "已完成",
+        "worktree": "feat/phase0a-engine-seed（已线性快进合入 dev，待人工推送）",
         "modules": ["engine", "content", "workflow/ci"],
-        "summary": "Antigravity 已在 feat/phase0a-engine-seed 分支冻结 src/types/{dsl,scenario,state}.ts 共享契约并出具完整 BRIEF.md（含工程脚手架、12 个无头引擎模块公式、6 城最小种子包、Content Linter 10 条规则与 2,030 城紧凑地理零套利/Bot 压测要求），派单 Zcode（DeepSeek）白天异步实施。",
-        "verification": "派单前静态门禁 node scripts/check_repo.mjs 与台账 JSON 解析通过；代码实现与 pnpm run check 待 Zcode 回执。",
-        "opsNote": "Phase 0B（极简 MapLibre/手账/手机可玩壳）将在本单验收合入 dev 后派发。",
+        "summary": "完成 Phase 0A 纯无头仿真底座：冻结 src/types/{dsl,scenario,state}.ts 共享契约；Zcode（DeepSeek-V4.1-Flash）实现 12 个确定性无头引擎模块、12 字段紧凑地理加载器、6 城最小种子包、Content Linter 10 条规则与首轮 QA 修复；Antigravity（Neon）逐行审计后落地 4 处终审口径微调（净值含不动产/车辆并扣负债、房贷先息后本与断供顺延、差异化拜年按发件人每年择优 1 条、读档校验待决事件存在性）、补齐 pnpm 11 allowBuilds.esbuild 与静态/CI 门禁加固，并同步升级 v2.1 三模型协作规范、GDD-001 v1.1 与人话日志 docs/PROGRESS.md。",
+        "verification": "主仓亲自实跑 pnpm install --frozen-lockfile 与 pnpm run check 全绿（exit 0）：check_repo 12 文件纯净 / towns-cn=2030 / 无泄密；lint:content 0 error 0 warning；Vitest 5 文件 115/115 通过；tsc --noEmit 与 vite build 成功（27 modules）。未验：pnpm run smoke（无 UI 改动，留 Phase 0B）与 GitHub Ubuntu/Node 22 CI。",
+        "opsNote": "Phase 0B（极简 MapLibre/手账/手机可玩壳）改为 Antigravity（Neon 视觉骨架 / Hydrogen 联调主导）起手；已写入红线：严禁 DeepSeek 撰写或改写玩家可见文案。",
         "commits": [
-          { "branch": "feat/phase0a-engine-seed", "shas": ["pending"], "note": "已落盘冻结类型契约与 BRIEF 工单，等待 Zcode 实施提交" }
+          { "branch": "dev", "shas": ["d0ca7e2", "3b9fbbb", "e52bcc9", "36af6cd"], "note": "契约冻结 → 初版实现 → 5项P1/P2修复 → 终审口径微调与门禁加固（线性快进合入 dev，另附 docs 同步提交）" }
         ],
         "docs": [
+          { "label": "人话开发日志 PROGRESS.md", "href": "./PROGRESS.md" },
           { "label": "任务工单 BRIEF.md", "href": "./tasks/TASK-20261209-02-phase0a-engine-seed/BRIEF.md" },
           { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261209-02-phase0a-engine-seed/REPORT.md" },
           { "label": "ARCH-001 框架规范", "href": "./architecture/ARCH-001-数据驱动框架与内容填充规范.md" }
