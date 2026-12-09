@@ -59,6 +59,10 @@ jobs:
         if: steps.check_pkg.outputs.exists == 'true'
         run: pnpm install --frozen-lockfile
 
+      - name: Run content linter
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: pnpm run lint:content
+
       - name: Run unit, content linter & economic invariant tests
         if: steps.check_pkg.outputs.exists == 'true'
         run: pnpm test

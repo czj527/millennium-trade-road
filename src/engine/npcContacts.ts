@@ -1,4 +1,4 @@
-import type { TrustTier, TrustThresholds } from '../types/dsl';
+import type { ConditionSpec, TrustTier, TrustThresholds } from '../types/dsl';
 import { TRUST_TIER_ORDER } from '../types/dsl';
 import type { MajorNpcDef, PhoneMessageTemplateDef, ScenarioPack } from '../types/scenario';
 import type {
@@ -109,13 +109,57 @@ export function deliverArrivalMessage(pack: ScenarioPack, state: GameState): Eng
   return enqueuePhoneMessage(pack, state, template).events;
 }
 
-/** 每年拜年档：投递全部符合条件的 new_year 模板（不受历史触发列表限制，跨年可复用） */
+function countConditionSpecificity(cond: ConditionSpec): number {
+  let score = 0;
+  if (cond.yearMin !== undefined) score += 1;
+  if (cond.yearMax !== undefined) score += 1;
+  if (cond.months && cond.months.length > 0) score += 1;
+  if (cond.seasons && cond.seasons.length > 0) score += 1;
+  if (cond.townTiers && cond.townTiers.length > 0) score += 1;
+  if (cond.belts && cond.belts.length > 0) score += 1;
+  if (cond.eraTags && cond.eraTags.length > 0) score += 1;
+  if (cond.weatherIds && cond.weatherIds.length > 0) score += 1;
+  if (cond.minVehicleRank !== undefined) score += 1;
+  if (cond.minNetWorth !== undefined) score += 1;
+  if (cond.hasCargoTrait !== undefined) score += 1;
+  score += cond.requiredFlags?.length ?? 0;
+  score += cond.excludedFlags?.length ?? 0;
+  score += cond.minNpcTrust ? Object.keys(cond.minNpcTrust).length : 0;
+  score += cond.lifeTrackActive?.length ?? 0;
+  return score;
+}
+
+/**
+ * 每年拜年档：按 senderId 分组，每位发件人每年仅投递最贴合当年处境的 1 条模板。
+ * 优先级：尚未投递过的新模板 > 条件更具体（匹配字段更多）> 剧本声明顺序。
+ */
 export function deliverNewYearMessages(pack: ScenarioPack, state: GameState): EngineEvent[] {
+  const grouped = new Map<
+    string,
+    Array<{ template: PhoneMessageTemplateDef; unseen: boolean; specificity: number; order: number }>
+  >();
+
+  pack.phoneFeed.forEach((template, order) => {
+    if (template.channel !== 'new_year') return;
+    if (!evaluateCondition(pack, state, template.condition)) return;
+    const list = grouped.get(template.senderId) ?? [];
+    list.push({
+      template,
+      unseen: !state.triggeredPhoneTemplateIds.includes(template.id),
+      specificity: countConditionSpecificity(template.condition),
+      order,
+    });
+    grouped.set(template.senderId, list);
+  });
+
   const events: EngineEvent[] = [];
-  for (const template of pack.phoneFeed) {
-    if (template.channel !== 'new_year') continue;
-    if (!evaluateCondition(pack, state, template.condition)) continue;
-    events.push(...enqueuePhoneMessage(pack, state, template).events);
+  for (const candidates of grouped.values()) {
+    candidates.sort((a, b) => {
+      if (a.unseen !== b.unseen) return a.unseen ? -1 : 1;
+      if (a.specificity !== b.specificity) return b.specificity - a.specificity;
+      return a.order - b.order;
+    });
+    events.push(...enqueuePhoneMessage(pack, state, candidates[0].template).events);
   }
   return events;
 }

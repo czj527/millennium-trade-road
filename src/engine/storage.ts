@@ -265,7 +265,24 @@ function sanitizeActSummaries(
   return out;
 }
 
-function sanitizePendingEvent(value: unknown): PendingEventState | null {
+function resolvePendingChoiceCount(
+  pack: ScenarioPack,
+  kind: PendingEventState['kind'],
+  eventId: string,
+  npcId: unknown
+): number | null {
+  if (kind === 'npc_arc') {
+    if (typeof npcId !== 'string') return null;
+    const npc = pack.npcs.find((item) => item.id === npcId);
+    const arc = npc?.arcNodes.find((item) => item.id === eventId);
+    return arc ? arc.choices.length : null;
+  }
+  const pool = kind === 'companion' ? pack.lifeTracks.companionEncounters : pack.events;
+  const event = pool.find((item) => item.id === eventId);
+  return event ? event.choices.length : null;
+}
+
+function sanitizePendingEvent(pack: ScenarioPack, value: unknown): PendingEventState | null {
   if (!isPlainObject(value)) return null;
   const kind = value.kind;
   if (kind !== 'event' && kind !== 'npc_arc' && kind !== 'companion') return null;
@@ -276,13 +293,15 @@ function sanitizePendingEvent(value: unknown): PendingEventState | null {
   ) {
     return null;
   }
+  const definedChoiceCount = resolvePendingChoiceCount(pack, kind, value.eventId, value.npcId);
+  if (definedChoiceCount === null || definedChoiceCount <= 0) return null;
   if (!Array.isArray(value.choices) || value.choices.length === 0) return null;
   const choices: PendingEventState['choices'] = [];
   for (const raw of value.choices) {
     if (!isPlainObject(raw)) return null;
     if (typeof raw.labelZh !== 'string' || typeof raw.hasRisk !== 'boolean') return null;
     const index = Math.trunc(finiteNumber(raw.index, choices.length));
-    if (index < 0) return null;
+    if (index < 0 || index >= definedChoiceCount) return null;
     choices.push({
       index,
       labelZh: raw.labelZh,
@@ -585,7 +604,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
     phoneInbox,
     previewedNewsTemplateId:
       typeof source.previewedNewsTemplateId === 'string' ? source.previewedNewsTemplateId : null,
-    pendingEvent: sanitizePendingEvent(source.pendingEvent),
+    pendingEvent: sanitizePendingEvent(pack, source.pendingEvent),
     life: {
       activeTracks,
       ownedHousing,

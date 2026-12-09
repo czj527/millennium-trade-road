@@ -1047,3 +1047,93 @@ describe('引擎门面确定性', () => {
     expect(computeNetWorth(pack, a.getState())).toBe(a.getNetWorth());
   });
 });
+
+describe('终审收口口径：净值、房贷先息后本与差异化拜年', () => {
+  it('computeNetWorth 计入货仓有效卖价、房产当年估值与私家车，并扣除余本与老友借款', () => {
+    const state = createInitialState(pack, { seed: 11 });
+    state.cash = 10000;
+    const engine = new GameEngine(pack, state);
+
+    // 借入老友无息借款后，现金增加但净值应保持不变
+    const beforeLoan = engine.getNetWorth();
+    state.cash += 150;
+    state.npcContacts.npc_mentor.friendLoanBalance += 150;
+    expect(engine.getNetWorth()).toBe(beforeLoan);
+
+    // 购买私家车（价 900），净值保持不变
+    expect(engine.dispatch({ type: 'BUY_PERSONAL_CAR', carId: 'car_seed_sedan' }).ok).toBe(true);
+    expect(engine.getNetWorth()).toBe(beforeLoan);
+
+    // 按揭买老家房（2000 年估值等于购入价），净值保持不变；到 2005 年房价上涨（1.35x）后净值同步上升
+    expect(
+      engine.dispatch({ type: 'BUY_HOUSING', optionId: 'home_yunxi_walkup', townId: 1001, useMortgage: true }).ok
+    ).toBe(true);
+    expect(engine.getNetWorth()).toBe(beforeLoan);
+    state.calendar.year = 2005;
+    expect(engine.getNetWorth()).toBe(beforeLoan + Math.round(18000 * (1.35 - 1)));
+  });
+
+  it('按揭月供先扣当月利息再减本金；现金不足时有多少扣多少并顺延剩余期数', () => {
+    const state = createInitialState(pack, { seed: 12 });
+    state.cash = 20000;
+    const engine = new GameEngine(pack, state);
+    expect(
+      engine.dispatch({ type: 'BUY_HOUSING', optionId: 'home_yunxi_walkup', townId: 1001, useMortgage: true }).ok
+    ).toBe(true);
+    const housing = state.life.ownedHousing[0];
+    const initialPrincipal = housing.remainingPrincipal;
+    const initialMonths = housing.remainingMonths;
+    const monthlyPayment = housing.monthlyPayment;
+    const expectedInterest = Math.round(initialPrincipal * (0.048 / 12));
+
+    // 足额还款一个月
+    engine.dispatch({ type: 'WAIT_DAYS', days: 30 });
+    expect(housing.remainingPrincipal).toBe(initialPrincipal - (monthlyPayment - expectedInterest));
+    expect(housing.remainingMonths).toBe(initialMonths - 1);
+
+    // 现金归零断供一个月：不免债也不减剩余期数
+    const principalBeforeShortfall = housing.remainingPrincipal;
+    const monthsBeforeShortfall = housing.remainingMonths;
+    state.cash = 0;
+    engine.dispatch({ type: 'WAIT_DAYS', days: 30 });
+    expect(housing.remainingPrincipal).toBe(principalBeforeShortfall);
+    expect(housing.remainingMonths).toBe(monthsBeforeShortfall);
+  });
+
+  it('拜年短信按发件人每年只发最贴合当年处境且未发过的 1 条', () => {
+    const customPack = structuredClone(pack);
+    customPack.phoneFeed.push(
+      {
+        id: 'ny_2000_flagged',
+        channel: 'new_year',
+        senderId: 'system_press',
+        condition: { yearMin: 2000, yearMax: 2000, requiredFlags: ['mentor_helped'] },
+        titleZh: '千禧特别拜年',
+        bodyZh: '{playerName}，听说你今年帮了陈师傅大忙。',
+      },
+      {
+        id: 'ny_2001_year',
+        channel: 'new_year',
+        senderId: 'system_press',
+        condition: { yearMin: 2001, yearMax: 2001 },
+        titleZh: '2001 新春',
+        bodyZh: '{playerName}，2001 年跑货顺风。',
+      }
+    );
+    const state = createInitialState(customPack, { seed: 13 });
+    state.storyFlags.mentor_helped = true;
+    const engine = new GameEngine(customPack, state);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 30 }); // 2000-02-01
+    const ny2000 = state.phoneInbox.filter((msg) => msg.channel === 'new_year' && msg.sentAt.year === 2000);
+    expect(ny2000.map((msg) => msg.templateId)).toEqual(['ny_2000_flagged']);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 360 }); // 2001-02-01
+    const ny2001 = state.phoneInbox.filter((msg) => msg.channel === 'new_year' && msg.sentAt.year === 2001);
+    expect(ny2001.map((msg) => msg.templateId)).toEqual(['ny_2001_year']);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 360 }); // 2002-02-01，无专属时退回未发过的通用模板
+    const ny2002 = state.phoneInbox.filter((msg) => msg.channel === 'new_year' && msg.sentAt.year === 2002);
+    expect(ny2002.map((msg) => msg.templateId)).toEqual(['msg_new_year_hello']);
+  });
+});

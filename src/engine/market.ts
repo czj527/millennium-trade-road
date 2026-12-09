@@ -7,6 +7,7 @@ import type {
   VehicleDef,
 } from '../types/scenario';
 import type { CommodityQuote, EngineEvent, GameState } from '../types/state';
+import { computeHousingPrice } from './life';
 import { getTownWeather } from './weather';
 
 export interface MutationResult {
@@ -222,14 +223,50 @@ export function getTownQuotes(
   return quotes;
 }
 
-/** 资产净值：现金 + 按 basePrice 估值的在途货物 */
+/**
+ * 资产净值：现金 + 货仓变现估值（当前城有效卖价，缺失城镇时回退 basePrice）
+ * + 房产当年插值估值 - 剩余房贷本金 + 私家车价值 - 老友借款余额。
+ */
 export function computeNetWorth(pack: ScenarioPack, state: GameState): number {
+  const town = getTownGeo(pack, state.currentTownId);
+  const lore = getTownLore(pack, state.currentTownId);
   let cargoValue = 0;
   for (const lot of state.cargo) {
     const commodity = getCommodity(pack, lot.commodityId);
-    if (commodity) cargoValue += commodity.basePrice * lot.qty;
+    if (!commodity) continue;
+    if (town && lore) {
+      const economics = computeCommodityEconomics(pack, state, town, lore, commodity);
+      let unitPrice = economics.sellPrice;
+      if (commodity.trait === 'perishable') {
+        unitPrice = Math.max(1, Math.round(economics.sellPrice * (0.35 + 0.65 * (lot.freshness / 100))));
+      }
+      cargoValue += Math.max(1, Math.min(unitPrice, economics.buyPrice - 1)) * lot.qty;
+    } else {
+      cargoValue += commodity.basePrice * lot.qty;
+    }
   }
-  return state.cash + cargoValue;
+
+  let housingEquity = 0;
+  for (const housing of state.life.ownedHousing) {
+    const option = pack.lifeTracks.housingOptions.find((item) => item.id === housing.optionId);
+    const marketValue = option
+      ? computeHousingPrice(option, state.calendar.year)
+      : housing.purchasePrice;
+    housingEquity += marketValue - housing.remainingPrincipal;
+  }
+
+  let carValue = 0;
+  for (const carId of state.life.ownedCarIds) {
+    const car = pack.lifeTracks.personalCars.find((item) => item.id === carId);
+    if (car) carValue += car.price;
+  }
+
+  let friendLoans = 0;
+  for (const contact of Object.values(state.npcContacts)) {
+    friendLoans += contact.friendLoanBalance;
+  }
+
+  return Math.round((state.cash + cargoValue + housingEquity + carValue - friendLoans) * 100) / 100;
 }
 
 export function getCargoWeightKg(pack: ScenarioPack, state: GameState): number {

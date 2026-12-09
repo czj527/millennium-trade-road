@@ -403,4 +403,40 @@ describe('存档序列化与降级兜底', () => {
     });
     expect(loaded.state.pendingEvent).toBeNull();
   });
+
+  it('pendingEvent 引用已从剧本移除的 eventId 或越界选项时会被清空防卡死', () => {
+    const missingEvent = loadOrSanitizeState(pack, {
+      saveVersion: 4,
+      scenarioId: pack.id,
+      cash: 100,
+      currentTownId: 1001,
+      calendar: { year: 2000, month: 1, day: 1 },
+      pendingEvent: {
+        kind: 'event',
+        eventId: 'evt_removed_from_pack',
+        titleZh: '已删除事件',
+        bodyZh: '正文',
+        choices: [{ index: 0, labelZh: '确定', hasRisk: false }],
+      },
+    });
+    expect(missingEvent.status).toBe('ok');
+    expect(missingEvent.state.pendingEvent).toBeNull();
+
+    const outOfRangeChoice = loadOrSanitizeState(pack, {
+      saveVersion: 4,
+      scenarioId: pack.id,
+      cash: 100,
+      currentTownId: 1001,
+      calendar: { year: 2000, month: 1, day: 1 },
+      pendingEvent: {
+        kind: 'event',
+        eventId: 'evt_market_gossip',
+        titleZh: '选项越界事件',
+        bodyZh: '正文',
+        choices: [{ index: 99, labelZh: '不存在的选项', hasRisk: false }],
+      },
+    });
+    expect(outOfRangeChoice.status).toBe('ok');
+    expect(outOfRangeChoice.state.pendingEvent).toBeNull();
+  });
 });

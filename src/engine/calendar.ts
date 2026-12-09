@@ -139,12 +139,22 @@ function settleMonth(pack: ScenarioPack, state: GameState): EngineEvent[] {
 
   let mortgagePaid = 0;
   for (const housing of state.life.ownedHousing) {
-    if (housing.remainingMonths <= 0) continue;
-    const paid = payFromCash(state, housing.monthlyPayment);
+    if (housing.remainingMonths <= 0 || housing.remainingPrincipal <= 0) continue;
+    const option = pack.lifeTracks.housingOptions.find((item) => item.id === housing.optionId);
+    const monthlyRate = Math.max(0, (option?.mortgageAnnualRate ?? 0) / 12);
+    const interestDue = Math.round(housing.remainingPrincipal * monthlyRate);
+    const payoffDue = housing.remainingPrincipal + interestDue;
+    const totalDue = housing.remainingMonths === 1 ? payoffDue : Math.min(housing.monthlyPayment, payoffDue);
+    const paid = payFromCash(state, totalDue);
     mortgagePaid += paid;
-    housing.remainingMonths = Math.max(0, housing.remainingMonths - 1);
-    housing.remainingPrincipal = Math.max(0, housing.remainingPrincipal - paid);
-    if (housing.remainingMonths === 0) housing.remainingPrincipal = 0;
+    const principalPaid = Math.max(0, paid - interestDue);
+    housing.remainingPrincipal = Math.max(0, housing.remainingPrincipal - principalPaid);
+    if (housing.remainingPrincipal === 0) {
+      housing.remainingMonths = 0;
+    } else if (paid >= totalDue) {
+      housing.remainingMonths = Math.max(0, housing.remainingMonths - 1);
+    }
+    // 现金不足未能足额扣供时顺延剩余期数，不罚息也不免债
   }
 
   const familyUpkeepPaid = payFromCash(state, state.life.childCount * pack.lifeTracks.childMonthlyUpkeep);

@@ -31,9 +31,14 @@ const engineFiles = walkFiles(engineDir, ['.ts', '.tsx']);
 const forbiddenEnginePatterns = [
   /from\s+['"]react(?:-dom)?['"]/,
   /from\s+['"]maplibre-gl['"]/,
-  /from\s+['"]\.\.\/(?:ui|map|audio|components|styles)\//,
-  /\bwindow\./,
-  /\bdocument\./,
+  /from\s+['"][^'"]*\.\.\/(?:ui|map|audio|components|styles)\//,
+  /from\s+['"][^'"]*\/content\//,
+  /\bwindow\s*\./,
+  /\bdocument\s*\./,
+  /\bMath\s*\.\s*random\s*\(/,
+  /\bDate\s*\.\s*now\s*\(/,
+  /\b(?:2000|2001|2005|2020)\b/,
+  /['"`](?:qiang|chen|su|yiwu_sundries|lfp_battery|seed_fruit|seed_craft|seed_tea|npc_mentor|cameo_guest|belt_alpha|belt_beta|belt_gamma|veh_pack|veh_van|act_1|CN)['"`]/,
 ];
 
 for (const file of engineFiles) {
