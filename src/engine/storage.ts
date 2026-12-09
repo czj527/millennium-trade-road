@@ -1,17 +1,20 @@
 import type { LifeTrackId } from '../types/dsl';
 import type { ScenarioPack } from '../types/scenario';
-import {
-  SAVE_VERSION,
-  type ActSummaryRecord,
-  type CalendarState,
-  type ChronicleEntry,
-  type CargoLot,
-  type GameState,
-  type LoadSaveResult,
-  type NewGameOptions,
-  type NpcContactState,
-  type PhoneMessageRecord,
-  type TradeStatsState,
+import { SAVE_VERSION } from '../types/state';
+import type {
+  ActSummaryRecord,
+  CalendarState,
+  ChronicleEntry,
+  CargoLot,
+  GameState,
+  LoadSaveResult,
+  NewGameOptions,
+  NpcActRetrospective,
+  NpcContactState,
+  PendingEventState,
+  PhoneMessageRecord,
+  TownStockSnapshot,
+  TradeStatsState,
 } from '../types/state';
 import { findActForYear, getSeasonForMonth } from './calendar';
 import { deriveRngState } from './rng';
@@ -152,14 +155,188 @@ function numberArray(value: unknown): number[] {
   return value.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
 }
 
+const PHONE_CHANNELS = ['news', 'new_year', 'friend_dm', 'social_feed', 'urgent_contract'] as const;
+
+function isPhoneChannel(value: unknown): value is PhoneMessageRecord['channel'] {
+  return typeof value === 'string' && (PHONE_CHANNELS as readonly string[]).includes(value);
+}
+
+function sanitizeChronicleEntries(
+  value: unknown,
+  fallbackYear: number,
+  fallbackMonth: number,
+  fallbackActId: string
+): ChronicleEntry[] {
+  if (!Array.isArray(value)) return [];
+  const out: ChronicleEntry[] = [];
+  for (const item of value) {
+    if (!isPlainObject(item)) continue;
+    if (typeof item.tag !== 'string' || typeof item.textZh !== 'string') continue;
+    out.push({
+      year: Math.trunc(finiteNumber(item.year, fallbackYear)),
+      month: Math.trunc(finiteNumber(item.month, fallbackMonth)),
+      actId: typeof item.actId === 'string' ? item.actId : fallbackActId,
+      tag: item.tag,
+      textZh: item.textZh,
+      ...(typeof item.textEn === 'string' ? { textEn: item.textEn } : {}),
+    });
+  }
+  return out;
+}
+
+function sanitizePhoneInbox(
+  value: unknown,
+  fallbackYear: number,
+  fallbackMonth: number,
+  fallbackDay: number
+): PhoneMessageRecord[] {
+  if (!Array.isArray(value)) return [];
+  const out: PhoneMessageRecord[] = [];
+  for (const item of value) {
+    if (!isPlainObject(item)) continue;
+    if (typeof item.uid !== 'string' || typeof item.templateId !== 'string') continue;
+    if (!isPhoneChannel(item.channel)) continue;
+    if (typeof item.bodyZh !== 'string') continue;
+    const sentAt = isPlainObject(item.sentAt) ? item.sentAt : {};
+    out.push({
+      uid: item.uid,
+      templateId: item.templateId,
+      channel: item.channel,
+      senderId: typeof item.senderId === 'string' ? item.senderId : '',
+      sentAt: {
+        year: Math.trunc(finiteNumber(sentAt.year, fallbackYear)),
+        month: Math.min(12, Math.max(1, Math.trunc(finiteNumber(sentAt.month, fallbackMonth)))),
+        day: Math.max(1, Math.trunc(finiteNumber(sentAt.day, fallbackDay))),
+      },
+      ...(typeof item.titleZh === 'string' ? { titleZh: item.titleZh } : {}),
+      bodyZh: item.bodyZh,
+      read: item.read === true,
+    });
+  }
+  return out;
+}
+
+function sanitizeActSummaries(
+  value: unknown,
+  fallbackYear: number,
+  fallbackMonth: number
+): ActSummaryRecord[] {
+  if (!Array.isArray(value)) return [];
+  const out: ActSummaryRecord[] = [];
+  for (const item of value) {
+    if (!isPlainObject(item)) continue;
+    if (typeof item.actId !== 'string') continue;
+    const startYear = Math.trunc(finiteNumber(item.startYear, fallbackYear));
+    const endYear = Math.trunc(finiteNumber(item.endYear, startYear));
+    const npcRetrospectives: NpcActRetrospective[] = [];
+    if (Array.isArray(item.npcRetrospectives)) {
+      for (const raw of item.npcRetrospectives) {
+        if (!isPlainObject(raw)) continue;
+        if (typeof raw.npcId !== 'string' || typeof raw.summaryZh !== 'string') continue;
+        npcRetrospectives.push({
+          npcId: raw.npcId,
+          nameZh: typeof raw.nameZh === 'string' ? raw.nameZh : '',
+          archetypeLabelZh:
+            typeof raw.archetypeLabelZh === 'string' ? raw.archetypeLabelZh : '',
+          summaryZh: raw.summaryZh,
+        });
+      }
+    }
+    out.push({
+      actId: item.actId,
+      titleZh: typeof item.titleZh === 'string' ? item.titleZh : '',
+      startYear,
+      endYear,
+      startCash: finiteNumber(item.startCash, 0),
+      endCash: finiteNumber(item.endCash, 0),
+      endNetWorth: finiteNumber(item.endNetWorth, 0),
+      totalTrips: Math.max(0, Math.trunc(finiteNumber(item.totalTrips, 0))),
+      totalDistanceKm: Math.max(0, finiteNumber(item.totalDistanceKm, 0)),
+      bestTradeProfit: finiteNumber(item.bestTradeProfit, 0),
+      bestTradeLabelZh: typeof item.bestTradeLabelZh === 'string' ? item.bestTradeLabelZh : '',
+      currentVehicleId: typeof item.currentVehicleId === 'string' ? item.currentVehicleId : '',
+      macroHeadlinesZh: stringArray(item.macroHeadlinesZh),
+      reviewPromptZh: typeof item.reviewPromptZh === 'string' ? item.reviewPromptZh : '',
+      highlights: sanitizeChronicleEntries(item.highlights, endYear, fallbackMonth, item.actId),
+      npcRetrospectives,
+      lifeSnapshotsZh: stringArray(item.lifeSnapshotsZh),
+    });
+  }
+  return out;
+}
+
+function sanitizePendingEvent(value: unknown): PendingEventState | null {
+  if (!isPlainObject(value)) return null;
+  const kind = value.kind;
+  if (kind !== 'event' && kind !== 'npc_arc' && kind !== 'companion') return null;
+  if (
+    typeof value.eventId !== 'string' ||
+    typeof value.titleZh !== 'string' ||
+    typeof value.bodyZh !== 'string'
+  ) {
+    return null;
+  }
+  if (!Array.isArray(value.choices) || value.choices.length === 0) return null;
+  const choices: PendingEventState['choices'] = [];
+  for (const raw of value.choices) {
+    if (!isPlainObject(raw)) return null;
+    if (typeof raw.labelZh !== 'string' || typeof raw.hasRisk !== 'boolean') return null;
+    const index = Math.trunc(finiteNumber(raw.index, choices.length));
+    if (index < 0) return null;
+    choices.push({
+      index,
+      labelZh: raw.labelZh,
+      ...(typeof raw.costHintZh === 'string' ? { costHintZh: raw.costHintZh } : {}),
+      hasRisk: raw.hasRisk,
+    });
+  }
+  return {
+    kind,
+    eventId: value.eventId,
+    ...(typeof value.npcId === 'string' ? { npcId: value.npcId } : {}),
+    titleZh: value.titleZh,
+    bodyZh: value.bodyZh,
+    ...(typeof value.speakerId === 'string' ? { speakerId: value.speakerId } : {}),
+    choices,
+  };
+}
+
+function sanitizeTownStocks(
+  pack: ScenarioPack,
+  value: unknown,
+  townIds: Set<number>
+): TownStockSnapshot {
+  if (!isPlainObject(value)) return {};
+  const commodityIds = new Set(pack.commodities.map((commodity) => commodity.id));
+  const stocksByTown: TownStockSnapshot = {};
+  for (const [townKey, rawStocks] of Object.entries(value)) {
+    const townId = Number(townKey);
+    if (!Number.isInteger(townId) || !townIds.has(townId)) continue;
+    if (!isPlainObject(rawStocks)) continue;
+    const stocks: Record<string, number> = {};
+    for (const [commodityId, rawQty] of Object.entries(rawStocks)) {
+      if (!commodityIds.has(commodityId)) continue;
+      if (typeof rawQty !== 'number' || !Number.isFinite(rawQty) || rawQty < 0) continue;
+      stocks[commodityId] = Math.trunc(rawQty);
+    }
+    if (Object.keys(stocks).length > 0) stocksByTown[townId] = stocks;
+  }
+  return stocksByTown;
+}
+
 function corrupt(pack: ScenarioPack, messageZh: string): LoadSaveResult {
   return { status: 'corrupt_reset', messageZh, state: createInitialState(pack) };
 }
 
+function migrated(pack: ScenarioPack, messageZh: string): LoadSaveResult {
+  return { status: 'migrated_reset', messageZh, state: createInitialState(pack) };
+}
+
 /**
  * 反序列化与降级兜底：
- * - 解析失败 / 核心字段缺失 / 剧本不一致 => corrupt_reset
- * - saveVersion 不等于 SAVE_VERSION => migrated_reset
+ * - 版本检查前置：数字且不等于 SAVE_VERSION 的旧档优先 migrated_reset
+ * - 缺失/非数字版本：疑似旧档 migrated_reset，纯垃圾对象 corrupt_reset
+ * - 当前版本：核心字段缺失 / 剧本不一致 => corrupt_reset
  * - 结构合法 => 补齐可选字段、修正非有限数字与非法引用
  */
 export function loadOrSanitizeState(pack: ScenarioPack, raw: unknown): LoadSaveResult {
@@ -168,31 +345,43 @@ export function loadOrSanitizeState(pack: ScenarioPack, raw: unknown): LoadSaveR
     try {
       parsed = JSON.parse(raw);
     } catch {
-      return corrupt(pack, '存档解析失败，已重新建军');
+      return corrupt(pack, '存档解析失败，已重新建档');
     }
   }
   if (!isPlainObject(parsed)) {
-    return corrupt(pack, '存档结构异常，已重新建军');
+    return corrupt(pack, '存档结构异常，已重新建档');
   }
 
   const source = parsed;
+  const saveVersion = source.saveVersion;
+  const hasNumericVersion = typeof saveVersion === 'number' && Number.isFinite(saveVersion);
+  const looksLikeSave =
+    typeof source.scenarioId === 'string' ||
+    typeof source.cash === 'number' ||
+    typeof source.currentTownId === 'number' ||
+    isPlainObject(source.calendar) ||
+    Array.isArray(source.visitedTownIds) ||
+    typeof source.playerName === 'string';
+
+  if (hasNumericVersion && saveVersion !== SAVE_VERSION) {
+    return migrated(pack, '旧版本存档不兼容，已按当前剧本重新建档');
+  }
+  if (!hasNumericVersion) {
+    return looksLikeSave
+      ? migrated(pack, '旧版本存档不兼容，已按当前剧本重新建档')
+      : corrupt(pack, '存档结构异常，已重新建档');
+  }
+
   if (
     typeof source.scenarioId !== 'string' ||
     typeof source.cash !== 'number' ||
     typeof source.currentTownId !== 'number' ||
     !isPlainObject(source.calendar)
   ) {
-    return corrupt(pack, '存档缺少核心字段，已重新建军');
-  }
-  if (finiteNumber(source.saveVersion, -1) !== SAVE_VERSION) {
-    return {
-      status: 'migrated_reset',
-      messageZh: '旧版本存档不兼容，已按当前剧本重新建军',
-      state: createInitialState(pack),
-    };
+    return corrupt(pack, '存档缺少核心字段，已重新建档');
   }
   if (source.scenarioId !== pack.id) {
-    return corrupt(pack, '存档所属剧本不匹配，已重新建军');
+    return corrupt(pack, '存档所属剧本不匹配，已重新建档');
   }
 
   const initial = createInitialState(pack);
@@ -229,11 +418,21 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
     phoneDevice: act.phoneDevice,
   };
 
-  const visited = numberArray(source.visitedTownIds).filter((id) => townIds.has(id));
+  const visited: number[] = [];
+  const visitedSeen = new Set<number>();
+  for (const id of numberArray(source.visitedTownIds)) {
+    if (!townIds.has(id) || visitedSeen.has(id)) continue;
+    visitedSeen.add(id);
+    visited.push(id);
+  }
+  // 玩家当前所在城必须可查报价：无论来源是否缺项都补入 visited
+  if (!visitedSeen.has(currentTownId)) {
+    visitedSeen.add(currentTownId);
+    visited.push(currentTownId);
+  }
   const revealed = new Set(numberArray(source.revealedTownIds).filter((id) => townIds.has(id)));
   for (const id of visited) revealed.add(id);
   if (!revealed.has(homeTownId)) revealed.add(homeTownId);
-  if (!visited.includes(homeTownId) && currentTownId === homeTownId) visited.push(homeTownId);
 
   const cargo: CargoLot[] = [];
   if (Array.isArray(source.cargo)) {
@@ -297,7 +496,8 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
     const contact = isPlainObject(rawContact) ? rawContact : {};
     npcContacts[npc.id] = {
       npcId: npc.id,
-      met: contact.met === true,
+      // 旧档 met=false 但已到登场年份时，按年份统一校正为 true
+      met: contact.met === true || npc.introYear <= year,
       trustScore: finiteNumber(contact.trustScore, 0),
       favorCooldownDays: Math.max(0, Math.trunc(finiteNumber(contact.favorCooldownDays, 0))),
       triggeredArcNodeIds: stringArray(contact.triggeredArcNodeIds),
@@ -337,16 +537,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
       }))
     : [];
 
-  const chronicle: ChronicleEntry[] = Array.isArray(source.chronicle)
-    ? source.chronicle.filter(isPlainObject).map((item) => ({
-        year: Math.trunc(finiteNumber(item.year, year)),
-        month: Math.trunc(finiteNumber(item.month, month)),
-        actId: typeof item.actId === 'string' ? item.actId : act.id,
-        tag: typeof item.tag === 'string' ? item.tag : 'note',
-        textZh: typeof item.textZh === 'string' ? item.textZh : '',
-        ...(typeof item.textEn === 'string' ? { textEn: item.textEn } : {}),
-      }))
-    : [];
+  const chronicle = sanitizeChronicleEntries(source.chronicle, year, month, act.id);
 
   const statsSource = isPlainObject(source.stats) ? source.stats : {};
   const stats: TradeStatsState = {
@@ -359,9 +550,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
       typeof statsSource.bestTradeLabelZh === 'string' ? statsSource.bestTradeLabelZh : '',
   };
 
-  const phoneInbox = Array.isArray(source.phoneInbox)
-    ? (source.phoneInbox.filter(isPlainObject) as unknown as PhoneMessageRecord[])
-    : [];
+  const phoneInbox = sanitizePhoneInbox(source.phoneInbox, year, month, day);
 
   return {
     saveVersion: SAVE_VERSION,
@@ -387,7 +576,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
     routeHeat,
     activeShocks,
     activeTripBuffs,
-    townStocks: {},
+    townStocks: sanitizeTownStocks(pack, source.townStocks, townIds),
     npcContacts,
     storyFlags,
     triggeredEventIds: stringArray(source.triggeredEventIds),
@@ -396,7 +585,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
     phoneInbox,
     previewedNewsTemplateId:
       typeof source.previewedNewsTemplateId === 'string' ? source.previewedNewsTemplateId : null,
-    pendingEvent: null,
+    pendingEvent: sanitizePendingEvent(source.pendingEvent),
     life: {
       activeTracks,
       ownedHousing,
@@ -413,9 +602,7 @@ function sanitizeState(pack: ScenarioPack, source: Loose, initial: GameState): G
         : [],
     },
     chronicle,
-    actSummaries: Array.isArray(source.actSummaries)
-      ? (source.actSummaries.filter(isPlainObject) as unknown as ActSummaryRecord[])
-      : [],
+    actSummaries: sanitizeActSummaries(source.actSummaries, year, month),
     stats,
     actStartCash: finiteNumber(source.actStartCash, initial.actStartCash),
     completed: source.completed === true,

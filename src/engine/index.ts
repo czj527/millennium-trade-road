@@ -136,10 +136,10 @@ export class GameEngine {
         const guarded = commandGuard(this.state);
         if (guarded) return this.finish(false, [], guarded);
         if (this.state.pendingEvent) return this.finish(false, [], 'PENDING_EVENT');
-        if (!Number.isFinite(command.days) || command.days <= 0) {
+        if (!Number.isInteger(command.days) || command.days <= 0) {
           return this.finish(false, [], 'INVALID_DAYS');
         }
-        return this.finish(true, advanceDays(this.pack, this.state, Math.floor(command.days)));
+        return this.finish(true, advanceDays(this.pack, this.state, command.days));
       }
       case 'UPGRADE_VEHICLE': {
         const guarded = commandGuard(this.state);

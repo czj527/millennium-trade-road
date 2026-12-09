@@ -11,6 +11,7 @@ import type {
 import { evaluateCondition } from './dslRunner';
 import { getTownGeo } from './market';
 import { clamp } from './market';
+import { haversineKm } from './travel';
 
 /** 隐性交情档位：UI 层只可见档位，绝不可见数值 */
 export function computeTrustTier(score: number, thresholds: TrustThresholds): TrustTier {
@@ -108,12 +109,11 @@ export function deliverArrivalMessage(pack: ScenarioPack, state: GameState): Eng
   return enqueuePhoneMessage(pack, state, template).events;
 }
 
-/** 每年拜年档：投递全部符合条件的 new_year 模板 */
+/** 每年拜年档：投递全部符合条件的 new_year 模板（不受历史触发列表限制，跨年可复用） */
 export function deliverNewYearMessages(pack: ScenarioPack, state: GameState): EngineEvent[] {
   const events: EngineEvent[] = [];
   for (const template of pack.phoneFeed) {
     if (template.channel !== 'new_year') continue;
-    if (state.triggeredPhoneTemplateIds.includes(template.id)) continue;
     if (!evaluateCondition(pack, state, template.condition)) continue;
     events.push(...enqueuePhoneMessage(pack, state, template).events);
   }
@@ -130,6 +130,7 @@ export function getPublicNpcContacts(pack: ScenarioPack, state: GameState): Publ
     const trustScore = contact?.trustScore ?? 0;
     const tier = computeTrustTier(trustScore, pack.economy.trustThresholds);
     const cooldown = contact?.favorCooldownDays ?? 0;
+    const met = contact?.met ?? false;
     const unlocked = trustTierRank(tier) >= trustTierRank(npc.favorSkill.minTrustTier);
     const portraitPath =
       npc.portraitByEra[state.calendar.currentActId] ?? Object.values(npc.portraitByEra)[0] ?? '';
@@ -137,7 +138,7 @@ export function getPublicNpcContacts(pack: ScenarioPack, state: GameState): Publ
       npcId: npc.id,
       nameZh: npc.nameZh,
       archetypeLabelZh: npc.archetypeLabelZh,
-      met: contact?.met ?? false,
+      met,
       trustTier: tier,
       portraitPath,
       favorSkill: {
@@ -146,7 +147,7 @@ export function getPublicNpcContacts(pack: ScenarioPack, state: GameState): Publ
         descZh: npc.favorSkill.descZh,
         unlocked,
         cooldownDays: cooldown,
-        canUse: unlocked && cooldown === 0,
+        canUse: met && unlocked && cooldown === 0,
       },
       friendLoanBalance: contact?.friendLoanBalance ?? 0,
     });
@@ -179,11 +180,12 @@ export function useNpcFavor(pack: ScenarioPack, state: GameState, npcId: string)
       const current = getTownGeo(pack, state.currentTownId);
       const fog = pack.townsGeo
         .filter((town) => !state.revealedTownIds.includes(town.id))
-        .map((town) => {
-          const dx = current ? town.lon - current.lon : 0;
-          const dy = current ? town.lat - current.lat : 0;
-          return { town, distance: dx * dx + dy * dy };
-        })
+        .map((town) => ({
+          town,
+          distance: current
+            ? haversineKm(current.lon, current.lat, town.lon, town.lat)
+            : Number.POSITIVE_INFINITY,
+        }))
         .sort((a, b) => a.distance - b.distance);
       let revealed = 0;
       for (const item of fog) {

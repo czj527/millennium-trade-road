@@ -28,11 +28,72 @@ export function findActForYear(timeline: EraTimelinePack, year: number): EraActD
   return fallback;
 }
 
-/** 当前日期是否已越过给定幕的终年（刚离开 act.endYear 即视为跨幕） */
-export function isPastActEnd(calendar: CalendarState, act: EraActDef, daysPerMonth: number): boolean {
+/** 当前日期是否已越过给定幕的终年（非末幕按 12 月，末幕可传 timeline.endMonth） */
+export function isPastActEnd(
+  calendar: CalendarState,
+  act: EraActDef,
+  daysPerMonth: number,
+  endMonth = 12
+): boolean {
   if (calendar.year > act.endYear) return true;
   if (calendar.year < act.endYear) return false;
-  return calendar.month === 12 && calendar.day > daysPerMonth;
+  if (calendar.month > endMonth) return true;
+  if (calendar.month < endMonth) return false;
+  return calendar.day > daysPerMonth;
+}
+
+/** 当前日期是否已达或越过剧本终点（末月最后一天即视为已达） */
+function isAtTimelineEnd(calendar: CalendarState, timeline: EraTimelinePack): boolean {
+  if (calendar.year > timeline.endYear) return true;
+  if (calendar.year < timeline.endYear) return false;
+  if (calendar.month > timeline.endMonth) return true;
+  if (calendar.month < timeline.endMonth) return false;
+  return calendar.day >= timeline.daysPerMonth;
+}
+
+/** 日期推进后同步登场：introYear <= 当前年份的 NPC 必须可被结识（幂等） */
+function syncNpcIntroductions(pack: ScenarioPack, state: GameState): void {
+  const year = state.calendar.year;
+  for (const npc of pack.npcs) {
+    const contact = state.npcContacts[npc.id];
+    if (contact && npc.introYear <= year) {
+      contact.met = true;
+    }
+  }
+}
+
+/**
+ * 终点收口：不再推进日期、不滚月、不扣月费、不换季、不投拜年。
+ * 只补齐末幕纪事（一次）、钳制日历、置 completed 并发出 GAME_COMPLETED。
+ */
+function finalizeTimeline(pack: ScenarioPack, state: GameState, events: EngineEvent[]): void {
+  const timeline = pack.eraTimeline;
+  const calendar = state.calendar;
+  const finalAct = timeline.acts[timeline.acts.length - 1];
+
+  calendar.year = timeline.endYear;
+  calendar.month = timeline.endMonth;
+  calendar.day = timeline.daysPerMonth;
+  calendar.season = getSeasonForMonth(calendar.month);
+  if (finalAct) {
+    calendar.currentActId = finalAct.id;
+    calendar.phoneDevice = finalAct.phoneDevice;
+  } else {
+    const act = findActForYear(timeline, calendar.year);
+    calendar.currentActId = act.id;
+    calendar.phoneDevice = act.phoneDevice;
+  }
+  syncNpcIntroductions(pack, state);
+
+  if (finalAct && !state.actSummaries.some((summary) => summary.actId === finalAct.id)) {
+    const summary = buildActSummary(pack, state, finalAct);
+    state.actSummaries.push(summary);
+    state.actStartCash = state.cash;
+    events.push({ type: 'ACT_COMPLETED', summary });
+  }
+
+  state.completed = true;
+  events.push({ type: 'GAME_COMPLETED', finalNetWorth: computeNetWorth(pack, state) });
 }
 
 function tickDayCounters(state: GameState): void {
@@ -112,9 +173,16 @@ export function advanceDays(pack: ScenarioPack, state: GameState, days: number):
   let remaining = Math.floor(days);
 
   while (remaining > 0 && !state.completed) {
+    const calendar = state.calendar;
+
+    // 已达/越过剧本终点：先收口，绝不再滚月、扣费、清库存、换季或投拜年
+    if (isAtTimelineEnd(calendar, timeline)) {
+      finalizeTimeline(pack, state, events);
+      break;
+    }
+
     remaining -= 1;
 
-    const calendar = state.calendar;
     const prevActId = calendar.currentActId;
     const prevSeason = calendar.season;
 
@@ -149,6 +217,9 @@ export function advanceDays(pack: ScenarioPack, state: GameState, days: number):
       }
     }
 
+    // 跨年/跨月后补齐新登场 NPC，避免后期人物永久锁死为未结识
+    syncNpcIntroductions(pack, state);
+
     // 幕次与手机形态随年份演进
     const calendarAct = findActForYear(timeline, calendar.year);
     calendar.season = getSeasonForMonth(calendar.month);
@@ -157,32 +228,18 @@ export function advanceDays(pack: ScenarioPack, state: GameState, days: number):
 
     // 跨幕：为刚刚结束的幕生成《五年纪事》，且同一 actId 不重复
     const endedAct = timeline.acts.find((act) => act.id === prevActId);
-    if (endedAct && isPastActEnd(calendar, endedAct, daysPerMonth)) {
-      const already = state.actSummaries.some((summary) => summary.actId === endedAct.id);
-      if (!already) {
-        const summary = buildActSummary(pack, state, endedAct);
-        state.actSummaries.push(summary);
-        state.actStartCash = state.cash;
-        events.push({ type: 'ACT_COMPLETED', summary });
+    if (endedAct) {
+      const isFinalAct = endedAct.id === timeline.acts[timeline.acts.length - 1].id;
+      const actEndMonth = isFinalAct ? timeline.endMonth : 12;
+      if (isPastActEnd(calendar, endedAct, daysPerMonth, actEndMonth)) {
+        const already = state.actSummaries.some((summary) => summary.actId === endedAct.id);
+        if (!already) {
+          const summary = buildActSummary(pack, state, endedAct);
+          state.actSummaries.push(summary);
+          state.actStartCash = state.cash;
+          events.push({ type: 'ACT_COMPLETED', summary });
+        }
       }
-    }
-
-    // 抵达剧本终点：钳制日历并结束游戏
-    const pastTimelineEnd =
-      calendar.year > timeline.endYear ||
-      (calendar.year === timeline.endYear &&
-        (calendar.month > timeline.endMonth ||
-          (calendar.month === timeline.endMonth && calendar.day > daysPerMonth)));
-    if (pastTimelineEnd) {
-      calendar.year = timeline.endYear;
-      calendar.month = timeline.endMonth;
-      calendar.day = daysPerMonth;
-      calendar.season = getSeasonForMonth(calendar.month);
-      calendar.currentActId = findActForYear(timeline, calendar.year).id;
-      calendar.totalDaysElapsed = Math.max(0, calendar.totalDaysElapsed - 1);
-      state.completed = true;
-      events.push({ type: 'GAME_COMPLETED', finalNetWorth: computeNetWorth(pack, state) });
-      break;
     }
 
     events.push({ type: 'DAYS_ADVANCED', days: 1, calendar: { ...calendar } });

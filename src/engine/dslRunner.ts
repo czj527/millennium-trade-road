@@ -29,6 +29,7 @@ import {
   trustTierRank,
 } from './npcContacts';
 import { getBeltClimateZone, getTownWeather } from './weather';
+import { haversineKm } from './travel';
 
 function currentTownContext(
   pack: ScenarioPack,
@@ -146,22 +147,22 @@ function revealTownsBy(
     candidates = fog.filter((town) => town.tier === 1);
   }
   if (scope === 'nearby' && current) {
-    candidates = [...fog].sort((a, b) => {
-      const da = (a.lon - current.lon) ** 2 + (a.lat - current.lat) ** 2;
-      const db = (b.lon - current.lon) ** 2 + (b.lat - current.lat) ** 2;
-      return da - db;
-    });
+    candidates = [...fog].sort(
+      (a, b) =>
+        haversineKm(current.lon, current.lat, a.lon, a.lat) -
+        haversineKm(current.lon, current.lat, b.lon, b.lat)
+    );
   }
   // 范围过窄时退回到最近的 fog 城镇，避免人情牌落空
   if (candidates.length < Math.min(count, fog.length) && current) {
     const chosen = new Set(candidates.map((town) => town.id));
     const rest = fog
       .filter((town) => !chosen.has(town.id))
-      .sort((a, b) => {
-        const da = (a.lon - current.lon) ** 2 + (a.lat - current.lat) ** 2;
-        const db = (b.lon - current.lon) ** 2 + (b.lat - current.lat) ** 2;
-        return da - db;
-      });
+      .sort(
+        (a, b) =>
+          haversineKm(current.lon, current.lat, a.lon, a.lat) -
+          haversineKm(current.lon, current.lat, b.lon, b.lat)
+      );
     candidates = [...candidates, ...rest];
   }
   let revealed = 0;
@@ -217,11 +218,17 @@ export function applyEffects(
         break;
       }
       case 'freshness': {
+        const remaining: typeof state.cargo = [];
         for (const lot of state.cargo) {
           const commodity = getCommodity(pack, lot.commodityId);
-          if (commodity?.trait !== 'perishable') continue;
+          if (commodity?.trait !== 'perishable') {
+            remaining.push(lot);
+            continue;
+          }
           lot.freshness = clamp(Math.round(lot.freshness + effect.delta), 0, 100);
+          if (lot.freshness > 0) remaining.push(lot);
         }
+        state.cargo = remaining;
         break;
       }
       case 'delayDays': {

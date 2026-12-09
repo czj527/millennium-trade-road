@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seedMinimalPack } from '../src/content/scenarios/_seed-minimal';
 import { GameEngine, createInitialState, serializeState } from '../src/engine';
-import { advanceDays, findActForYear, getSeasonForMonth } from '../src/engine/calendar';
+import { advanceDays, findActForYear, getSeasonForMonth, isPastActEnd } from '../src/engine/calendar';
 import { buildActSummary } from '../src/engine/chronicle';
 import { applyEffects, evaluateCondition } from '../src/engine/dslRunner';
 import {
@@ -156,17 +156,26 @@ describe('历法、季节与基建', () => {
     }
   });
 
-  it('跨年拜年模板每年只投递一次且年份档位推进', () => {
+  it('拜年模板每年各投递一次且同年不重复', () => {
     const engine = new GameEngine(pack, { seed: 3 });
-    engine.dispatch({ type: 'WAIT_DAYS', days: 30 });
-    const first = engine.getState();
-    expect(first.lastNewYearGreetingYear).toBe(2000);
-    expect(first.phoneInbox.some((message) => message.templateId === 'msg_new_year_hello')).toBe(true);
-    const messagesAfterFirstYear = first.phoneInbox.length;
-    engine.dispatch({ type: 'WAIT_DAYS', days: 360 });
+    const countNewYear = (): number =>
+      engine.getState().phoneInbox.filter((message) => message.templateId === 'msg_new_year_hello')
+        .length;
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 30 }); // 2000-02-01
+    expect(engine.getState().lastNewYearGreetingYear).toBe(2000);
+    expect(countNewYear()).toBe(1);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 30 }); // 2000-03-01，同年不重复
+    expect(countNewYear()).toBe(1);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 330 }); // 2001-02-01
     expect(engine.getState().lastNewYearGreetingYear).toBe(2001);
-    // 同一拜年模板不重复投放
-    expect(engine.getState().phoneInbox.length).toBe(messagesAfterFirstYear);
+    expect(countNewYear()).toBe(2);
+
+    engine.dispatch({ type: 'WAIT_DAYS', days: 360 }); // 2002-02-01
+    expect(engine.getState().lastNewYearGreetingYear).toBe(2002);
+    expect(countNewYear()).toBe(3);
   });
 
   it('跨幕生成纪事、抵达终点 completed 且拒绝推进类命令', () => {
@@ -202,6 +211,94 @@ describe('历法、季节与基建', () => {
     expect(
       engine.dispatch({ type: 'TRAVEL_TO', targetTownId: 1002, strategy: 'highway' }).error
     ).toBe('GAME_COMPLETED');
+  });
+
+  it('终点收口不滚月/不扣费/不换季/不拜年且纪事使用当前现金', () => {
+    const state = makeState(51);
+    state.calendar.year = 2005;
+    state.calendar.month = 12;
+    state.calendar.day = 30;
+    state.calendar.season = 'winter';
+    state.calendar.currentActId = 'act_1';
+    state.calendar.phoneDevice = 'pager_bw';
+    state.calendar.totalDaysElapsed = 2159;
+    state.lastNewYearGreetingYear = 2005;
+    state.cash = 777;
+    const actStartCashBefore = state.actStartCash;
+
+    const events = advanceDays(pack, state, 1);
+    expect(state.completed).toBe(true);
+    expect(state.calendar).toMatchObject({
+      year: 2005,
+      month: 12,
+      day: 30,
+      season: 'winter',
+      currentActId: 'act_1',
+      phoneDevice: 'pager_bw',
+      totalDaysElapsed: 2159,
+    });
+    expect(events.filter((event) => event.type === 'ACT_COMPLETED')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'GAME_COMPLETED')).toHaveLength(1);
+    expect(events.some((event) => event.type === 'DAYS_ADVANCED')).toBe(false);
+    expect(events.some((event) => event.type === 'MONTH_ROLLED')).toBe(false);
+    expect(events.some((event) => event.type === 'SEASON_CHANGED')).toBe(false);
+    expect(events.some((event) => event.type === 'WEATHER_UPDATED')).toBe(false);
+    expect(events.some((event) => event.type === 'PHONE_MSG_RECEIVED')).toBe(false);
+    expect(state.cash).toBe(777);
+    expect(state.actSummaries).toHaveLength(1);
+    expect(state.actSummaries[0].endCash).toBe(777);
+    expect(state.actSummaries[0].startCash).toBe(actStartCashBefore);
+    expect(state.actStartCash).toBe(777);
+
+    // 已完成后再推进不重复收口
+    expect(advanceDays(pack, state, 5)).toEqual([]);
+    expect(state.actSummaries).toHaveLength(1);
+    expect(state.cash).toBe(777);
+  });
+
+  it('endMonth<12 的末幕按 endMonth 收口并生成纪事', () => {
+    const shortPack = structuredClone(pack);
+    shortPack.eraTimeline.endYear = 2005;
+    shortPack.eraTimeline.endMonth = 6;
+    shortPack.eraTimeline.acts[0].endYear = 2005;
+
+    const state = createInitialState(shortPack, { seed: 52 });
+    advanceDays(shortPack, state, 1979); // 2005-06-30
+    expect(state.completed).toBe(false);
+    expect(state.calendar.year).toBe(2005);
+    expect(state.calendar.month).toBe(6);
+    expect(state.calendar.day).toBe(30);
+    expect(state.calendar.totalDaysElapsed).toBe(1979);
+    const cashBeforeFinish = state.cash;
+
+    const events = advanceDays(shortPack, state, 1);
+    expect(state.completed).toBe(true);
+    expect(state.calendar).toMatchObject({ year: 2005, month: 6, day: 30, season: 'summer' });
+    expect(state.calendar.totalDaysElapsed).toBe(1979);
+    expect(events.filter((event) => event.type === 'ACT_COMPLETED')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'GAME_COMPLETED')).toHaveLength(1);
+    expect(events.some((event) => event.type === 'MONTH_ROLLED')).toBe(false);
+    expect(events.some((event) => event.type === 'SEASON_CHANGED')).toBe(false);
+    expect(events.some((event) => event.type === 'PHONE_MSG_RECEIVED')).toBe(false);
+    expect(state.actSummaries).toHaveLength(1);
+    expect(state.actSummaries[0].actId).toBe('act_1');
+    expect(state.actSummaries[0].endYear).toBe(2005);
+    expect(state.actSummaries[0].endCash).toBe(cashBeforeFinish);
+    expect(state.cash).toBe(cashBeforeFinish);
+  });
+
+  it('isPastActEnd 支持末幕 endMonth 参数', () => {
+    const act = pack.eraTimeline.acts[0];
+    const calendar = {
+      ...makeState(53).calendar,
+      year: 2005,
+      month: 7,
+      day: 1,
+    };
+    expect(isPastActEnd(calendar, act, 30, 6)).toBe(true);
+    expect(isPastActEnd({ ...calendar, month: 6, day: 30 }, act, 30, 6)).toBe(false);
+    expect(isPastActEnd({ ...calendar, month: 6, day: 31 }, act, 30, 6)).toBe(true);
+    expect(isPastActEnd(calendar, act, 30)).toBe(false);
   });
 });
 
@@ -461,7 +558,7 @@ describe('统一 DSL：条件评估与 11 种效果', () => {
     expect(findCargoLot(state, 'seed_fruit')).toBeUndefined();
   });
 
-  it('freshness 只作用于生鲜货', () => {
+  it('freshness 只作用于生鲜货且降到 0 时整批移除', () => {
     const state = makeState(16);
     state.cargo.push({ commodityId: 'seed_fruit', qty: 2, avgUnitCost: 18, freshness: 50 });
     state.cargo.push({ commodityId: 'seed_craft', qty: 2, avgUnitCost: 42, freshness: 100 });
@@ -470,6 +567,10 @@ describe('统一 DSL：条件评估与 11 种效果', () => {
     expect(findCargoLot(state, 'seed_craft')?.freshness).toBe(100);
     applyEffects(pack, state, [{ type: 'freshness', delta: 500 }]);
     expect(findCargoLot(state, 'seed_fruit')?.freshness).toBe(100);
+
+    applyEffects(pack, state, [{ type: 'freshness', delta: -100 }]);
+    expect(findCargoLot(state, 'seed_fruit')).toBeUndefined();
+    expect(findCargoLot(state, 'seed_craft')?.freshness).toBe(100);
   });
 
   it('delayDays 复用历法推进', () => {
@@ -599,6 +700,44 @@ describe('隐性 NPC 人脉与手机隐私', () => {
     scan(contacts);
     expect(contacts[0].trustTier).toBe('sworn');
     expect(contacts[0].met).toBe(true);
+  });
+
+  it('后期登场 NPC 跨年后自动解锁 met 且 canUse 同时要求 met', () => {
+    const latePack = structuredClone(pack);
+    const lateNpc = structuredClone(latePack.npcs[0]);
+    lateNpc.id = 'npc_late';
+    lateNpc.nameZh = '晚到的同行';
+    lateNpc.introYear = 2002;
+    lateNpc.favorSkill.minTrustTier = 'stranger';
+    latePack.npcs.push(lateNpc);
+
+    const state = createInitialState(latePack, { seed: 50 });
+    const engine = new GameEngine(latePack, state);
+    expect(state.npcContacts.npc_late.met).toBe(false);
+    // BRIEF 要求未来 NPC 不在通讯录外显；执行侧也禁止使用
+    expect(engine.getPublicNpcContacts().some((view) => view.npcId === 'npc_late')).toBe(false);
+    expect(useNpcFavor(latePack, state, 'npc_late').error).toBe('NPC_NOT_MET');
+
+    // 已登场但 met=false 时，视图 canUse 必须为 false
+    state.npcContacts.npc_mentor.met = false;
+    const unmetMentor = engine.getPublicNpcContacts().find((view) => view.npcId === 'npc_mentor');
+    expect(unmetMentor?.met).toBe(false);
+    expect(unmetMentor?.favorSkill.canUse).toBe(false);
+    state.npcContacts.npc_mentor.met = true;
+
+    advanceDays(latePack, state, 360); // 2001-01-01
+    expect(state.calendar.year).toBe(2001);
+    expect(state.npcContacts.npc_late.met).toBe(false);
+    expect(engine.getPublicNpcContacts().some((view) => view.npcId === 'npc_late')).toBe(false);
+
+    advanceDays(latePack, state, 360); // 2002-01-01
+    expect(state.calendar.year).toBe(2002);
+    expect(state.npcContacts.npc_late.met).toBe(true);
+    const lateView = engine.getPublicNpcContacts().find((view) => view.npcId === 'npc_late');
+    expect(lateView?.met).toBe(true);
+    expect(lateView?.favorSkill.canUse).toBe(true);
+    expect(lateView?.favorSkill.unlocked).toBe(true);
+    expect(useNpcFavor(latePack, state, 'npc_late').ok).toBe(true);
   });
 
   it('人情牌校验档位与冷却并执行 reveal_nearby', () => {
@@ -822,6 +961,16 @@ describe('引擎命令门面：载具升级、老友借款与手机已读', () =
     expect(engine.dispatch({ type: 'MARK_PHONE_MSG_READ', uid: 'missing-uid' }).error).toBe(
       'UNKNOWN_MESSAGE'
     );
+  });
+
+  it('WAIT_DAYS 仅接受正整数天数，0.5 返回 INVALID_DAYS', () => {
+    const engine = new GameEngine(pack, { seed: 45 });
+    expect(engine.dispatch({ type: 'WAIT_DAYS', days: 0.5 }).error).toBe('INVALID_DAYS');
+    expect(engine.dispatch({ type: 'WAIT_DAYS', days: 0 }).error).toBe('INVALID_DAYS');
+    expect(engine.dispatch({ type: 'WAIT_DAYS', days: -3 }).error).toBe('INVALID_DAYS');
+    const ok = engine.dispatch({ type: 'WAIT_DAYS', days: 2 });
+    expect(ok.ok).toBe(true);
+    expect(engine.getState().calendar.day).toBe(3);
   });
 });
 

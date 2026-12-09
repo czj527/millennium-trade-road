@@ -79,6 +79,27 @@ function assertRef(
   }
 }
 
+/** 图标字段允许两种合法形态：validIconSvgIds 内的图标 ID，或含 / 的静态资源路径 */
+function isIconIdOrAssetPath(iconIds: Set<string>, value: string): boolean {
+  return iconIds.has(value) || value.includes('/') || /\.(webp|svg|png|jpg|jpeg)$/i.test(value);
+}
+
+function assertIconIdOrAssetPath(
+  sink: LintSink,
+  iconIds: Set<string>,
+  value: string,
+  path: string
+): void {
+  if (!isIconIdOrAssetPath(iconIds, value)) {
+    reportError(
+      sink,
+      'RULE-01',
+      `iconSvgId/资源路径非法：${value}（既不在 validIconSvgIds 也无 / 或 .webp/.svg/.png/.jpg 后缀）`,
+      path
+    );
+  }
+}
+
 interface EffectEntry {
   path: string;
   effects: EffectSpec[];
@@ -132,6 +153,12 @@ function collectConditionEntries(pack: ScenarioPack): ConditionEntry[] {
   const entries: ConditionEntry[] = [];
   pack.events.forEach((event, index) =>
     entries.push({ path: `events[${index}].condition`, condition: event.condition })
+  );
+  pack.lifeTracks.companionEncounters.forEach((event, index) =>
+    entries.push({
+      path: `lifeTracks.companionEncounters[${index}].condition`,
+      condition: event.condition,
+    })
   );
   pack.phoneFeed.forEach((template, index) =>
     entries.push({ path: `phoneFeed[${index}].condition`, condition: template.condition })
@@ -220,7 +247,7 @@ function lintRule01(pack: ScenarioPack, sink: LintSink): void {
   pack.npcs.forEach((npc, index) => {
     assertRef(sink, beltIds, npc.homeBelt, 'belt', `npcs[${index}].homeBelt`);
     Object.values(npc.portraitByEra).forEach((iconId, iconIndex) =>
-      assertRef(sink, iconIds, iconId, 'iconSvgId', `npcs[${index}].portraitByEra[${iconIndex}]`)
+      assertIconIdOrAssetPath(sink, iconIds, iconId, `npcs[${index}].portraitByEra[${iconIndex}]`)
     );
     Object.keys(npc.portraitByEra).forEach((actId) => {
       if (!actIds.has(actId)) {
@@ -239,7 +266,7 @@ function lintRule01(pack: ScenarioPack, sink: LintSink): void {
     });
   });
   pack.cameos.forEach((cameo, index) => {
-    assertRef(sink, iconIds, cameo.avatarSvgOrPath, 'iconSvgId', `cameos[${index}].avatarSvgOrPath`);
+    assertIconIdOrAssetPath(sink, iconIds, cameo.avatarSvgOrPath, `cameos[${index}].avatarSvgOrPath`);
   });
 
   const checkPhoneTemplate = (
@@ -270,6 +297,17 @@ function lintRule01(pack: ScenarioPack, sink: LintSink): void {
   pack.events.forEach((event, index) => {
     if (event.speakerId !== undefined) {
       assertRef(sink, senderIds, event.speakerId, 'speakerId', `events[${index}].speakerId`);
+    }
+  });
+  pack.lifeTracks.companionEncounters.forEach((event, index) => {
+    if (event.speakerId !== undefined) {
+      assertRef(
+        sink,
+        senderIds,
+        event.speakerId,
+        'speakerId',
+        `lifeTracks.companionEncounters[${index}].speakerId`
+      );
     }
   });
 
@@ -333,17 +371,33 @@ function lintRule02(pack: ScenarioPack, sink: LintSink): void {
     }
   };
 
-  pack.phoneFeed.forEach((template, index) => checkText(template.bodyZh, `phoneFeed[${index}].bodyZh`));
-  pack.lifeTracks.familyMilestoneLetters.forEach((template, index) =>
-    checkText(template.bodyZh, `lifeTracks.familyMilestoneLetters[${index}].bodyZh`)
-  );
+  pack.phoneFeed.forEach((template, index) => {
+    checkText(template.titleZh, `phoneFeed[${index}].titleZh`);
+    checkText(template.bodyZh, `phoneFeed[${index}].bodyZh`);
+  });
+  pack.lifeTracks.familyMilestoneLetters.forEach((template, index) => {
+    checkText(template.titleZh, `lifeTracks.familyMilestoneLetters[${index}].titleZh`);
+    checkText(template.bodyZh, `lifeTracks.familyMilestoneLetters[${index}].bodyZh`);
+  });
   pack.events.forEach((event, index) => checkText(event.bodyZh, `events[${index}].bodyZh`));
+  pack.lifeTracks.companionEncounters.forEach((event, index) => {
+    checkText(event.titleZh, `lifeTracks.companionEncounters[${index}].titleZh`);
+    checkText(event.bodyZh, `lifeTracks.companionEncounters[${index}].bodyZh`);
+  });
   pack.npcs.forEach((npc, npcIndex) => {
     npc.arcNodes.forEach((arc, arcIndex) =>
       checkText(arc.dialogueZh, `npcs[${npcIndex}].arcNodes[${arcIndex}].dialogueZh`)
     );
   });
   pack.townsLore.forEach((lore, index) => checkText(lore.loreBlurbZh, `townsLore[${index}].loreBlurbZh`));
+
+  for (const entry of collectEffectEntries(pack)) {
+    entry.effects.forEach((effect, index) => {
+      if (effect.type === 'recordChronicle') {
+        checkText(effect.textZh, `${entry.path}[${index}].textZh`);
+      }
+    });
+  }
 }
 
 interface LossCostEstimate {

@@ -298,37 +298,40 @@ export function runHeadlessBot(pack: ScenarioPack, seed: number, options: BotOpt
 
   let friendLoansTriggered = 0;
   let steps = 0;
+  const unsubscribe = engine.subscribe((event) => {
+    if (event.type === 'FRIEND_LOAN_GRANTED') friendLoansTriggered += 1;
+  });
 
-  while (steps < maxSteps && !engine.getState().completed) {
-    steps += 1;
+  try {
+    while (steps < maxSteps && !engine.getState().completed) {
+      steps += 1;
 
-    // 事件结算不额外占用压测步数：处理完待决事件后继续本轮贪心动作
-    if (engine.getState().pendingEvent) {
-      resolvePending(engine, pack);
-    }
-    if (engine.getState().completed) break;
+      // 事件结算不额外占用压测步数：处理完待决事件后继续本轮贪心动作
+      if (engine.getState().pendingEvent) {
+        resolvePending(engine, pack);
+      }
+      if (engine.getState().completed) break;
 
-    sellProfitableAtCurrent(engine, pack);
-    if (engine.getState().completed) break;
+      sellProfitableAtCurrent(engine, pack);
+      if (engine.getState().completed) break;
 
-    if (engine.getState().cargo.length === 0) {
-      tryUpgradeVehicle(engine, pack);
-      if (buyAndTravel(engine, pack)) continue;
-      if (repositionEmpty(engine, pack)) continue;
+      if (engine.getState().cargo.length === 0) {
+        tryUpgradeVehicle(engine, pack);
+        if (buyAndTravel(engine, pack)) continue;
+        if (repositionEmpty(engine, pack)) continue;
+        engine.dispatch({ type: 'WAIT_DAYS', days: WAIT_DAYS });
+        continue;
+      }
+
+      if (travelToSell(engine, pack)) continue;
+      if (dumpCargoAtCurrent(engine, pack)) continue;
       engine.dispatch({ type: 'WAIT_DAYS', days: WAIT_DAYS });
-      continue;
     }
-
-    if (travelToSell(engine, pack)) continue;
-    if (dumpCargoAtCurrent(engine, pack)) continue;
-    engine.dispatch({ type: 'WAIT_DAYS', days: WAIT_DAYS });
+  } finally {
+    unsubscribe();
   }
 
   const state = engine.getState();
-  // 老友借款计数：从最终借款余额反推已发生笔数不精确，这里以事件口径近似
-  for (const contact of Object.values(state.npcContacts)) {
-    if (contact.friendLoanBalance > 0) friendLoansTriggered += 1;
-  }
 
   return {
     seed,

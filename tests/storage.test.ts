@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { seedMinimalPack } from '../src/content/scenarios/_seed-minimal';
 import {
+  GameEngine,
   createInitialState,
   loadOrSanitizeState,
   serializeState,
 } from '../src/engine';
+import { advanceDays } from '../src/engine/calendar';
 
 const pack = seedMinimalPack;
 
@@ -239,11 +241,166 @@ describe('存档序列化与降级兜底', () => {
     const state = result.state;
     expect(state.visitedTownIds).not.toContain(77777);
     expect(state.revealedTownIds).not.toContain(77777);
+    expect(state.visitedTownIds).toHaveLength(1);
     expect(state.visitedTownIds).toContain(1003);
     expect(state.revealedTownIds).toContain(1002);
     expect(state.revealedTownIds).toContain(1003);
     for (const id of state.visitedTownIds) {
       expect(state.revealedTownIds).toContain(id);
     }
+  });
+
+  it('version 前置：旧 v3 缺字段 migrated，纯垃圾对象 corrupt', () => {
+    expect(loadOrSanitizeState(pack, { saveVersion: 3 }).status).toBe('migrated_reset');
+    expect(
+      loadOrSanitizeState(pack, { saveVersion: 2, scenarioId: 'other-pack' }).status
+    ).toBe('migrated_reset');
+    expect(
+      loadOrSanitizeState(pack, {
+        saveVersion: '3',
+        scenarioId: pack.id,
+        cash: 100,
+        currentTownId: 1001,
+        calendar: {},
+      }).status
+    ).toBe('migrated_reset');
+    expect(loadOrSanitizeState(pack, {}).status).toBe('corrupt_reset');
+    expect(loadOrSanitizeState(pack, { foo: 'bar' }).status).toBe('corrupt_reset');
+    expect(loadOrSanitizeState(pack, { saveVersion: '3' }).status).toBe('corrupt_reset');
+    expect(loadOrSanitizeState(pack, { saveVersion: Number.NaN }).status).toBe('corrupt_reset');
+  });
+
+  it('currentTownId 缺失于 visited 时补入，读档后可直接查报价', () => {
+    const result = loadOrSanitizeState(pack, {
+      saveVersion: 4,
+      scenarioId: pack.id,
+      seed: 2,
+      cash: 200,
+      currentTownId: 1003,
+      calendar: { year: 2000, month: 1, day: 1 },
+      visitedTownIds: [],
+      revealedTownIds: [],
+    });
+    expect(result.status).toBe('ok');
+    expect(result.state.visitedTownIds).toContain(1003);
+    const engine = new GameEngine(pack, result.state);
+    expect(engine.getTownMarketQuote(1003)).not.toBeNull();
+    expect(engine.getTownVisibility(1003)).toBe('visited');
+  });
+
+  it('缺失/锁死的后期 NPC 条目按读档年份校正 met', () => {
+    const latePack = structuredClone(pack);
+    const lateNpc = structuredClone(latePack.npcs[0]);
+    lateNpc.id = 'npc_late';
+    lateNpc.introYear = 2002;
+    latePack.npcs.push(lateNpc);
+
+    const missing = loadOrSanitizeState(latePack, {
+      saveVersion: 4,
+      scenarioId: latePack.id,
+      cash: 100,
+      currentTownId: 1001,
+      calendar: { year: 2003, month: 1, day: 1 },
+    });
+    expect(missing.status).toBe('ok');
+    expect(missing.state.npcContacts.npc_late.met).toBe(true);
+    expect(missing.state.npcContacts.npc_mentor.met).toBe(true);
+
+    const locked = loadOrSanitizeState(latePack, {
+      saveVersion: 4,
+      scenarioId: latePack.id,
+      cash: 100,
+      currentTownId: 1001,
+      calendar: { year: 2003, month: 1, day: 1 },
+      npcContacts: {
+        npc_late: { met: false, trustScore: 0 },
+        npc_mentor: { met: false, trustScore: 0 },
+      },
+    });
+    expect(locked.status).toBe('ok');
+    expect(locked.state.npcContacts.npc_late.met).toBe(true);
+    expect(locked.state.npcContacts.npc_mentor.met).toBe(true);
+  });
+
+  it('合法 phoneInbox/actSummaries/pendingEvent/townStocks 原样保留', () => {
+    const state = freshState(3);
+    advanceDays(pack, state, 2159);
+    advanceDays(pack, state, 1);
+    expect(state.completed).toBe(true);
+    expect(state.actSummaries).toHaveLength(1);
+
+    const message = {
+      uid: 'msg_restore_test',
+      templateId: 'msg_new_year_hello',
+      channel: 'new_year' as const,
+      senderId: 'system_press',
+      sentAt: { year: 2005, month: 2, day: 1 },
+      titleZh: '新春问候',
+      bodyZh: '测试正文',
+      read: false,
+    };
+    state.phoneInbox.push(message);
+    state.pendingEvent = {
+      kind: 'event',
+      eventId: 'evt_market_gossip',
+      titleZh: '茶摊上听来的行情',
+      bodyZh: '测试事件正文',
+      speakerId: 'cameo_guest',
+      choices: [{ index: 0, labelZh: '仔细打听清楚', hasRisk: false }],
+    };
+    state.townStocks = {
+      1001: { seed_fruit: 5 },
+      1002: { ghost_commodity: 3 },
+      9999: { seed_fruit: 9 },
+    };
+
+    const loaded = loadOrSanitizeState(pack, serializeState(state));
+    expect(loaded.status).toBe('ok');
+    expect(loaded.state.phoneInbox).toEqual(state.phoneInbox);
+    expect(loaded.state.phoneInbox.some((item) => item.uid === 'msg_restore_test')).toBe(true);
+    expect(loaded.state.actSummaries).toEqual(state.actSummaries);
+    expect(loaded.state.pendingEvent).toEqual(state.pendingEvent);
+    expect(loaded.state.townStocks).toEqual({ 1001: { seed_fruit: 5 } });
+  });
+
+  it('非法 phoneInbox/actSummaries/pendingEvent 被逐字段剔除或兜底', () => {
+    const loaded = loadOrSanitizeState(pack, {
+      saveVersion: 4,
+      scenarioId: pack.id,
+      cash: 100,
+      currentTownId: 1001,
+      calendar: { year: 2000, month: 1, day: 1 },
+      phoneInbox: [
+        { uid: 1 },
+        { uid: 'bad_channel', templateId: 't', channel: 'bogus', bodyZh: 'b' },
+        {
+          uid: 'ok_msg',
+          templateId: 't',
+          channel: 'friend_dm',
+          bodyZh: '正文',
+          read: true,
+        },
+      ],
+      actSummaries: [null, { actId: 5 }, { actId: 'act_1' }],
+      pendingEvent: { kind: 'event', eventId: 1 },
+    });
+    expect(loaded.status).toBe('ok');
+    expect(loaded.state.phoneInbox).toHaveLength(1);
+    expect(loaded.state.phoneInbox[0]).toMatchObject({
+      uid: 'ok_msg',
+      channel: 'friend_dm',
+      senderId: '',
+      bodyZh: '正文',
+      read: true,
+      sentAt: { year: 2000, month: 1, day: 1 },
+    });
+    expect(loaded.state.actSummaries).toHaveLength(1);
+    expect(loaded.state.actSummaries[0]).toMatchObject({
+      actId: 'act_1',
+      titleZh: '',
+      startYear: 2000,
+      endYear: 2000,
+    });
+    expect(loaded.state.pendingEvent).toBeNull();
   });
 });

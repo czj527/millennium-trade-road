@@ -114,6 +114,33 @@ describe('Content Linter：10 条规则各自反例均可捕获', () => {
     const emptyInfraBelt = clonePack();
     emptyInfraBelt.eraTimeline.infraMilestones[0].affectedBelts = [];
     expect(lintScenarioPack(emptyInfraBelt).errors).toEqual([]);
+
+    const companionBadCondition = clonePack();
+    companionBadCondition.lifeTracks.companionEncounters[0].condition = {
+      belts: ['belt_missing'],
+      weatherIds: ['ghost_weather'],
+      minNpcTrust: { ghost_npc: 'trusted' },
+    };
+    expect(hasRuleError(lintScenarioPack(companionBadCondition), 'RULE-01')).toBe(true);
+
+    const companionBadSpeaker = clonePack();
+    companionBadSpeaker.lifeTracks.companionEncounters[0].speakerId = 'missing_speaker';
+    expect(hasRuleError(lintScenarioPack(companionBadSpeaker), 'RULE-01')).toBe(true);
+  });
+
+  it('RULE-01 肖像/群像允许图标 ID 或资源路径，非法仍报错', () => {
+    const assetPathPack = clonePack();
+    assetPathPack.npcs[0].portraitByEra.act_1 = '/assets/portraits/mentor.webp';
+    assetPathPack.cameos[0].avatarSvgOrPath = 'assets/cameo/guest.svg';
+    expect(lintScenarioPack(assetPathPack).errors).toEqual([]);
+
+    const badPortrait = clonePack();
+    badPortrait.npcs[0].portraitByEra.act_1 = 'missing_portrait_asset';
+    expect(hasRuleError(lintScenarioPack(badPortrait), 'RULE-01')).toBe(true);
+
+    const badAvatar = clonePack();
+    badAvatar.cameos[0].avatarSvgOrPath = 'missing_avatar';
+    expect(hasRuleError(lintScenarioPack(badAvatar), 'RULE-01')).toBe(true);
   });
 
   it('RULE-02 捕获非白名单模板变量', () => {
@@ -122,6 +149,24 @@ describe('Content Linter：10 条规则各自反例均可捕获', () => {
     const result = lintScenarioPack(badPack);
     expect(hasRuleError(result, 'RULE-02')).toBe(true);
     expect(result.errors.some((issue) => issue.message.includes('{marketIndex}'))).toBe(true);
+
+    const badPhoneTitle = clonePack();
+    badPhoneTitle.phoneFeed[1].titleZh = '{phoneTitleUnknown}';
+    expect(hasRuleError(lintScenarioPack(badPhoneTitle), 'RULE-02')).toBe(true);
+
+    const badCompanionTitle = clonePack();
+    badCompanionTitle.lifeTracks.companionEncounters[0].titleZh = '{companionTitleUnknown}';
+    expect(hasRuleError(lintScenarioPack(badCompanionTitle), 'RULE-02')).toBe(true);
+
+    const badCompanionBody = clonePack();
+    badCompanionBody.lifeTracks.companionEncounters[0].bodyZh += '{companionBodyUnknown}';
+    expect(hasRuleError(lintScenarioPack(badCompanionBody), 'RULE-02')).toBe(true);
+
+    const badChronicle = clonePack();
+    badChronicle.events[1].choices[0].safeEffects = [
+      { type: 'recordChronicle', tag: 'probe', textZh: '{chronicleUnknown}' },
+    ];
+    expect(hasRuleError(lintScenarioPack(badChronicle), 'RULE-02')).toBe(true);
   });
 
   it('RULE-03 捕获输了反赚的 riskOutcome', () => {
