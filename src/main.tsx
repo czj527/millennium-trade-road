@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/phone.css';
+import './styles/era-filters.css';
+import './styles/director.css';
 import { requireScenario } from './content/registry';
 import { App } from './ui/App';
 

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "check": "node scripts/check_repo.mjs && pnpm run lint:content && pnpm test && pnpm run build",
-    "smoke": "node scripts/smoke_playtest.mjs"
+    "smoke": "node scripts/smoke_playtest.mjs",
+    "report:sim": "tsx scripts/report_sim.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

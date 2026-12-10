@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import { TradeMap } from '../map/TradeMap';
 import type { ScenarioPack } from '../types/scenario';
 import { type GameController, type HudTab, type IconId, formatCurrency } from './contracts';
+import { computeEraGrade, gradeToCssVars } from '../styles/eraFilters';
 import { ChronicleModal } from './components/ChronicleModal';
+import { DirectorDrawer } from './components/DirectorDrawer';
 import { EventModal } from './components/EventModal';
 import { GameIcon } from './components/Icons';
 import { LifeVehiclePanel } from './components/LifeVehiclePanel';
@@ -11,6 +13,7 @@ import { PhoneDrawer } from './components/PhoneDrawer';
 import { StartModal } from './components/StartModal';
 import { TopBar } from './components/TopBar';
 import { TownLedgerPanel } from './components/TownLedgerPanel';
+import { DEFAULT_DIRECTOR_ERA_CONFIG, type DirectorEraConfig } from './directorOps';
 import { useGameController } from './useGameController';
 
 export interface AppProps {
@@ -193,6 +196,8 @@ export const App: React.FC<AppProps> = ({ pack }) => {
 
   // 移动端默认收起底抽屉，保证 390×844 首屏舆图视野开阔
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [directorOpen, setDirectorOpen] = useState(false);
+  const [directorEra, setDirectorEra] = useState<DirectorEraConfig>(DEFAULT_DIRECTOR_ERA_CONFIG);
 
   const senderNameMap = useMemo<Record<string, string>>(() => {
     const map: Record<string, string> = {
@@ -236,9 +241,24 @@ export const App: React.FC<AppProps> = ({ pack }) => {
     setActiveTab('market');
   };
 
+  const effectiveEraYear =
+    controller.isDevMode && directorEra.yearOverride !== null
+      ? directorEra.yearOverride
+      : state.calendar.year;
+  const effectiveMemoryWarmth =
+    (controller.isDevMode && directorEra.memoryWarmth) || Boolean(activeChronicle);
+  const shellEraVars = useMemo(() => {
+    const grade = computeEraGrade(effectiveEraYear, {
+      texturePreset: controller.isDevMode && !directorEra.enabled ? 'raw' : directorEra.texturePreset,
+      memoryWarmth: effectiveMemoryWarmth,
+      intensity: controller.isDevMode ? directorEra.intensity : 0.35,
+    });
+    return gradeToCssVars(grade);
+  }, [controller.isDevMode, directorEra, effectiveEraYear, effectiveMemoryWarmth]);
+
   return (
-    <div className="mtr-shell">
-      <main className="mtr-map-stage" aria-label="行商地理舆图">
+    <div className="mtr-shell" style={shellEraVars} data-era-year={effectiveEraYear}>
+      <main className="mtr-map-stage mtr-era-frame__media" aria-label="行商地理舆图">
         <TradeMap
           pack={pack}
           currentTownId={state.currentTownId}
@@ -253,7 +273,29 @@ export const App: React.FC<AppProps> = ({ pack }) => {
         />
       </main>
 
-      <TopBar controller={controller} />
+      <div className="mtr-era-overlay mtr-era-overlay--shell" aria-hidden="true">
+        <div className="mtr-era-overlay__tint" />
+        <div className="mtr-era-overlay__paper" />
+        <div className="mtr-era-overlay__halftone" />
+        <div className="mtr-era-overlay__grain" />
+        <div className="mtr-era-overlay__vignette" />
+      </div>
+
+      <TopBar
+        controller={controller}
+        directorOpen={directorOpen}
+        onToggleDirector={controller.isDevMode ? () => setDirectorOpen((prev) => !prev) : undefined}
+      />
+
+      {controller.isDevMode && (
+        <DirectorDrawer
+          open={directorOpen}
+          onClose={() => setDirectorOpen(false)}
+          controller={controller}
+          eraConfig={directorEra}
+          onEraConfigChange={setDirectorEra}
+        />
+      )}
 
       {/* 左侧浮动消息栈：存档迁移提示 / 事件回执 / 操作简报 */}
       {(loadNoticeZh || outcomeBanner || toasts.length > 0) && (

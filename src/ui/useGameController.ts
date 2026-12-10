@@ -13,6 +13,7 @@ import {
   type CommandResult,
   type EngineEvent,
   type GameCommand,
+  type GameState,
   type NewGameOptions,
   type PublicNpcContactView,
   type TownCoarseIntel,
@@ -553,6 +554,23 @@ export function useGameController(pack: ScenarioPack): GameController {
     [selectedStrategy]
   );
 
+  const replaceStateForDev = useCallback(
+    (nextState: GameState) => {
+      cancelTravelAnim();
+      const nextEngine = new GameEngine(pack, nextState);
+      engineRef.current = nextEngine;
+      persistEngineState(nextEngine);
+      setNeedsStartModal(false);
+      setSelectedTownIdState(nextEngine.getState().currentTownId);
+      setRevision((r) => r + 1);
+    },
+    [cancelTravelAnim, pack]
+  );
+
+  const exportSnapshotForDev = useCallback((): string => {
+    return JSON.stringify(JSON.parse(serializeState(engineRef.current.getState())), null, 2);
+  }, []);
+
   const state = engineRef.current.getState();
   const netWorth = engineRef.current.getNetWorth();
   const cargoWeightKg = engineRef.current.getCurrentCargoWeightKg();
@@ -604,5 +622,7 @@ export function useGameController(pack: ScenarioPack): GameController {
     getTownCoarseIntel,
     getPublicNpcContacts,
     getTravelPreview,
+    replaceStateForDev,
+    exportSnapshotForDev,
   };
 }

@@ -129,6 +129,9 @@ export interface GameController {
   getTownCoarseIntel: (townId: number) => TownCoarseIntel | null;
   getPublicNpcContacts: () => PublicNpcContactView[];
   getTravelPreview: (targetTownId: number, strategy?: RouteStrategyId) => TravelPreview | null;
+  /** 仅供 `?dev=1` 导演调试台重建引擎态与导出复现快照 */
+  replaceStateForDev: (nextState: GameState) => void;
+  exportSnapshotForDev: () => string;
 }
 
 export function formatCurrency(amount: number, symbol = '¥'): string {

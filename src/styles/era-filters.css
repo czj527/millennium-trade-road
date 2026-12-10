@@ -1,0 +1,82 @@
+/* 共享 2000–2020 时代显影滤镜与离线压纹叠加层（全 pointer-events: none，不影响地图拾取） */
+
+.mtr-era-frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mtr-era-frame__media {
+  filter: var(--era-filter, none);
+  transition: filter 220ms ease;
+}
+
+.mtr-era-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.mtr-era-overlay--shell {
+  position: fixed;
+  z-index: 4;
+}
+
+.mtr-era-overlay__tint,
+.mtr-era-overlay__grain,
+.mtr-era-overlay__halftone,
+.mtr-era-overlay__paper,
+.mtr-era-overlay__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mtr-era-overlay__tint {
+  background-color: var(--era-tint-color, transparent);
+  mix-blend-mode: multiply;
+}
+
+/* 100% 离线 SVG 分形噪点，模拟胶片卤化银颗粒 */
+.mtr-era-overlay__grain {
+  opacity: var(--era-grain-opacity, 0);
+  mix-blend-mode: overlay;
+  background-repeat: repeat;
+  background-size: 168px 168px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='168'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.95'/%3E%3C/svg%3E");
+}
+
+/* 印刷半调网点（用于探索旧画报 / 孔版印质感，打破平滑数码感） */
+.mtr-era-overlay__halftone {
+  opacity: var(--era-halftone-opacity, 0);
+  mix-blend-mode: multiply;
+  background-image: radial-gradient(rgb(28 32 34 / 0.55) 0.72px, transparent 0.85px);
+  background-size: 3.5px 3.5px;
+}
+
+/* 低对比棉纸横纵微纤维纹理 */
+.mtr-era-overlay__paper {
+  opacity: var(--era-paper-opacity, 0);
+  mix-blend-mode: multiply;
+  background-image:
+    repeating-linear-gradient(0deg, rgb(42 38 30 / 0.08) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgb(42 38 30 / 0.06) 0 1px, transparent 1px 6px);
+}
+
+/* 镜头柔和暗角 */
+.mtr-era-overlay__vignette {
+  opacity: var(--era-vignette-opacity, 0);
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    rgb(20 26 26 / 0.42) 86%,
+    rgb(14 18 18 / 0.78) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtr-era-frame__media {
+    transition: none;
+  }
+}

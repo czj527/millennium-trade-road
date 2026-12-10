@@ -1640,12 +1640,12 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-10 10:20 +08:00",
+    "updatedAt": "2026-12-10 11:02 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
       "mainRef": "v0.1.0-docs (50f1cbf)",
-      "devRef": "dev (f5323a9) · 当前分支 chore/board-and-art-direction"
+      "devRef": "dev (6ecc605) · 当前分支 feat/dev-studio-workbench"
     },
     "phases": [
       { "code": "PHASE 01", "name": "框架、工具台与美学定调", "note": "当前专注：看板、样片、/studio 审阅台、叙事容器", "state": "current" },
@@ -1671,6 +1671,12 @@
       }
     ],
     "ideas": [
+      {
+        "id": "IDEA-ART-DE-AI",
+        "tag": "审美深化",
+        "title": "降低水彩钢笔画的工整 AI 感（试更生猛的媒介质感）",
+        "note": "首轮 4 张样片氛围统一但线条/明暗仍略显“礼貌均匀”。先用 /studio.html 的「重颗粒胶片 / 粗印报半调」试叠加效果，正式入库前再补试粗糙干笔、大块暗部留白、套色版画或强颗粒纪实摄影拼贴。"
+      },
       {
         "id": "IDEA-ERA-TIMELINE",
         "tag": "核心背景",
@@ -1710,59 +1716,29 @@
     ],
     "acceptanceGroups": [
       {
-        "taskId": "TASK-20261210-02",
-        "branch": "chore/board-and-art-direction",
-        "intro": "请先看这个总控看板用起来是否顺手，再点开下方 4 张定调样片看整体文学电影感与 2000→2018 的时代色调跨度是否对你的胃口。",
-        "previews": [
-          {
-            "src": "../.local-evidence/art-direction/01-station-2000-dusk.jpg",
-            "title": "01 · 2000 钨丝与绿皮（锚点）",
-            "sub": "第一幕 · 南方县城长途站黄昏",
-            "note": "统一笔触母版：纪实钢笔线 × 分层水彩 gouache × 富士 C200 暖青颗粒；零伪汉字、零仿古羊皮纸边框。",
-            "portrait": false
-          },
-          {
-            "src": "../.local-evidence/art-direction/02-portrait-merchant-2000.jpg",
-            "title": "02 · 2000 普通人肖像基准",
-            "sub": "人物画风 · 29 岁行商（素底抠图参考）",
-            "note": "拒绝网红脸与二次元大眼，强调骨相、风尘气与暖/冷双光层次；因内置生图输出扁平 JPG，采用均一浅暖灰底测试后续去背。",
-            "portrait": true
-          },
-          {
-            "src": "../.local-evidence/art-direction/03-street-2008-summer.jpg",
-            "title": "03 · 2008 烈日与脚手架",
-            "sub": "第二幕滤镜 · 国道扩建与酷暑",
-            "note": "同画风切柯达金 200 高温硬反差：蓝铁皮围挡、脚手架、老面包车、干爽焦暖光线与更细颗粒。",
-            "portrait": false
-          },
-          {
-            "src": "../.local-evidence/art-direction/04-highspeed-2018-rain.jpg",
-            "title": "04 · 2018 灰白玻璃与回望",
-            "sub": "第四幕滤镜 · 高铁站雨天与远眺",
-            "note": "同画风演进至高解析低颗粒冷灰钢青，仅保留极克制的一缕远景暖光反光呼应 2000 年回忆。",
-            "portrait": false
-          }
-        ],
+        "taskId": "TASK-20261210-03",
+        "branch": "feat/dev-studio-workbench（未合入 dev，未推送）",
+        "intro": "运行 pnpm run dev 后即可同时体验内部审阅台（http://localhost:5173/studio.html）和游戏内导演调试抽屉（http://localhost:5173/?dev=1 → 点顶栏「导演台」）。本轮零改动 src/engine 与 src/types。",
         "items": [
           {
-            "id": "02-board-ux",
-            "title": "本看板（待你验收 / 滚动看板 / 历史台账 + 一键复制反馈）顺手、信息不过载",
-            "hint": "可顺手切一次右上角外观和上方 3 个页签，并在「滚动看板」试记一条想法。"
+            "id": "03-studio-filter",
+            "title": "打开 /studio.html「滤镜与视觉实验室」，拖 2000–2020 年份并试「重颗粒胶片 / 粗印报半调」及「文学对话容器试验」",
+            "hint": "重点看叠加强颗粒或印报网点后，是否有效削弱了样片偏工整的 AI 光滑感。"
           },
           {
-            "id": "02-art-2000",
-            "title": "2000 年站台氛围图与人物肖像基准符合心里的文学/纪实电影气质",
-            "hint": "点击上方 01、02 缩略图可放大；若觉得太素、太写实或笔触偏硬，直接写在右侧短评。"
+            "id": "03-studio-script-timeline",
+            "title": "翻看「剧本与人物阅览室」（点一次真实弹窗预演）与「2000–2020 时代年表」草图",
+            "hint": "两条页签均支持写本机批注并一键复制成 Markdown 发回对话。"
           },
           {
-            "id": "02-art-era",
-            "title": "2000 → 2008 → 2018 三幕时代显影滤镜跨度自然且仍像同一部作品",
-            "hint": "对比 01 / 03 / 04 三张图的光影温度、对比度与颗粒递减。"
+            "id": "03-studio-audio",
+            "title": "在「素材与音效画廊」点听几枚 WebAudio 合成音效并扫一眼 47 枚图标与体积表",
+            "hint": "可顺手把 Phase 0B 的音效耳听也一起确认。"
           },
           {
-            "id": "02-next-step3",
-            "title": "允许合入 dev，并继续启动 Step 3（/studio.html 审阅台 + 导演调试抽屉 + 自动体检）",
-            "hint": "如需先微调某一两张样片，或想把「时代年表视图」直接塞进 Step 3 首批页签，请备注。"
+            "id": "03-director-drawer",
+            "title": "打开 /?dev=1 → 「导演台」，试一次强行弹出事件、拉满老友交情触发「托人办事」与快照导出",
+            "hint": "顺手补完昨晚随机旅途没碰上的事件弹窗与人情牌实玩验项。"
           }
         ]
       },
@@ -1796,24 +1772,45 @@
     ],
     "tasks": [
       {
+        "id": "TASK-20261210-04",
+        "title": "Step 4：按新美学与文学叙事容器重塑主界面（含地图册底图与去 AI 味质感定型）",
+        "reqCode": "UI & Narrative v2.0",
+        "date": "2026-12-10",
+        "dateLabel": "待开工",
+        "level": "M",
+        "category": "视觉与叙事框架",
+        "status": "下一步",
+        "statusGroup": "下一步",
+        "worktree": "待 Step 3 验收后从 dev 切出 feat/literary-shell-v2",
+        "modules": ["ui", "map", "geo/art"],
+        "summary": "结合制作人在 /studio.html 选定的质感压纹与滤镜参数，将主界面由旧宣纸手账升级为当代公路交通图册底图 + 2000–2020 平滑显影滤镜，并补齐半身立绘 + 多页对白 + 16:9 氛围插画 + 抵达城市短笺的文学叙事舞台。",
+        "verification": "待开工。",
+        "opsNote": "先把视觉皮肤与去 AI 味笔触方向定稳，再进入 2000 年极小试玩切片内容创作。",
+        "commits": [],
+        "docs": [
+          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" }
+        ]
+      },
+      {
         "id": "TASK-20261210-03",
         "title": "Step 3：内部创作审阅台 /studio.html + 导演调试抽屉 + 经济与去 AI 味体检",
         "reqCode": "Tools / Tier 1",
         "date": "2026-12-10",
-        "dateLabel": "待开工",
+        "dateLabel": "2026-12-10",
         "level": "M",
         "category": "内部开发工具",
-        "status": "下一步",
-        "statusGroup": "下一步",
-        "worktree": "待从 dev 切出 feat/dev-studio-workbench",
+        "status": "待你验收",
+        "statusGroup": "待你验收",
+        "worktree": "feat/dev-studio-workbench（基于 dev 6ecc605，未合入未推送）",
         "modules": ["tools", "ui", "content", "workflow/ci"],
-        "summary": "搭起长期打磨专用的轻量只读工具链（不做重型写回 CMS）：(1) 独立 Vite 页 /studio.html（滤镜与视觉实验室 / 剧本与人物阅览室 / 素材与音效画廊，可选追加 2000–2020 时代年表草图页签）；(2) 扩充游戏内 ?dev=1 为可折叠导演调试抽屉（跳日期/切年份滤镜、瞬移、开关迷雾、改资金载具与隐性好感、强行触发任意事件/拜年短信/纪事、存档快照 JSON 导入导出）；(3) 新增 pnpm run report:sim 经济体检与 lint:content 去 AI 味预警词表接口。",
-        "verification": "待开工（前置：等 TASK-20261210-02 看板与视觉定调获确认）。",
-        "opsNote": "AI 体检脚本与去 AI 味词表接线适合拆给 Zcode 并行，但页面审美与词表定稿由 Antigravity 把控。",
+        "summary": "零改动 src/engine 与 src/types，搭建完整 Tier 1 只读开发工具链：(1) 共享 2000–2020 跨年代显影滤镜模块（eraFilters.ts / era-filters.css，内置原片/标准图志/重颗粒胶片/粗印报半调预设与回忆回暖）；(2) 扩充游戏内 ?dev=1 为可折叠导演调试台（跨年滤镜预览、四季跳日期、瞬移、开关迷雾、资金载具、隐性好感调试、强制触发事件/短信/纪事、存档快照 JSON 导入导出）；(3) Vite 开发态独立审阅台 /studio.html（不打入 dist/，含滤镜与视觉实验室、剧本与人物阅览室含真实 EventModal 预演、素材与音效画廊、2000–2020 时代年表草图 4 页签）；(4) 接入单一正本去 AI 味预警词表（lint:content RULE-STYLE warning）与 pnpm run report:sim 经济/覆盖体检报告及 tests/tooling.test.ts。",
+        "verification": "详见本轮交付简报（含 pnpm run check、pnpm run smoke、pnpm run report:sim 与 Edge Headless Playwright 对 /studio.html 及 /?dev=1 导演台的实测结果）。",
+        "opsNote": "studio.html 仅在 pnpm run dev 下挂载只读中间件 /__studio/*，不打包进 dist/。",
         "commits": [],
         "docs": [
           { "label": "工程规范入口 AGENTS.md (v2.2)", "href": "../AGENTS.md" },
-          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" }
+          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" },
+          { "label": "极简时间线 PROGRESS.md", "href": "./PROGRESS.md" }
         ]
       },
       {
@@ -1824,14 +1821,16 @@
         "dateLabel": "2026-12-10",
         "level": "M",
         "category": "流程与美术定调",
-        "status": "待你验收",
-        "statusGroup": "待你验收",
-        "worktree": "chore/board-and-art-direction（未合入 dev，未推送）",
+        "status": "已验收",
+        "statusGroup": "已验收",
+        "worktree": "已线性快进合入 dev (6ecc605)，暂未推送 origin/dev",
         "modules": ["workflow/ci", "geo/art", "tools"],
         "summary": "确立项目暂定名《千禧之梦》与文学性年代群像定位（备忘发售前复议 Steam 2026-01《千禧梦》撞名）；升级 AGENTS.md 至 v2.2，拆清「已落 dev · 待你验收」与「已验收」、瘦身 00-QUEUE.md 与 PROGRESS.md、确立 S 级免重工单与「极致小切片」护栏；将 docs/ledger.html 全面改版为「胶片交通图志」风离线制作人总控看板（待你验收清单 + 样片灯箱 + 反馈一键复制 + 滚动四列 + 随手记灵感 + 原台账检索）；重写 ART_BIBLE.md 至 v2.0（统一母体 + 2000–2020 四幕显影滤镜）；并首次实测内置 image-generator 输出 4 张定调样片。",
-        "verification": "4 张定调样片均经逐张人工读图复核（01/03/04 为 1344×756，02 为 864×1152，均零伪汉字、零边框，笔触与跨年代色调统一）；内置 image-generator 能力边界已实测写入 ART_BIBLE.md v2.0。门禁与离线浏览器交互复核见当轮交付简报。",
+        "verification": "制作人已确认放行进入 Step 3，并留下审美反馈：4 张样片虽统一但仍略偏工整、带一点 AI 味（已记入 ART_BIBLE.md 与想法池 IDEA-ART-DE-AI，后续继续迭代）。",
         "opsNote": "实测确认 Antigravity 内置 image-generator 输出扁平 .jpg（支持 ImagePaths 参考图锚定），不暴露透明通道/图层参数；真 Alpha 透明 WebP 与动图由 Amux gpt-image-2.6 互补。",
-        "commits": [],
+        "commits": [
+          { "branch": "dev", "shas": ["6ecc605"], "note": "线性快进合入 dev（暂未推送 origin/dev）" }
+        ],
         "docs": [
           { "label": "工程规范入口 AGENTS.md (v2.2)", "href": "../AGENTS.md" },
           { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" },

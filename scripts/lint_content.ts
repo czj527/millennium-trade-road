@@ -7,6 +7,10 @@
  *   有任意 error 时以非零退出码结束。
  */
 
+import {
+  CLICHE_CATEGORY_LABEL_ZH,
+  scanAiCliches,
+} from '../src/content/aiClicheWordlist';
 import { listScenarios } from '../src/content/registry';
 import { runHeadlessBot } from '../src/engine/botRunner';
 import { GameEngine } from '../src/engine/index';
@@ -751,8 +755,102 @@ function lintRule10(pack: ScenarioPack, seeds: number[] | undefined, sink: LintS
   }
 }
 
+export interface PlayerCopyEntry {
+  path: string;
+  text: string;
+}
+
+/** 收集剧本内全部玩家可见中文文案条目，供 RULE-STYLE 与仿真体检报告复用 */
+export function collectPlayerFacingCopy(pack: ScenarioPack): PlayerCopyEntry[] {
+  const entries: PlayerCopyEntry[] = [];
+  const pushText = (text: string | undefined, path: string): void => {
+    if (typeof text === 'string' && text.length > 0) {
+      entries.push({ path, text });
+    }
+  };
+
+  const collectEventCopy = (event: GameEventDef, basePath: string): void => {
+    pushText(event.titleZh, `${basePath}.titleZh`);
+    pushText(event.bodyZh, `${basePath}.bodyZh`);
+    event.choices.forEach((choice, choiceIndex) => {
+      const choicePath = `${basePath}.choices[${choiceIndex}]`;
+      pushText(choice.labelZh, `${choicePath}.labelZh`);
+      pushText(choice.safeTextZh, `${choicePath}.safeTextZh`);
+      if (choice.riskOutcome) {
+        pushText(choice.riskOutcome.winTextZh, `${choicePath}.riskOutcome.winTextZh`);
+        pushText(choice.riskOutcome.loseTextZh, `${choicePath}.riskOutcome.loseTextZh`);
+      }
+    });
+  };
+
+  pack.events.forEach((event, index) => collectEventCopy(event, `events[${index}]`));
+  pack.lifeTracks.companionEncounters.forEach((event, index) =>
+    collectEventCopy(event, `lifeTracks.companionEncounters[${index}]`)
+  );
+
+  pack.npcs.forEach((npc, npcIndex) => {
+    npc.arcNodes.forEach((arc, arcIndex) => {
+      const arcPath = `npcs[${npcIndex}].arcNodes[${arcIndex}]`;
+      pushText(arc.dialogueZh, `${arcPath}.dialogueZh`);
+      arc.choices.forEach((choice, choiceIndex) => {
+        pushText(choice.labelZh, `${arcPath}.choices[${choiceIndex}].labelZh`);
+        pushText(choice.replyZh, `${arcPath}.choices[${choiceIndex}].replyZh`);
+      });
+    });
+    npc.chronicleByAct.forEach((entry, entryIndex) => {
+      for (const [tier, text] of Object.entries(entry.byTrustTier)) {
+        pushText(text, `npcs[${npcIndex}].chronicleByAct[${entryIndex}].byTrustTier.${tier}`);
+      }
+    });
+  });
+
+  pack.cameos.forEach((cameo, cameoIndex) => {
+    cameo.catchphrasesZh.forEach((phrase, phraseIndex) => {
+      pushText(phrase, `cameos[${cameoIndex}].catchphrasesZh[${phraseIndex}]`);
+    });
+  });
+
+  pack.phoneFeed.forEach((template, index) => {
+    pushText(template.titleZh, `phoneFeed[${index}].titleZh`);
+    pushText(template.bodyZh, `phoneFeed[${index}].bodyZh`);
+  });
+
+  pack.lifeTracks.familyMilestoneLetters.forEach((template, index) => {
+    pushText(template.titleZh, `lifeTracks.familyMilestoneLetters[${index}].titleZh`);
+    pushText(template.bodyZh, `lifeTracks.familyMilestoneLetters[${index}].bodyZh`);
+  });
+
+  pack.townsLore.forEach((lore, index) => {
+    pushText(lore.loreBlurbZh, `townsLore[${index}].loreBlurbZh`);
+  });
+
+  pack.eraTimeline.acts.forEach((act, actIndex) => {
+    act.macroHeadlineZh.forEach((headline, headlineIndex) => {
+      pushText(headline, `eraTimeline.acts[${actIndex}].macroHeadlineZh[${headlineIndex}]`);
+    });
+    pushText(act.summaryReviewPromptZh, `eraTimeline.acts[${actIndex}].summaryReviewPromptZh`);
+  });
+
+  return entries;
+}
+
+/** RULE-STYLE：AI 八股 / 套话预警（仅输出 warning，绝不升级为 error） */
+function lintRuleStyle(pack: ScenarioPack, sink: LintSink): void {
+  for (const entry of collectPlayerFacingCopy(pack)) {
+    for (const hit of scanAiCliches(entry.text)) {
+      const categoryLabel = CLICHE_CATEGORY_LABEL_ZH[hit.category];
+      reportWarning(
+        sink,
+        'RULE-STYLE',
+        `命中疑似 AI 套话「${hit.phrase}」[${categoryLabel}]：${hit.noteZh}`,
+        entry.path
+      );
+    }
+  }
+}
+
 /**
- * 对单个 ScenarioPack 执行 RULE-01 ~ RULE-10。
+ * 对单个 ScenarioPack 执行 RULE-01 ~ RULE-10 及 RULE-STYLE 风格预警。
  * botSeeds 非空时追加 RULE-10 无头 Bot 动态曲线检查。
  */
 export function lintScenarioPack(
@@ -771,6 +869,7 @@ export function lintScenarioPack(
   lintRule08(pack, sink);
   lintRule09(pack, sink);
   lintRule10(pack, opts.botSeeds, sink);
+  lintRuleStyle(pack, sink);
 
   return {
     scenarioId: pack.id,

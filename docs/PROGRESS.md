@@ -4,8 +4,15 @@
 
 ---
 
-## 2026-12-10｜Step 1+2 待制作人验收：改暂定名《千禧之梦》、升级总控看板与 4 张定调样片
-- **对应任务**：`TASK-20261210-02`（分支 `chore/board-and-art-direction`，暂未合入 `dev` / 未推送）
+## 2026-12-10｜Step 3 待制作人验收：内部创作审阅台 `/studio.html`、导演调试抽屉与自动体检
+- **对应任务**：`TASK-20261210-03`（分支 `feat/dev-studio-workbench`，基于 `dev @ 6ecc605`，零修改 `src/engine/` 与 `src/types/`）
+- **主要变化**：新增共享跨年代显影滤镜模块（`src/styles/eraFilters.ts` / `era-filters.css`，支持 2000–2020 平滑插值、回忆回暖与原片/标准图志/重颗粒胶片/粗印报半调四档质感预设）；扩充游戏内 `/?dev=1` 为可折叠「导演调试台」（时间与跨年滤镜预览、瞬移、开关迷雾、资金载具、隐性好感调试、强行触发事件/短信/纪事弹窗、存档快照 JSON 导入导出）；新增 Vite 开发态独立审阅台 `/studio.html`（不打入 `dist/`，含「滤镜与视觉实验室」「剧本与人物阅览室（支持 AI 套话实时高亮与真实 `EventModal` 预演）」「素材与音效画廊（47 SVG / 12 WebAudio SFX / 资产体积表）」「2000–2020 时代年表草图」四页签）；接入单一正本去 AI 味预警词表（`src/content/aiClicheWordlist.ts` → `lint:content` `RULE-STYLE` warning）与 `pnpm run report:sim` 无头仿真体检报告命令，补齐 `tests/tooling.test.ts`。
+- **前序合入**：`TASK-20261210-02`（`6ecc605`）已线性快进合入 `dev`（暂未推送）；已将制作人“4 张样片仍略偏工整、带一点 AI 味”的反馈记入 `ART_BIBLE.md` 与后续画风探索项。
+
+---
+
+## 2026-12-10｜Step 1+2 已合入 `dev`：改暂定名《千禧之梦》、升级总控看板与 4 张定调样片
+- **对应任务**：`TASK-20261210-02`（`6ecc605`，已线性快进合入 `dev`，暂未推送）
 - **主要变化**：项目暂定名切为 **《千禧之梦》**（备忘发售前复议 Steam 2026-01《千禧梦》撞名，仓名保留 `millennium-trade-road`）；`AGENTS.md` 升至 `v2.2`（拆清 `已落 dev · 待你验收` 与 `已验收`、瘦身 `00-QUEUE.md` / `PROGRESS.md`、加入「极致小切片」护栏与内部工具只读边界）；[docs/ledger.html](./ledger.html) 全面升级为「胶片交通图志」风离线制作人总控看板（人工验收清单 + 样片灯箱 + Markdown 一键复制 + 滚动四列 + 随手记灵感 + 可排序检索台账），并把「2000–2020 时代年表与文化风潮融合」收入想法池；将 `ART_BIBLE.md` 重写为 `v2.0`，首次实测内置 `image-generator` 产出 4 张定调样片（归档于 `.local-evidence/art-direction/`，均零伪汉字且跨年代统一；实测确认输出为扁平 `.jpg` 且支持 `ImagePaths`，不支持透明通道/图层直出）。
 - **下一步**：待制作人审阅看板与 4 张样片并拍板后合入 `dev`，进入 `TASK-20261210-03`（`/studio.html` 内部审阅台 + `/?dev=1` 导演调试抽屉 + 自动体检）。
 

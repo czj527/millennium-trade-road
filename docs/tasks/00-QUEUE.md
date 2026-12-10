@@ -21,8 +21,8 @@
 | Task ID | 任务主题 | 执行端 | 分支 | 当前状态 | 入口 |
 | --- | --- | --- | --- | --- | --- |
 | `TASK-20261210-01` | Phase 0B：极简可玩壳（地图 + 旧手账 UI + 绿屏手机 + 音效） | Antigravity `/swarm` | `dev`（`936e89f`） | **已落 dev · 待你验收** | [REPORT.md](./TASK-20261210-01-phase0b-playable-shell/REPORT.md) |
-| `TASK-20261210-02` | Step 1+2：《千禧之梦》定名、流程瘦身、制作人总控看板升级与视觉定调样片 | Antigravity（Neon + `image-generator`） | `chore/board-and-art-direction` | **进行中（待你验收）** | [ledger.html](../ledger.html) · [ART_BIBLE.md](../architecture/ART_BIBLE.md) |
-| `TASK-20261210-03` | Step 3：内部创作审阅台 `/studio.html` + `/?dev=1` 导演调试抽屉 + 经济/去 AI 味体检 | Antigravity + 可选 Zcode（CLI 体检） | 待切 `feat/dev-studio-workbench` | **下一步** | 见 [ledger.html](../ledger.html) |
+| `TASK-20261210-02` | Step 1+2：《千禧之梦》定名、流程瘦身、制作人总控看板升级与视觉定调样片 | Antigravity（Neon + `image-generator`） | `dev`（`6ecc605`） | **已验收（暂定方向，后续继续降 AI 味）** | [ledger.html](../ledger.html) · [ART_BIBLE.md](../architecture/ART_BIBLE.md) |
+| `TASK-20261210-03` | Step 3：内部创作审阅台 `/studio.html`（含时代年表）+ `/?dev=1` 导演调试抽屉 + 经济/去 AI 味体检 | Antigravity（主控 + CLI 子代理） | `feat/dev-studio-workbench` | **待你验收** | [ledger.html](../ledger.html) |
 
 > **快捷开单脚本（仅 M / L 级需要；S 级小改免开单）**：
 > `.\scripts\New-TaskBrief.ps1 -TaskId TASK-YYYYMMDD-NN -Slug short-slug -Title "任务标题" -CreateBranch`

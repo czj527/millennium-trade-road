@@ -12,9 +12,15 @@ import { GameIcon } from './Icons';
 
 export interface TopBarProps {
   controller: GameController;
+  directorOpen?: boolean;
+  onToggleDirector?: () => void;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({ controller }) => {
+export const TopBar: React.FC<TopBarProps> = ({
+  controller,
+  directorOpen = false,
+  onToggleDirector,
+}) => {
   const {
     pack,
     state,
@@ -147,6 +153,18 @@ export const TopBar: React.FC<TopBarProps> = ({ controller }) => {
             >
               +180天
             </button>
+            {onToggleDirector && (
+              <button
+                type="button"
+                className="mtr-director-trigger"
+                aria-expanded={directorOpen}
+                onClick={onToggleDirector}
+                data-testid="director-toggle"
+              >
+                <GameIcon id="menu" size={12} />
+                <span>导演台</span>
+              </button>
+            )}
           </div>
         )}
 
