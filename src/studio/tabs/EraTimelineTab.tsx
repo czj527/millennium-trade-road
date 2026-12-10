@@ -102,7 +102,7 @@ export const EraTimelineTab: React.FC<{
             className={`st-btn st-btn--sm ${actFilter === 'all' ? 'st-btn--active' : ''}`}
             onClick={() => setActFilter('all')}
           >
-            全部 20 年 ({ERA_TIMELINE_DRAFT.length})
+            逐年全览 ({ERA_TIMELINE_DRAFT.length})
           </button>
           {ERA_KEYFRAMES.map((kf) => (
             <button

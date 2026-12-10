@@ -20,14 +20,55 @@ export interface ArtPlateItem {
   bytes: number;
 }
 
-type ViewMode = 'single' | 'quad' | 'vn';
+type ViewMode = 'single' | 'quad' | 'styles' | 'vn';
 
-const PLATE_LABELS: Record<string, { label: string; portrait?: boolean }> = {
-  '01-station-2000-dusk.jpg': { label: '01 · 2000 县城长途站' },
-  '02-portrait-merchant-2000.jpg': { label: '02 · 2000 行商肖像', portrait: true },
-  '03-street-2008-summer.jpg': { label: '03 · 2008 酷暑国道' },
-  '04-highspeed-2018-rain.jpg': { label: '04 · 2018 雨天高铁站' },
+interface PlateMeta {
+  label: string;
+  subtitle?: string;
+  portrait?: boolean;
+  styleProbe?: boolean;
+}
+
+const PLATE_LABELS: Record<string, PlateMeta> = {
+  '01-station-2000-dusk': {
+    label: '01 · 柔和水彩图志（首轮母版）',
+    subtitle: '钢笔细线 × 柔和罩染水彩，氛围稳但略偏工整',
+    styleProbe: true,
+  },
+  '02-portrait-merchant-2000': {
+    label: '02 · 2000 行商肖像',
+    subtitle: '素底半身像基准',
+    portrait: true,
+  },
+  '03-street-2008-summer': {
+    label: '03 · 2008 酷暑国道',
+    subtitle: '第二幕烈日与脚手架对照',
+  },
+  '04-highspeed-2018-rain': {
+    label: '04 · 2018 雨天高铁站',
+    subtitle: '第四幕灰白玻璃与回望对照',
+  },
+  '05-probe-2000-drybrush': {
+    label: '05 · 粗干笔墨线淡彩（反工整试片）',
+    subtitle: '枯笔飞白 × 矿物薄彩，手绘报道分镜气质',
+    styleProbe: true,
+  },
+  '06-probe-2000-risograph': {
+    label: '06 · 四色套印孔版画（反工整试片）',
+    subtitle: '大块暗部 × 微错位套印，独立出版物气质',
+    styleProbe: true,
+  },
+  '07-probe-2000-filmphoto': {
+    label: '07 · 千禧 35mm 廉价胶片（反工整试片）',
+    subtitle: '粗颗粒负片纪实，克制反糖水电影静帧',
+    styleProbe: true,
+  },
 };
+
+function getPlateMeta(fileName: string): PlateMeta | undefined {
+  const stem = fileName.replace(/\.[^.]+$/, '');
+  return PLATE_LABELS[stem];
+}
 
 const EraOverlayLayers: React.FC = () => (
   <div className="mtr-era-overlay" aria-hidden="true">
@@ -75,9 +116,21 @@ export const FilterLabTab: React.FC<{
   );
 
   const currentPlate = plates.find((p) => p.name === selectedPlate);
-  const isPortrait = Boolean(currentPlate && PLATE_LABELS[currentPlate.name]?.portrait);
-  const stationUrl =
-    plates.find((p) => p.name.includes('station'))?.url ?? plates[0]?.url ?? null;
+  const isPortrait = Boolean(currentPlate && getPlateMeta(currentPlate.name)?.portrait);
+  const landscapePlates = useMemo(
+    () => plates.filter((p) => !getPlateMeta(p.name)?.portrait),
+    [plates]
+  );
+  const styleProbePlates = useMemo(
+    () => plates.filter((p) => getPlateMeta(p.name)?.styleProbe),
+    [plates]
+  );
+  const activeVnPlate =
+    (!isPortrait && currentPlate) ||
+    landscapePlates.find((p) => p.name.includes('station')) ||
+    landscapePlates[0] ||
+    null;
+  const stationUrl = activeVnPlate?.url ?? null;
   const portraitUrl =
     plates.find((p) => p.name.includes('portrait'))?.url ?? null;
 
@@ -222,25 +275,34 @@ export const FilterLabTab: React.FC<{
           </button>
           <button
             type="button"
+            className={`st-btn ${viewMode === 'styles' ? 'st-btn--active' : ''}`}
+            onClick={() => setViewMode('styles')}
+          >
+            画风试片对比 ({styleProbePlates.length})
+          </button>
+          <button
+            type="button"
             className={`st-btn ${viewMode === 'vn' ? 'st-btn--active' : ''}`}
             onClick={() => setViewMode('vn')}
           >
             文学对话容器试验
           </button>
 
-          {viewMode !== 'vn' && (
+          {viewMode !== 'styles' && (
             <select
               className="st-select"
-              aria-label="选择测试样片"
-              value={selectedPlate}
+              aria-label={viewMode === 'vn' ? '选择对话容器背景图' : '选择测试样片'}
+              value={viewMode === 'vn' ? (activeVnPlate?.name ?? '') : selectedPlate}
               onChange={(e) => setSelectedPlate(e.target.value)}
             >
-              {plates.map((p) => (
+              {(viewMode === 'vn' ? landscapePlates : plates).map((p) => (
                 <option key={p.name} value={p.name}>
-                  {PLATE_LABELS[p.name]?.label ?? p.name}
+                  {getPlateMeta(p.name)?.label ?? p.name}
                 </option>
               ))}
-              <option value="__atlas__">内置排版卡：公路交通图册底版</option>
+              {viewMode !== 'vn' && (
+                <option value="__atlas__">内置排版卡：公路交通图册底版</option>
+              )}
             </select>
           )}
 
@@ -248,13 +310,11 @@ export const FilterLabTab: React.FC<{
             <div className="st-toolbar__spacer">
               <button
                 type="button"
+                aria-pressed={compareRaw}
                 className={`st-btn ${compareRaw ? 'st-btn--active' : ''}`}
-                onMouseDown={() => setCompareRaw(true)}
-                onMouseUp={() => setCompareRaw(false)}
-                onMouseLeave={() => setCompareRaw(false)}
                 onClick={() => setCompareRaw((v) => !v)}
               >
-                {compareRaw ? '正在看原片（点此还原）' : '按住/点击对比原片'}
+                {compareRaw ? '正在看原片（点此还原滤镜）' : '切换对比原片'}
               </button>
             </div>
           )}
@@ -342,6 +402,49 @@ export const FilterLabTab: React.FC<{
                 </article>
               );
             })}
+          </div>
+        )}
+
+        {viewMode === 'styles' && (
+          <div className="st-section-gap">
+            <div className="st-quad-grid">
+              {styleProbePlates.map((plate) => {
+                const meta = getPlateMeta(plate.name);
+                return (
+                  <article key={plate.name} className="st-quad-card">
+                    <div className="mtr-era-frame st-quad-card__frame" style={cssVars}>
+                      <img
+                        src={plate.url}
+                        alt={meta?.label ?? plate.name}
+                        className="mtr-era-frame__media st-stage-img"
+                      />
+                      <EraOverlayLayers />
+                    </div>
+                    <div className="st-quad-card__meta">
+                      <div>
+                        <strong>{meta?.label ?? plate.name}</strong>
+                        <div className="st-muted">
+                          {meta?.subtitle ?? `${(plate.bytes / 1024).toFixed(0)} KB`}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="st-btn st-btn--sm"
+                        onClick={() => {
+                          setSelectedPlate(plate.name);
+                          setViewMode('single');
+                        }}
+                      >
+                        放大精调
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="st-muted" style={{ margin: 0 }}>
+              同题对照（2000 年 10 月南方县城长途站雨后黄昏）：上方同步套用左侧当前年份与压纹预设，点右上角「切换对比原片」可直看无滤镜原画。
+            </p>
           </div>
         )}
 

@@ -63,7 +63,7 @@ export interface ScenarioCoverageSummary {
   companionEncounters: number;
   phoneByChannel: Record<PhoneMessageChannel, number>;
   newYearBySender: Record<string, number>;
-  clichéWarningCount: number;
+  clicheWarningCount: number;
 }
 
 export interface SimulationReport {
@@ -81,7 +81,7 @@ export interface SimulationReport {
   tripsStats: DistributionStats;
   vehicleDistribution: Record<string, number>;
   coverage: ScenarioCoverageSummary;
-  clichéWarnings: ClicheWarningSample[];
+  clicheWarnings: ClicheWarningSample[];
   flags: string[];
 }
 
@@ -173,12 +173,12 @@ export function buildSimulationReport(pack: ScenarioPack, seedCount = DEFAULT_SE
   }
 
   let totalClicheWarnings = 0;
-  const clichéWarnings: ClicheWarningSample[] = [];
+  const clicheWarnings: ClicheWarningSample[] = [];
   for (const entry of collectPlayerFacingCopy(pack)) {
     for (const hit of scanAiCliches(entry.text)) {
       totalClicheWarnings += 1;
-      if (clichéWarnings.length < MAX_CLICHE_SAMPLES) {
-        clichéWarnings.push({
+      if (clicheWarnings.length < MAX_CLICHE_SAMPLES) {
+        clicheWarnings.push({
           path: entry.path,
           phrase: hit.phrase,
           category: hit.category,
@@ -221,7 +221,7 @@ export function buildSimulationReport(pack: ScenarioPack, seedCount = DEFAULT_SE
   }
   if (totalClicheWarnings > 0) {
     flags.push(
-      `文案命中 ${totalClicheWarnings} 处 AI 套话预警（JSON 报告保留前 ${clichéWarnings.length} 条样本）`
+      `文案命中 ${totalClicheWarnings} 处 AI 套话预警（JSON 报告保留前 ${clicheWarnings.length} 条样本）`
     );
   }
 
@@ -251,9 +251,9 @@ export function buildSimulationReport(pack: ScenarioPack, seedCount = DEFAULT_SE
       companionEncounters: pack.lifeTracks.companionEncounters.length,
       phoneByChannel,
       newYearBySender,
-      clichéWarningCount: totalClicheWarnings,
+      clicheWarningCount: totalClicheWarnings,
     },
-    clichéWarnings,
+    clicheWarnings,
     flags,
   };
 }
@@ -328,7 +328,7 @@ function printSummary(pack: ScenarioPack, report: SimulationReport): void {
   console.log(formatStatsLine('累计行程', report.tripsStats));
   console.log(`  终局载具: ${vehiclesText || '无'}`);
   console.log(
-    `  内容覆盖: 城${report.coverage.townsGeo}/风物${report.coverage.townsLore} | 带${report.coverage.belts} | 货${report.coverage.commodities} | 车${report.coverage.vehicles} | NPC ${report.coverage.npcs} | 群像${report.coverage.cameos} | 偶遇${report.coverage.companionEncounters} | 套话预警${report.coverage.clichéWarningCount}`
+    `  内容覆盖: 城${report.coverage.townsGeo}/风物${report.coverage.townsLore} | 带${report.coverage.belts} | 货${report.coverage.commodities} | 车${report.coverage.vehicles} | NPC ${report.coverage.npcs} | 群像${report.coverage.cameos} | 偶遇${report.coverage.companionEncounters} | 套话预警${report.coverage.clicheWarningCount}`
   );
   console.log(`  事件分布(${eventsTotal}): ${eventsDetail}`);
   console.log(`  手机模板(${phoneTotal}): ${phoneDetail}`);
