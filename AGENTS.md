@@ -1,6 +1,8 @@
-# 《千禧淘金路 / Millennium Trade Road》工程规范入口 · v2.1（三模型异步工作室）
+# 《千禧之梦》工程规范入口 · v2.2（滚动规划 × 双重验收）
 
-> 本文件是唯一平台无关规则正本（兼容 Zcode / DeepSeek-V4.1-Flash、Claude Code 与 Antigravity）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md` 前直接改代码**。
+> **暂定名说明**：项目内部定名 **《千禧之梦》**（原案名《千禧淘金路》，仓库目录/GitHub 暂保留 `millennium-trade-road` 不折腾路径）。**发售前复议备忘**：Steam 已于 2026-01 发售中式梦核独游《千禧梦》（*Millennium Dream*），若未来对外上架需重新评估正式书名。
+> **作品定位**：以经商奔波为驱动形式的**文学性年代群像作品**（无强制单一主线），自由打捞当年奋斗、蛮荒生长的中国与各色人物。无工期压迫，以审美与打磨品质为最高优先级。
+> 本文件是唯一平台无关规则正本（兼容 Zcode / DeepSeek-V4.1-Flash、Claude Code 与 Antigravity）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md`（S 级小改除外）前直接改代码**。
 
 ---
 
@@ -23,8 +25,13 @@
   4. **代码位置**：在隔离副本 / 开发分支 / `dev`，主仓是否干净；
   5. **风险与未测项**：只写会影响玩家或后续开发的点；
   6. **现在要你做什么**：收口成 1 个明确动作或选择题。
-- **派单前刹车（开工 Gate）**：写完 `BRIEF.md` 后，先向人类展示 5 行人话版（做完多什么 + 关键规则），确认后再发给 Zcode。
-- **合入前刹车（收工 Gate）**：无论中间打回返工几轮，最终由主控合成**一页终审简报**交由人类拍板合入，并同步追加 `docs/PROGRESS.md`。
+- **状态流转与双重验收**（杜绝“AI 跑通门禁 = 制作人已满意”）：
+  - **`已落 dev · 待你验收`**：AI 跑通自动门禁并合入 `dev`，看板归入「待你验收」，附**人工验收/试玩清单**；**不得提前标为 `已验收`**。
+  - **`已验收`**：仅在制作人打开 [docs/ledger.html](docs/ledger.html) 勾选体验/审美项并反馈确认后转入；`main` 仅定期从 `已验收` 节点线性快进。
+- **滚动规划与极致小切片护栏**：不提前锁死远期整条路线，看板固定四列 **`想法池 → 下一步（硬限 1–2 项）→ 待你验收 → 已验收`**。无工期压力但不无限摊大饼：**先立工具台、美术基调与叙事容器，再把 2000 年极小切片（约 8–10 座真城、2 位核心人物、1 轮四季与春节）打磨到高完成度，确认灵魂后再铺全量**。
+- **内部开发工具边界**：只建设**只读审阅、游戏内导演调试、人工批注导出与自动体检**工具（正本永远是 Git 内的 `.ts` / `.json`），**严禁演变为重型写回式表单 CMS 或独立数据库后台**。
+- **派单前刹车（开工 Gate）**：M / L 级任务写完 `BRIEF.md` 后，先展示 5 行人话版（做完多什么 + 关键规则），确认后再派发或大改。
+- **合入前刹车（收工 Gate）**：无论中间返工几轮，最终合成**一页终审简报**，同步更新 [docs/ledger.html](docs/ledger.html) 与 [docs/PROGRESS.md](docs/PROGRESS.md)（3–5 行简记）。
 
 ---
 
@@ -38,12 +45,12 @@
 | `src/map/` & `src/ui/` & `src/audio/` | MapLibre GL 现代地理舆图、随时代演进的手账/手机 UI 与 WebAudio 音效层 | 消费引擎接口与内容表；**严禁系统原生 Emoji 充当游戏图标**；杜绝高频全树无意义重渲染 |
 | `public/data/` & `public/assets/` | 编译后的城镇地理底库、分省风物库（`towns-lore.json`）与统一矢量/WebP 美术资产 | `towns-cn.json`（2,030 城）由 `build_world_data.py` 编译；增补图片走双通道（Antigravity 内置 `image-generator` / Nano Banana 3 主力精修，或 `gen_art.py` 调 Amux `gpt-image-2.6` 批量/动图兜底）并统一裁边压至 WebP ≤400 KB |
 | `tests/` & `scripts/lint_content.ts` | Vitest 单元测试、经济硬不变量、Content Linter 10 条门禁与无头 Bot 压测 | 凡改经济公式、槽位契约、存档字段或批量填内容，必须保证门禁全绿 |
-| `docs/` | `PROGRESS.md`、`design/GDD-*`、`architecture/ARCH-*` & `ART_BIBLE.md`、`workflow/01..05`、`tasks/00-QUEUE.md` & `<id>/BRIEF+REPORT`、`ledger.html` | 严禁写入真实密钥；每完成一单更新 `REPORT.md`、`docs/PROGRESS.md` 与 `docs/ledger.html` |
+| `docs/` | `ledger.html`（制作人唯一主控看板）、`PROGRESS.md`（极简 AI/Git 日志）、`design/`、`architecture/`、`workflow/01..05`、`tasks/` | 严禁写入真实密钥；**S 级小改**免开 `BRIEF`/`REPORT`，同步 `ledger.html` + `PROGRESS.md` 一行即可；**M/L 级**补齐 `BRIEF`/`REPORT` |
 | `.secrets/` · `.local-evidence/`（忽略） | 本地 API 密钥（`art.env`）、无头冒烟截图与配额记录（已入 `.gitignore`） | **严禁提交或泄露任何真实密钥** |
 
 ### 任务分级与分支/工作树策略
 
-- **S（小改 / 热修 / 参数微调）**：从最新 `dev` 切出短命分支（`fix/*` / `feat/*` / `chore/*`），自测留一行记录。
+- **S（小改 / 热修 / 手感与文案微调）**：从最新 `dev` 切出短命分支（`fix/*` / `feat/*` / `chore/*`），**免开重型工单**，自测后在 `ledger.html` 与 `PROGRESS.md` 留简短记录。
 - **M / L（中 / 大型玩法或跨阶段框架）**：先在 `docs/design/` 与 `docs/architecture/` 冻结设计/契约，按**可独立游玩的垂直闭环**切分任务包；需并行或隔离运行环境时，使用 `scripts/New-TaskWorktree.ps1` 在仓外兄弟目录 `..\mtr-wt\<task>` 开独立 worktree。
 
 ---
@@ -69,12 +76,12 @@
 
 | 文档 | 用途 | 何时才需要读 |
 | --- | --- | --- |
-| [docs/PROGRESS.md](docs/PROGRESS.md) | 纯文本人话开发日志（每合入一单追加 5–8 行，随时总览全局） | 快速掌握当前进度或任务收尾登记时 |
-| [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | 白天异步任务队列与 Zcode 起手指令模板 | 派发或领取新任务时 |
-| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 2000–2020 四幕设计、五年纪事、四季天气、2,030 城风物、第一幕 Demo 边界 | 启动玩法设计、内容填充或规划前 |
-| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 引擎与内容解耦拓扑、DSL 契约、8 大槽位 TS Schema、Content Linter 与 Phase 0–3 | 搭建 Phase 0 框架或编写任意内容槽位前 |
-| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | Direction A 去 AI 味视觉圣经、零 Emoji 原则与双通道生图（Nano Banana 3 + Amux `gpt-image-2.6`）/ Opus 5.5 选型 | 新增或精修美术/图标/立绘前 |
-| [docs/workflow/01-工作流与Git纪律.md](docs/workflow/01-工作流与Git纪律.md) · [02](docs/workflow/02-阶段开发与独立验收.md) · [03](docs/workflow/03-可复制模板.md) | 分支与 worktree 纪律、白天异步+晚间验收闭环、`BRIEF`/`REPORT`/`GDD` 可复制模板 | 建分支、开单、写回执或合并前 |
-| [docs/workflow/04-游戏技术基线与踩坑清单.md](docs/workflow/04-游戏技术基线与踩坑清单.md) | 经济约束、MapLibre 拾取兜底、存档兼容、门禁与 Amux 生图 CLI 技术基线 | 改动核心系统或排障前 |
-| [docs/workflow/05-L级大型任务与Swarm协作规范.md](docs/workflow/05-L级大型任务与Swarm协作规范.md) | 大版本分型、契约冻结与 Swarm 护栏 | 评估跨省批量考据或后三幕大版本前 |
-| [docs/ledger.html](docs/ledger.html) | 离线交互式项目总台账（浏览器直接打开） | 查历史交付或任务收尾同步登记时 |
+| [docs/ledger.html](docs/ledger.html) | **制作人唯一离线主控看板**（人工验收清单 + 反馈一键复制 + 滚动四列 + 历史台账，浏览器直接双击打开） | 制作人日常看进度、勾验收项，或每单收尾同步登记时 |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | 极简纯文本时间线（每单追加 3–5 行，主要供 AI 与 Git 快速回溯） | 新会话快速掌握历史脉络或任务收尾简记时 |
+| [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | Zcode 派单指令模板与当前待派单索引 | 准备向 Zcode 派发异步代码/搬运单时 |
+| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 2000–2020 四幕设计、五年纪事、四季天气、2,030 城风物、文学叙事定位（保留原文件名防断链） | 启动玩法设计、内容填充或规划前 |
+| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 引擎与内容解耦拓扑、DSL 契约、8 大槽位 TS Schema、Content Linter 与框架分层 | 编写工具台、扩展契约或编写任意内容槽位前 |
+| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | v2.0「胶片交通图志」× 2000–2020 四幕时代显影滤镜、零 Emoji 原则与双通道生图（Nano Banana 3 + Amux `gpt-image-2.6`） | 新增、重塑或精修美术/UI/滤镜/图标/立绘前 |
+| [docs/workflow/01-工作流与Git纪律.md](docs/workflow/01-工作流与Git纪律.md) · [02](docs/workflow/02-阶段开发与独立验收.md) · [03](docs/workflow/03-可复制模板.md) | 分支与 worktree 纪律、异步+验收闭环、`BRIEF`/`REPORT`/`GDD` 可复制模板 | 建分支、开 M/L 单、写回执或合并前 |
+| [docs/workflow/04-游戏技术基线与踩坑清单.md](docs/workflow/04-游戏技术基线与踩坑清单.md) | 经济约束、MapLibre 拾取兜底、存档兼容、门禁与生图 CLI 技术基线 | 改动核心系统或排障前 |
+| [docs/workflow/05-L级大型任务与Swarm协作规范.md](docs/workflow/05-L级大型任务与Swarm协作规范.md) | 大版本分型、契约冻结与 Swarm 护栏 | 评估跨省批量考据或大型并行重构前 |
