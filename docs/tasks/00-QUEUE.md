@@ -22,7 +22,8 @@
 | --- | --- | --- | --- | --- | --- |
 | `TASK-20261210-01` | Phase 0B：极简可玩壳（地图 + 旧手账 UI + 绿屏手机 + 音效） | Antigravity `/swarm` | `dev`（`936e89f`） | **已落 dev · 待你验收** | [REPORT.md](./TASK-20261210-01-phase0b-playable-shell/REPORT.md) |
 | `TASK-20261210-02` | Step 1+2：《千禧之梦》定名、流程瘦身、制作人总控看板升级与视觉定调样片 | Antigravity（Neon + `image-generator`） | `dev`（`6ecc605`） | **已验收（暂定方向，后续继续降 AI 味）** | [ledger.html](../ledger.html) · [ART_BIBLE.md](../architecture/ART_BIBLE.md) |
-| `TASK-20261210-03` | Step 3：内部创作审阅台 `/studio.html`（含时代年表）+ `/?dev=1` 导演调试抽屉 + 经济/去 AI 味体检 | Antigravity（主控 + CLI 子代理） | `feat/dev-studio-workbench` | **待你验收** | [ledger.html](../ledger.html) |
+| `TASK-20261210-03` | Step 3：内部创作审阅台 `/studio.html`（含 21 年年表与 4 方向试片对比）+ 导演调试台 + 文案圣经/切片前置包 | Antigravity（主控 + 双通道生图） | `feat/dev-studio-workbench` | **待你验收** | [ledger.html](../ledger.html) · [HANDOFF](./HANDOFF-20261210.md) |
+| `TASK-20261210-04` | Step 4：主界面「胶片交通图志 v2.0」重塑与文学叙事容器（待选画风母体与压纹后切分支） | Antigravity（Neon + Hydrogen） | `待从 dev 切 feat/literary-shell-v2` | **待确认开工（BRIEF 就绪）** | [BRIEF.md](./TASK-20261210-04-literary-shell-v2/BRIEF.md) |
 
 > **快捷开单脚本（仅 M / L 级需要；S 级小改免开单）**：
 > `.\scripts\New-TaskBrief.ps1 -TaskId TASK-YYYYMMDD-NN -Slug short-slug -Title "任务标题" -CreateBranch`

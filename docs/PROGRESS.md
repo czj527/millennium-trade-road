@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-10｜验收前全套低返工前置包就绪（画风四选一 × 文案圣经 × 2000 切片样章 × Step 4 工单）
+- **对应分支**：继续线性堆叠于 `feat/dev-studio-workbench`（未合入 `dev`，未推送；`src/engine/`、`src/types/`、`public/assets/` 仍零改动）。
+- **主要变化**：同题补出 3 张反工整画风试片（`05` 粗干笔墨线淡彩与 `07` 千禧 35mm 胶片由 Amux `gpt-image-2.6-sunburst` 首次实网产出，`06` 四色套印孔版画由内置 `image-generator` 产出；全部零伪汉字/零边框）并接入 `/studio.html`「画风试片对比 (4)」与对话容器换底下拉框；将 `eraTimelineDraft.ts` 补全至 2000–2020 逐年 **21 年全覆盖**；修复 `FilterLabTab` 对比原片按钮事件冲突、为 `index.html` / `studio.html` 补内联 SVG favicon 清零开发态 404 报错、将 `report_sim.ts` 键名规范为 ASCII `clicheWarningCount`/`clicheWarnings`；落盘 `docs/architecture/WRITING_BIBLE.md`（v1.0，去 AI 味词表扩至 60 条 / 5 类）、`docs/design/SLICE-2000-极小切片策划案.md`（核自 `towns-cn.json` 的 10 城实距表 + 2 位人物分声卡 + 4 段零套话文学样章）与 `docs/tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md`。
+- **门禁**：`pnpm run check` exit `0`（Vitest `129/129`）、`pnpm run smoke` exit `0`、`pnpm run report:sim --seeds 20` exit `0`、Edge Playwright 核验 exit `0`（`0` console 报错，含 `directorOps` 快照反向导入往返）。停泊等待制作人回家验收拍板。
+
+---
+
 ## 2026-12-10｜Step 3 待制作人验收：内部创作审阅台 `/studio.html`、导演调试抽屉与自动体检
 - **对应任务**：`TASK-20261210-03`（分支 `feat/dev-studio-workbench`，基于 `dev @ 6ecc605`，零修改 `src/engine/` 与 `src/types/`）
 - **主要变化**：新增共享跨年代显影滤镜模块（`src/styles/eraFilters.ts` / `era-filters.css`，支持 2000–2020 平滑插值、回忆回暖与原片/标准图志/重颗粒胶片/粗印报半调四档质感预设）；扩充游戏内 `/?dev=1` 为可折叠「导演调试台」（时间与跨年滤镜预览、瞬移、开关迷雾、资金载具、隐性好感调试、强行触发事件/短信/纪事弹窗、存档快照 JSON 导入导出）；新增 Vite 开发态独立审阅台 `/studio.html`（不打入 `dist/`，含「滤镜与视觉实验室」「剧本与人物阅览室（支持 AI 套话实时高亮与真实 `EventModal` 预演）」「素材与音效画廊（47 SVG / 12 WebAudio SFX / 资产体积表）」「2000–2020 时代年表草图」四页签）；接入单一正本去 AI 味预警词表（`src/content/aiClicheWordlist.ts` → `lint:content` `RULE-STYLE` warning）与 `pnpm run report:sim` 无头仿真体检报告命令，补齐 `tests/tooling.test.ts`。

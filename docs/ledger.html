@@ -1640,7 +1640,7 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-10 11:02 +08:00",
+    "updatedAt": "2026-12-10 11:48 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
@@ -1673,15 +1673,15 @@
     "ideas": [
       {
         "id": "IDEA-ART-DE-AI",
-        "tag": "审美深化",
-        "title": "降低水彩钢笔画的工整 AI 感（试更生猛的媒介质感）",
-        "note": "首轮 4 张样片氛围统一但线条/明暗仍略显“礼貌均匀”。先用 /studio.html 的「重颗粒胶片 / 粗印报半调」试叠加效果，正式入库前再补试粗糙干笔、大块暗部留白、套色版画或强颗粒纪实摄影拼贴。"
+        "tag": "待选定方向",
+        "title": "降低水彩钢笔画的工整 AI 感（4 方向同题试片已出）",
+        "note": "已在 01 柔和水彩外补出 05 粗干笔墨线淡彩（gpt-image-2.6）、06 四色套印孔版画（Nano Banana 3）、07 千禧 35mm 廉价胶片（gpt-image-2.6），全部零伪汉字、空白车牌。请在本页「待你验收」或 /studio.html「画风试片对比 (4)」中选 1 个主方向。"
       },
       {
         "id": "IDEA-ERA-TIMELINE",
-        "tag": "核心背景",
+        "tag": "21 年草图已补齐",
         "title": "2000–2020 时代年表与文化风潮融合系统",
-        "note": "把 20 年历史事件、社会变迁与流行文化做成 5 层“可呼吸的背景”：货架兴衰（磁带/VCD→MP3→山寨机→外卖箱）、路网提速与县城冷清、媒介空气音（彩铃/超女投票/QQ空间/朋友圈微商）、人物命运切口，以及独立 eraTimeline 数据槽位 + /studio 横轴年表视图。"
+        "note": "src/studio/eraTimelineDraft.ts 已从 11 个节点补全至 2000–2020 逐年全覆盖（21 年 × 5 层背景空气，零 AI 套话）。后续 Phase 03 按需决定是否升为正式 ScenarioPack 独立标签槽位。"
       },
       {
         "id": "IDEA-NARRATIVE-STAGE",
@@ -1697,15 +1697,15 @@
       },
       {
         "id": "IDEA-VERTICAL-SLICE",
-        "tag": "灵魂校验",
+        "tag": "策划与样章已起草",
         "title": "2000 年极致小切片（不先铺 2,030 城）",
-        "note": "挑 1 条真实地理线路（8–10 座真城）、2 位让人记住的普通人 NPC、完整春夏秋冬与 1 次过年，磨到舍不得关掉再扩全量。"
+        "note": "已起草 docs/design/SLICE-2000-极小切片策划案.md（含从 towns-cn.json 核实的浙皖赣 10 城实距表、备选京广 107 南段、强哥/苏晓岚分声卡与 4 段文学实稿样章），待 Step 4 定型并确认走廊/口味后建包。"
       },
       {
         "id": "IDEA-WRITING-BIBLE",
-        "tag": "文学基线",
+        "tag": "v1.0 已落盘",
         "title": "《文案圣经》与去 AI 味盲测规范",
-        "note": "制定人物口吻卡（遮掉名字能认出谁在说话）、禁止说教拔高结尾、每次 10–15 条小批次写作与预警词表。"
+        "note": "docs/architecture/WRITING_BIBLE.md v1.0 已完成（7 条硬写法、正反改写对照、分声卡与遮名盲测、分媒介篇幅规范），同步将 aiClicheWordlist.ts 扩至 60 条（5 类）。"
       },
       {
         "id": "IDEA-TOOLS-TIER2",
@@ -1718,17 +1718,28 @@
       {
         "taskId": "TASK-20261210-03",
         "branch": "feat/dev-studio-workbench（未合入 dev，未推送）",
-        "intro": "运行 pnpm run dev 后即可同时体验内部审阅台（http://localhost:5173/studio.html）和游戏内导演调试抽屉（http://localhost:5173/?dev=1 → 点顶栏「导演台」）。本轮零改动 src/engine 与 src/types。",
+        "intro": "已补齐开发侧全部低返工前置项：3 张反工整同题画风试片（05/06/07）、逐年全覆盖 21 年时代年表、/studio.html 四宫格画风对比与换底试验、favicon 404 修复、WRITING_BIBLE v1.0（60 条预警词）、SLICE-2000 极小切片策划与 4 段文学样章，以及 Step 4 待确认 BRIEF。",
+        "previews": [
+          { "src": "../.local-evidence/art-direction/01-station-2000-dusk.jpg", "title": "01 · 柔和水彩图志", "sub": "首轮母版 · Nano Banana 3 · 1344×756" },
+          { "src": "../.local-evidence/art-direction/05-probe-2000-drybrush.jpg", "title": "05 · 粗干笔墨线淡彩", "sub": "反工整试片 · gpt-image-2.6 · 1536×1024" },
+          { "src": "../.local-evidence/art-direction/06-probe-2000-risograph.jpg", "title": "06 · 四色套印孔版画", "sub": "反工整试片 · Nano Banana 3 · 1250×704" },
+          { "src": "../.local-evidence/art-direction/07-probe-2000-filmphoto.jpg", "title": "07 · 千禧 35mm 廉价胶片", "sub": "反工整试片 · gpt-image-2.6 · 1536×1024" }
+        ],
         "items": [
           {
+            "id": "03-studio-style-pick",
+            "title": "四方向同题盲选：从 01 柔和水彩 / 05 粗干笔 / 06 四色孔版 / 07 35mm 胶片 中拍板 Step 4 画风母体",
+            "hint": "可直接点上方缩略图全屏对照，或进 <code>/studio.html</code> → 「画风试片对比 (4)」叠加年份与压纹预设。"
+          },
+          {
             "id": "03-studio-filter",
-            "title": "打开 /studio.html「滤镜与视觉实验室」，拖 2000–2020 年份并试「重颗粒胶片 / 粗印报半调」及「文学对话容器试验」",
-            "hint": "重点看叠加强颗粒或印报网点后，是否有效削弱了样片偏工整的 AI 光滑感。"
+            "title": "打开 /studio.html「滤镜与视觉实验室」，拖 2000–2020 年份并试「文学对话容器试验」切底图效果",
+            "hint": "下拉框可把对话舞台背景切换成 05/06/07，并选定默认压纹（atlas / film_grit / risograph / raw）。"
           },
           {
             "id": "03-studio-script-timeline",
-            "title": "翻看「剧本与人物阅览室」（点一次真实弹窗预演）与「2000–2020 时代年表」草图",
-            "hint": "两条页签均支持写本机批注并一键复制成 Markdown 发回对话。"
+            "title": "扫一眼「剧本与人物阅览室」与补齐后的「2000–2020 时代年表」（21 年逐年全覆盖）",
+            "hint": "两处均支持写本机批注并一键复制为 Markdown 发回对话。"
           },
           {
             "id": "03-studio-audio",
@@ -1737,8 +1748,13 @@
           },
           {
             "id": "03-director-drawer",
-            "title": "打开 /?dev=1 → 「导演台」，试一次强行弹出事件、拉满老友交情触发「托人办事」与快照导出",
-            "hint": "顺手补完昨晚随机旅途没碰上的事件弹窗与人情牌实玩验项。"
+            "title": "打开 /?dev=1 → 「导演台」，试一次强行弹出事件、拉满老友交情触发「托人办事」与快照导入导出",
+            "hint": "无头实测 0 报错且快照导出→改现金→导入往返已通，此处以你的体感节奏为主。"
+          },
+          {
+            "id": "03-writing-slice-check",
+            "title": "速读 docs/design/SLICE-2000-极小切片策划案.md 的 4 段文学样章，确认走廊（浙皖赣/京广/老家）与口味",
+            "hint": "同步可翻 docs/tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md 确认 Step 4 开工勾选。"
           }
         ]
       },
@@ -1788,7 +1804,10 @@
         "opsNote": "先把视觉皮肤与去 AI 味笔触方向定稳，再进入 2000 年极小试玩切片内容创作。",
         "commits": [],
         "docs": [
-          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" }
+          { "label": "待确认工单 BRIEF.md", "href": "./tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md" },
+          { "label": "美术圣经 ART_BIBLE.md (v2.0+试片)", "href": "./architecture/ART_BIBLE.md" },
+          { "label": "文案圣经 WRITING_BIBLE.md (v1.0)", "href": "./architecture/WRITING_BIBLE.md" },
+          { "label": "2000 极小切片策划与样章", "href": "./design/SLICE-2000-极小切片策划案.md" }
         ]
       },
       {
@@ -1804,13 +1823,16 @@
         "worktree": "feat/dev-studio-workbench（基于 dev 6ecc605，未合入未推送）",
         "modules": ["tools", "ui", "content", "workflow/ci"],
         "summary": "零改动 src/engine 与 src/types，搭建完整 Tier 1 只读开发工具链：(1) 共享 2000–2020 跨年代显影滤镜模块（eraFilters.ts / era-filters.css，内置原片/标准图志/重颗粒胶片/粗印报半调预设与回忆回暖）；(2) 扩充游戏内 ?dev=1 为可折叠导演调试台（跨年滤镜预览、四季跳日期、瞬移、开关迷雾、资金载具、隐性好感调试、强制触发事件/短信/纪事、存档快照 JSON 导入导出）；(3) Vite 开发态独立审阅台 /studio.html（不打入 dist/，含滤镜与视觉实验室、剧本与人物阅览室含真实 EventModal 预演、素材与音效画廊、2000–2020 时代年表草图 4 页签）；(4) 接入单一正本去 AI 味预警词表（lint:content RULE-STYLE warning）与 pnpm run report:sim 经济/覆盖体检报告及 tests/tooling.test.ts。",
-        "verification": "详见本轮交付简报（含 pnpm run check、pnpm run smoke、pnpm run report:sim 与 Edge Headless Playwright 对 /studio.html 及 /?dev=1 导演台的实测结果）。",
-        "opsNote": "studio.html 仅在 pnpm run dev 下挂载只读中间件 /__studio/*，不打包进 dist/。",
-        "commits": [],
+        "verification": "pnpm run check exit 0（Vitest 6 文件 / 129 全绿，dist/ 不含 studio.html）、pnpm run smoke exit 0（0 报错，移动 0px 溢出）、pnpm run report:sim --seeds 20 exit 0（全 ASCII 键名，0 套话预警）、Edge Playwright 对 /studio.html（四方向试片对比、切原片切换、21 年年表）与 /?dev=1 导演台（快照反向导入往返、移动 0px 溢出）exit 0 且 0 条控制台报错（/studio.html 移动 390px 存在 256px 横向溢出，属桌面创作台已知项）。",
+        "opsNote": "双通道生图均已实网验证通过：内置 image-generator 累计 5 张（01–04 + 06 孔版），Amux gpt-image-2.6-sunburst 当日 2/180（05 干笔 + 07 胶片）。",
+        "commits": [
+          { "branch": "feat/dev-studio-workbench", "shas": ["3ddf9bc", "4625ae3"], "note": "Step 3 工具台 + 交接日志；后续追加前置验收包提交" }
+        ],
         "docs": [
-          { "label": "工程规范入口 AGENTS.md (v2.2)", "href": "../AGENTS.md" },
-          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" },
-          { "label": "极简时间线 PROGRESS.md", "href": "./PROGRESS.md" }
+          { "label": "今日交接日志 HANDOFF-20261210.md", "href": "./tasks/HANDOFF-20261210.md" },
+          { "label": "文案圣经 WRITING_BIBLE.md (v1.0)", "href": "./architecture/WRITING_BIBLE.md" },
+          { "label": "2000 极小切片策划与样章", "href": "./design/SLICE-2000-极小切片策划案.md" },
+          { "label": "美术圣经 ART_BIBLE.md (v2.0)", "href": "./architecture/ART_BIBLE.md" }
         ]
       },
       {
