@@ -29,3 +29,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .zcode/
+
+# Godot 4 本地导入缓存与导出产物
+godot/.godot/
+godot/.import/
+godot/exports/
+godot/export_presets.cfg

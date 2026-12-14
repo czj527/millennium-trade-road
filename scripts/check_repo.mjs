@@ -25,6 +25,10 @@ function stripComments(source) {
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
+function stripGdComments(source) {
+  return source.replace(/#.*$/gm, '');
+}
+
 // 1. Engine purity check (runs when src/engine/ exists)
 const engineDir = path.join(ROOT, 'src', 'engine');
 const engineFiles = walkFiles(engineDir, ['.ts', '.tsx']);
@@ -49,6 +53,38 @@ for (const file of engineFiles) {
       errors.push(`[引擎纯净度违规] ${rel} 命中禁止规则 ${rx}`);
     }
   }
+}
+
+// 1b. Godot 4 core engine purity check (godot/scripts/core/)
+const gdCoreDir = path.join(ROOT, 'godot', 'scripts', 'core');
+const gdCoreFiles = walkFiles(gdCoreDir, ['.gd']);
+const forbiddenGdCorePatterns = [
+  /^\s*extends\s+(?:Node|Node2D|Node3D|Control|CanvasItem|SceneTree)\b/m,
+  /\bget_tree\s*\(/,
+  /\b(?:DisplayServer|RenderingServer|AudioServer|Input)\s*\./,
+  /\bTime\s*\.\s*get_(?:unix_time|ticks)/,
+  /(?<!\.)\b(?:randf|randi|randf_range|randi_range|randomize)\s*\(/,
+  /(?:preload|load)\s*\(\s*['"]res:\/\/scenes\//,
+  /\b(?:2000|2001|2005|2020)\b/,
+  /['"](?:qiang|chen|su|yiwu_sundries|lfp_battery|seed_fruit|seed_craft|seed_tea|npc_mentor|cameo_guest|belt_alpha|belt_beta|belt_gamma|veh_pack|veh_van|act_1|CN)['"]/,
+];
+
+for (const file of gdCoreFiles) {
+  const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+  const code = stripGdComments(fs.readFileSync(file, 'utf8'));
+  for (const rx of forbiddenGdCorePatterns) {
+    if (rx.test(code)) {
+      errors.push(`[Godot 核心纯净度违规] ${rel} 命中禁止规则 ${rx}`);
+    }
+  }
+}
+
+// 1c. Godot pixel directory guard (no lossy JPEG inside godot/assets/pixel/)
+const gdPixelDir = path.join(ROOT, 'godot', 'assets', 'pixel');
+const gdBadPixelImages = walkFiles(gdPixelDir, ['.jpg', '.jpeg']);
+for (const bad of gdBadPixelImages) {
+  const rel = path.relative(ROOT, bad).replace(/\\/g, '/');
+  errors.push(`[像素资产格式违规] ${rel} 禁止使用有损 JPG/JPEG，请改为无损 PNG`);
 }
 
 // 2. Geo base integrity check (public/data/towns-cn.json)
@@ -109,5 +145,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `✅ check_repo passed: engine=${engineFiles.length} files pure | towns-cn=${cnTownCount} | assets=${allAssetImages.length} ok (<= 400KB) | no tracked secrets`
+  `✅ check_repo passed: ts-engine=${engineFiles.length} pure | gd-core=${gdCoreFiles.length} pure | towns-cn=${cnTownCount} | web-assets=${allAssetImages.length} ok (<= 400KB) | no tracked secrets`
 );
