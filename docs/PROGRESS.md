@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-14｜Step 4 待制作人验收：主界面「胶片交通图志 v2.0（柔和水彩）」与文学叙事舞台
+- **对应任务**：`TASK-20261210-04`（分支 `feat/literary-shell-v2`，基于 `feat/dev-studio-workbench @ 75cc59c` 线性切出；未合入 `dev`，未推送；`src/engine/` 与 `src/types/` 零改动）。
+- **主要变化**：按制作人选定的「`01` 柔和水彩图志」+ `atlas` 轻棉纸 + 收拢 `360px` 账本重塑全站视觉与离线 MapLibre 公路交通图册底图（红褐国道 + 炭白铁路干线，随 2000–2020 年份实时插值色板）；压制 4 张 WebP 场景/肖像入库 `public/assets/`（均 `≤ 198 KB`）；顶栏与开屏统一更新为《千禧之梦（暂定）》；重构 `EventModal.tsx` 为双形态容器（轻量路遇卡 vs 16:9 画幅 + 3:4 水彩半身像 + 宋体留白文学对话舞台），增强 `ChronicleModal.tsx` 回忆回暖显影与故人小像，并按 `modern-web-guidance` 补齐 `<dialog>` 顶层显影、精准减动效与 Forced Colors 兜底。
+- **门禁与状态**：最终代码编辑后 `pnpm run check` exit `0`（Vitest `129/129`、`dist/` 不含 `studio.html`）、`pnpm run smoke` exit `0`（桌面/移动 `0px` 溢出）、Edge Playwright Step 4 全场景实机核验 exit `0` 并经肉眼逐张审图修复 3 处细节后复跑全绿；看板已归入 **`待你验收`**（详见 `TASK-20261210-04` `REPORT.md`）。
+
+---
+
 ## 2026-12-14｜S 级仓库整理：提交 `TASK-20261213-01` 并清理忽略项与陈旧引用
 - **对应分支**：`feat/dev-studio-workbench`（未合入 `dev`，未推送）。
 - **主要变化**：按白名单将 `TASK-20261213-01` 独立提交（`8338134`）；另起 S 级整理在 `.gitignore` 忽略 `.zcode/`，将 `AGENTS.md` 中的 `sanitizeLoadedState` 对齐为实际导出的 `loadOrSanitizeState`，同步更新 `docs/design/README.md` 与 `docs/ledger.html` 提交记录（不提前变更任何任务的验收状态）。

@@ -1640,12 +1640,12 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-14 14:22 +08:00",
+    "updatedAt": "2026-12-14 14:56 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
       "mainRef": "v0.1.0-docs (50f1cbf)",
-      "devRef": "dev (6ecc605) · 当前分支 feat/dev-studio-workbench"
+      "devRef": "dev (6ecc605) · 当前分支 feat/literary-shell-v2"
     },
     "phases": [
       { "code": "PHASE 01", "name": "框架、工具台与美学定调", "note": "当前专注：看板、样片、/studio 审阅台、叙事容器", "state": "current" },
@@ -1685,15 +1685,15 @@
       },
       {
         "id": "IDEA-NARRATIVE-STAGE",
-        "tag": "框架待定",
+        "tag": "Step 4 已落地待验收",
         "title": "文学叙事展示容器（轻视觉小说舞台）",
-        "note": "在现有账本之外预留有呼吸感的表达位：抵达城市短笺独白、半身水彩肖像 + 多页对白、16:9 场景插画、拜年信展开视图。"
+        "note": "已在 Step 4 将 EventModal 重构为双形态容器（轻量路遇卡 vs 16:9 氛围画幅 + 3:4 素底水彩半身像 + 宋体留白文学舞台），并在 ChronicleModal 叠加回忆回暖；多页翻页 dialoguePages[] 留待切片按需扩展。"
       },
       {
         "id": "IDEA-ART-RESKIN",
-        "tag": "待样片确认",
+        "tag": "Step 4 已落地待验收",
         "title": "按「胶片交通图志」重塑主界面与地图册底图",
-        "note": "把旧宣纸羊皮纸手账升级为当代中国纸质公路交通图册底图 + 2000–2020 四幕平滑显影滤镜（2016–2020 打开回忆时微微泛回 2000 暖青胶片味）。"
+        "note": "已按 01 柔和水彩图志 + atlas 轻棉纸完成主界面、公路交通图册底图（红褐国道 + 炭白干线）与 2000–2020 平滑显影滤镜重塑，待制作人实玩体验验收。"
       },
       {
         "id": "IDEA-VERTICAL-SLICE",
@@ -1715,6 +1715,44 @@
       }
     ],
     "acceptanceGroups": [
+      {
+        "taskId": "TASK-20261210-04",
+        "branch": "feat/literary-shell-v2（未合入 dev，未推送）",
+        "intro": "已按制作人选定的「01 柔和水彩图志」+ atlas 轻棉纸 + 收拢至 360px 账本完成主界面、离线公路交通图册底图、2000–2020 实时年份显影、双形态文学对话舞台与《五年纪事》回忆回暖重塑；压制 4 张 WebP 入库 public/assets/，零改动 src/engine 与 src/types。",
+        "previews": [
+          { "src": "../.local-evidence/step4/02-desktop-2000.png", "title": "2000 · 温灰棉纸公路图册", "sub": "红褐国道 + 炭白干线 · 收拢 360px 手账" },
+          { "src": "../.local-evidence/step4/04-desktop-2018.png", "title": "2018 · 雾白钢青显影对照", "sub": "同底图随年份平滑过渡 · 提示卡零遮挡" },
+          { "src": "../.local-evidence/step4/03-literary-stage-npc.png", "title": "文学对话舞台（形态 B）", "sub": "16:9 场景 × 3:4 水彩肖像 × 宋体留白（零好感条）" },
+          { "src": "../.local-evidence/step4/05-chronicle-warmth.png", "title": "五年纪事 · 回忆回暖", "sub": "2018 冷调下翻开旧纪事自动泛回 2000 暖光" }
+        ],
+        "items": [
+          {
+            "id": "04-atlas-look",
+            "title": "运行 pnpm run dev 体验新版「胶片交通图志」开屏、顶栏《千禧之梦》与纸质公路底图，色温与文字留白舒适",
+            "hint": "旧版暖黄宣纸手账已全面替换为温灰棉纸与炭墨细线；右侧手账已收拢至 360px。"
+          },
+          {
+            "id": "04-era-transition",
+            "title": "在 /?dev=1 导演台点切 2000 / 2008 / 2013 / 2018，确认底图与界面平滑变色、无闪烁且文字清晰",
+            "hint": "可顺手试切压纹（atlas / film_grit / risograph / raw）看是否要微调默认颗粒感。"
+          },
+          {
+            "id": "04-literary-stage",
+            "title": "在导演台强行弹出 [故人] 节点，确认宽幅文学对话舞台（画幅 + 水彩半身像 + 宋体对白）观感满意且零数值条",
+            "hint": "对比弹出普通 [事件] 的轻量札记卡，确认两种弹窗节奏区分得当。"
+          },
+          {
+            "id": "04-chronicle-warmth",
+            "title": "在 2018 冷灰年代下点「预演纪事」，确认《五年纪事》回忆回暖氛围与故人回望卡质感满意",
+            "hint": "同时顺手复查 MTR-2000 随身机抽屉开关是否顺滑。"
+          },
+          {
+            "id": "04-mobile-check",
+            "title": "用浏览器窄屏模式（390×844）确认主界面与文学舞台无截断、无横向溢出",
+            "hint": "无头实测已确认 0px 溢出，此处以实际触屏/阅读体感为准。"
+          }
+        ]
+      },
       {
         "taskId": "TASK-20261210-03",
         "branch": "feat/dev-studio-workbench（未合入 dev，未推送）",
@@ -1814,25 +1852,27 @@
       },
       {
         "id": "TASK-20261210-04",
-        "title": "Step 4：按新美学与文学叙事容器重塑主界面（含地图册底图与去 AI 味质感定型）",
+        "title": "Step 4：按「胶片交通图志 v2.0（柔和水彩）」重塑主界面与双形态文学叙事舞台",
         "reqCode": "UI & Narrative v2.0",
-        "date": "2026-12-10",
-        "dateLabel": "待开工",
+        "date": "2026-12-14",
+        "dateLabel": "2026-12-14",
         "level": "M",
         "category": "视觉与叙事框架",
-        "status": "下一步",
-        "statusGroup": "下一步",
-        "worktree": "待 Step 3 验收后从 dev 切出 feat/literary-shell-v2",
+        "status": "待你验收（特性分支，未合入 dev）",
+        "statusGroup": "待你验收",
+        "worktree": "feat/literary-shell-v2（基于 feat/dev-studio-workbench 75cc59c，未合入 dev，未推送）",
         "modules": ["ui", "map", "geo/art"],
-        "summary": "结合制作人在 /studio.html 选定的质感压纹与滤镜参数，将主界面由旧宣纸手账升级为当代公路交通图册底图 + 2000–2020 平滑显影滤镜，并补齐半身立绘 + 多页对白 + 16:9 氛围插画 + 抵达城市短笺的文学叙事舞台。",
-        "verification": "待开工。",
-        "opsNote": "先把视觉皮肤与去 AI 味笔触方向定稳，再进入 2000 年极小试玩切片内容创作。",
-        "commits": [],
+        "summary": "按制作人选定的 01 柔和水彩图志母体 + atlas 轻棉纸压纹 + 收拢 360px 手账，完成全站视觉与叙事容器重塑：压制 4 张 WebP 场景/肖像入库 public/assets/（均 ≤ 198 KB）；升级 eraFilters.ts 为 2000–2020 色板线性插值并打通全局 Token 与离线公路交通图册底图（红褐国道 + 炭白铁路干线）；顶栏与开屏统一更新为《千禧之梦（暂定）》；将 EventModal 重构为双形态容器（轻量路遇卡 vs 16:9 画幅 + 3:4 水彩肖像 + 宋体留白文学舞台）；增强 ChronicleModal 回忆回暖显影与故人小像；严格零改动 src/engine 与 src/types。",
+        "verification": "最终代码编辑后全量复跑：pnpm run check exit 0（check_repo 12 引擎纯文件 / 2030 城 / assets=4 ok ≤400KB；lint:content 0 error 0 warning；Vitest 6/6 文件 129/129 全绿；tsc + vite build 78 模块成功，dist/ 不含 studio.html）；pnpm run smoke exit 0（1280×720 与 390×844 0px 溢出、0 报错）；Edge Playwright Step 4 实机核验 exit 0（开屏/2000/2018/文学舞台/回忆纪事/随身机/移动舞台全部加载且零 trustScore 泄露），并经肉眼逐张审图修掉 3 处细节瑕疵后复跑全绿。未验项：WebAudio 人工耳听、Firefox/Safari 降级与远端 CI。",
+        "opsNote": "暂定默认压纹为 atlas、右侧账本收至 360px；种子包 NPC 暂用 merchant-2000.webp 占位展示，待后续 SLICE-2000 填入独立肖像后无缝切换。",
+        "commits": [
+          { "branch": "feat/literary-shell-v2", "shas": ["0979027"], "note": "Step 4 主界面与双形态文学舞台重塑（未合入 dev，未推送）" }
+        ],
         "docs": [
-          { "label": "待确认工单 BRIEF.md", "href": "./tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md" },
-          { "label": "美术圣经 ART_BIBLE.md (v2.0+试片)", "href": "./architecture/ART_BIBLE.md" },
-          { "label": "文案圣经 WRITING_BIBLE.md (v1.0)", "href": "./architecture/WRITING_BIBLE.md" },
-          { "label": "2000 极小切片策划与样章", "href": "./design/SLICE-2000-极小切片策划案.md" }
+          { "label": "任务工单 BRIEF.md", "href": "./tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md" },
+          { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261210-04-literary-shell-v2/REPORT.md" },
+          { "label": "文学对话舞台实机图", "href": "../.local-evidence/step4/03-literary-stage-npc.png" },
+          { "label": "2018 显影对照实机图", "href": "../.local-evidence/step4/04-desktop-2018.png" }
         ]
       },
       {

@@ -23,7 +23,8 @@
 | `TASK-20261210-01` | Phase 0B：极简可玩壳（地图 + 旧手账 UI + 绿屏手机 + 音效） | Antigravity `/swarm` | `dev`（`936e89f`） | **已落 dev · 待你验收** | [REPORT.md](./TASK-20261210-01-phase0b-playable-shell/REPORT.md) |
 | `TASK-20261210-02` | Step 1+2：《千禧之梦》定名、流程瘦身、制作人总控看板升级与视觉定调样片 | Antigravity（Neon + `image-generator`） | `dev`（`6ecc605`） | **已验收（暂定方向，后续继续降 AI 味）** | [ledger.html](../ledger.html) · [ART_BIBLE.md](../architecture/ART_BIBLE.md) |
 | `TASK-20261210-03` | Step 3：内部创作审阅台 `/studio.html`（含 21 年年表与 4 方向试片对比）+ 导演调试台 + 文案圣经/切片前置包 | Antigravity（主控 + 双通道生图） | `feat/dev-studio-workbench` | **待你验收** | [ledger.html](../ledger.html) · [HANDOFF](./HANDOFF-20261210.md) |
-| `TASK-20261210-04` | Step 4：主界面「胶片交通图志 v2.0」重塑与文学叙事容器（待选画风母体与压纹后切分支） | Antigravity（Neon + Hydrogen） | `待从 dev 切 feat/literary-shell-v2` | **待确认开工（BRIEF 就绪）** | [BRIEF.md](./TASK-20261210-04-literary-shell-v2/BRIEF.md) |
+| `TASK-20261213-01` | 创作立场与 2000 切片验证目标收口（`GDD-001 v1.3` / `SLICE-2000 v0.2`） | Codex + ZCode（Antigravity 已整理提交） | `feat/dev-studio-workbench`（`8338134`） | **已提交特性分支 · 待审阅** | [REPORT.md](./TASK-20261213-01-design-intent-slice-gate/REPORT.md) |
+| `TASK-20261210-04` | Step 4：主界面「胶片交通图志 v2.0（柔和水彩）」重塑与双形态文学叙事舞台 | Antigravity（主控） | `feat/literary-shell-v2`（`0979027`） | **待你验收（未合入 dev）** | [REPORT.md](./TASK-20261210-04-literary-shell-v2/REPORT.md) |
 
 > **快捷开单脚本（仅 M / L 级需要；S 级小改免开单）**：
 > `.\scripts\New-TaskBrief.ps1 -TaskId TASK-YYYYMMDD-NN -Slug short-slug -Title "任务标题" -CreateBranch`
