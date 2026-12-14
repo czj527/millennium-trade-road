@@ -1640,7 +1640,7 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-10 11:48 +08:00",
+    "updatedAt": "2026-12-13 19:35 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
@@ -1787,6 +1787,29 @@
       }
     ],
     "tasks": [
+      {
+        "id": "TASK-20261213-01",
+        "title": "创作立场与 2000 切片验证目标收口",
+        "reqCode": "Creator Intent / Slice Validation",
+        "date": "2026-12-13",
+        "dateLabel": "分支文档待审阅",
+        "level": "M",
+        "category": "设计定位与体验验证",
+        "status": "文档已修改，待制作人审阅（未合入 dev）",
+        "statusGroup": "进行中",
+        "worktree": "feat/dev-studio-workbench（未合入 dev，未推送）",
+        "modules": ["content", "workflow/ci"],
+        "summary": "GDD-001 v1.3 记录制作人实际创作动机、2005 年出生及自述“那二十年对于我来说可能只是童年经历”的回望位置，并将 AI 与表达的判断标作创作观察/工作假设；区分已表达立场、待切片验证假设及未验证产品范围。SLICE-2000 v0.2 补充定性试玩观察问题，不改既有城市/角色/商品方案，不冻结数字阈值。任务记录中的原话引用已同步。",
+        "verification": "原始执行（Codex）：git diff --check PASS；node scripts/check_repo.mjs PASS；看板内嵌 JSON 解析通过。本轮补救性修订（ZCode）复跑：git diff --check PASS；node scripts/check_repo.mjs PASS；看板 JSON 解析、状态合法性、唯一进行中任务、摘要与看板列计数一致性断言 PASS；本地渲染核对下一步队列 2 = 看板 2、四列合计 15 = 任务 8 + 灵感 7。纯文档，未改代码，未跑 smoke；仍在特性分支，尚非正式“已落 dev · 待你验收”节点。",
+        "opsNote": "审阅重点：动机与观看位置是否忠实；时代情感是否保留复杂性；切片表是否只作为假设；原有产品规模、时长、城市覆盖仍是待验证提案。本轮仅做记录同步与看板计数修复，不改任务验收状态。",
+        "commits": [],
+        "docs": [
+          { "label": "任务 BRIEF", "href": "./tasks/TASK-20261213-01-design-intent-slice-gate/BRIEF.md" },
+          { "label": "执行 REPORT", "href": "./tasks/TASK-20261213-01-design-intent-slice-gate/REPORT.md" },
+          { "label": "GDD-001 v1.3", "href": "./design/GDD-001-千禧淘金路核心设计案.md" },
+          { "label": "SLICE-2000 v0.2", "href": "./design/SLICE-2000-极小切片策划案.md" }
+        ]
+      },
       {
         "id": "TASK-20261210-04",
         "title": "Step 4：按新美学与文学叙事容器重塑主界面（含地图册底图与去 AI 味质感定型）",
@@ -2156,7 +2179,7 @@
         const checkedCount = allItems.filter((item) => Boolean(draft.checks[item.id])).length;
         const remainItems = allItems.length - checkedCount;
         const reviewTasks = tasks.filter((t) => t.statusGroup === '待你验收').length;
-        const nextTasks = tasks.filter((t) => t.statusGroup === '下一步').length;
+        const nextTasks = tasks.filter((t) => t.statusGroup === '下一步' || t.statusGroup === '进行中').length;
         const doneTasks = tasks.filter((t) => t.statusGroup === '已验收' || t.statusGroup === '已归档').length;
         const totalIdeas = seedIdeas.length + draft.customIdeas.length;
 

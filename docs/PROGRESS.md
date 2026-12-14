@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-13｜创作立场与 2000 切片验证目标收口（当前分支待人工审阅）
+- **对应任务**：`TASK-20261213-01`（`feat/dev-studio-workbench`；未合入 `dev`、未推送；纯文档修改）。
+- **主要变化**：GDD-001 升至 v1.3，补录制作人创作动机与 2005 年出生、自述“那二十年对于我来说可能只是童年经历”的回望位置，并区分创作观察、待验证假设与未验证产品范围；SLICE-2000 升至 v0.2，加入无量化通过线的体验观察问题，不改变既有方案规模或玩法规则。
+- **补救性修订（ZCode，2026-12-13）**：同步 BRIEF/REPORT/看板/PROGRESS 中的制作人原话引用；修复看板“下一步队列”未计入“进行中”的计数口径；复跑 `git diff --check`、`node scripts/check_repo.mjs` 与看板计数断言均通过，详见任务 REPORT §6。
+- **门禁与状态**：`git diff --check`、`node scripts/check_repo.mjs` 与看板 JSON 校验结果见任务 REPORT；未改代码，未跑 smoke；文档在特性分支，待制作人审阅，不标为已验收。
+
 ## 2026-12-10｜验收前全套低返工前置包就绪（画风四选一 × 文案圣经 × 2000 切片样章 × Step 4 工单）
 - **对应分支**：继续线性堆叠于 `feat/dev-studio-workbench`（未合入 `dev`，未推送；`src/engine/`、`src/types/`、`public/assets/` 仍零改动）。
 - **主要变化**：同题补出 3 张反工整画风试片（`05` 粗干笔墨线淡彩与 `07` 千禧 35mm 胶片由 Amux `gpt-image-2.6-sunburst` 首次实网产出，`06` 四色套印孔版画由内置 `image-generator` 产出；全部零伪汉字/零边框）并接入 `/studio.html`「画风试片对比 (4)」与对话容器换底下拉框；将 `eraTimelineDraft.ts` 补全至 2000–2020 逐年 **21 年全覆盖**；修复 `FilterLabTab` 对比原片按钮事件冲突、为 `index.html` / `studio.html` 补内联 SVG favicon 清零开发态 404 报错、将 `report_sim.ts` 键名规范为 ASCII `clicheWarningCount`/`clicheWarnings`；落盘 `docs/architecture/WRITING_BIBLE.md`（v1.0，去 AI 味词表扩至 60 条 / 5 类）、`docs/design/SLICE-2000-极小切片策划案.md`（核自 `towns-cn.json` 的 10 城实距表 + 2 位人物分声卡 + 4 段零套话文学样章）与 `docs/tasks/TASK-20261210-04-literary-shell-v2/BRIEF.md`。
