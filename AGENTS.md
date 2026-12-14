@@ -60,7 +60,7 @@
 1. **只改 `BRIEF.md` 白名单内文件 & 零剧本硬编码**：`src/engine/` 严禁引入 UI/DOM/MapLibre 依赖，且严禁硬编码具体 NPC ID、商品 ID 或年份特例；禁止触碰未授权目录。
 2. **经济不变量、双重隐私与零强制红线**：
    - 未访（`fog`）城镇严禁泄露精确商品报价；主要 NPC 交情严禁在 UI 直接透出数值进度条；
-   - `lifeTracks` 人生支线保持 100% 可选零强制；修改 `GameState` 须保持 `sanitizeLoadedState` 向后兼容（`SAVE_VERSION = 4`）。
+   - `lifeTracks` 人生支线保持 100% 可选零强制；修改 `GameState` 须保持 `loadOrSanitizeState` 向后兼容（`SAVE_VERSION = 4`）。
 3. **交卷硬门禁（缺一不可）**：
    - 任何代码提交前必跑 `node scripts/check_repo.mjs`；Phase 0 搭建 `package.json` 后统一必跑 `pnpm run check`（静态纯度/资产 + Vitest/Content Linter + `tsc` + Vite 构建）；
    - 涉及 `src/ui/`、`src/map/`、`src/styles/` 改动必须加跑 `pnpm run smoke` 并生成 `.local-evidence/smoke/` 桌面/移动截图。
