@@ -11,6 +11,22 @@
   transition: filter 220ms ease;
 }
 
+/* 回忆回暖边缘柔光：用于《五年纪事》与旧信回顾，不破坏正文清晰度 */
+.mtr-memory-warmth-frame {
+  position: relative;
+}
+
+.mtr-memory-warmth-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow:
+    inset 0 0 0 1px rgba(176, 124, 62, 0.34),
+    inset 0 0 42px rgba(176, 124, 62, 0.14);
+}
+
 .mtr-era-overlay {
   position: absolute;
   inset: 0;

@@ -1,8 +1,10 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { computeEraGrade, gradeToCssVars } from '../../styles/eraFilters';
 import type { ScenarioPack } from '../../types/scenario';
 import type { NewGameOptions } from '../../types/state';
 import { formatCurrency } from '../contracts';
+import { getEraScenePlate } from '../visualAssets';
 import { GameIcon } from './Icons';
 
 export interface StartModalProps {
@@ -91,6 +93,11 @@ export const StartModal: React.FC<StartModalProps> = ({ open, pack, onStart }) =
 
   const spanText = `${pack.eraTimeline.startYear}–${pack.eraTimeline.endYear}`;
   const firstAct = pack.eraTimeline.acts[0];
+  const heroPlate = getEraScenePlate(pack.eraTimeline.startYear);
+  const heroGradeVars = useMemo(
+    () => gradeToCssVars(computeEraGrade(pack.eraTimeline.startYear, { texturePreset: 'atlas', intensity: 0.72 })),
+    [pack.eraTimeline.startYear]
+  );
 
   return (
     <dialog
@@ -101,18 +108,39 @@ export const StartModal: React.FC<StartModalProps> = ({ open, pack, onStart }) =
     >
       {open && (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
-        <div className="mtr-dialog__header">
-          <div className="mtr-dialog__eyebrow">
-            <span className="mtr-seal mtr-seal--seal">开卷立账</span>
+        <div className="mtr-start-hero mtr-era-frame" style={heroGradeVars}>
+          <img
+            src={heroPlate.src}
+            alt={heroPlate.altZh}
+            className="mtr-start-hero__img mtr-era-frame__media"
+            width={1280}
+            height={720}
+          />
+          <div className="mtr-era-overlay" aria-hidden="true">
+            <div className="mtr-era-overlay__tint" />
+            <div className="mtr-era-overlay__paper" />
+            <div className="mtr-era-overlay__grain" />
+            <div className="mtr-era-overlay__vignette" />
+          </div>
+          <div className="mtr-start-hero__fade" aria-hidden="true" />
+          <div className="mtr-start-hero__badge">
             <span className="mtr-tabular">{spanText}</span>
+            <span>{heroPlate.captionZh}</span>
+          </div>
+        </div>
+
+        <div className="mtr-dialog__header mtr-dialog__header--start">
+          <div className="mtr-dialog__eyebrow">
+            <span className="mtr-seal mtr-seal--jade">开卷启程</span>
+            <span className="mtr-tabular">{pack.titleZh}</span>
           </div>
           <h1 id="mtr-start-title" className="mtr-dialog__title">
-            {pack.titleZh}
+            千禧之梦<span className="mtr-dialog__title-tag">暂定</span>
           </h1>
           <p className="mtr-dialog__subtitle">
             {firstAct
-              ? `${firstAct.titleZh}。背上行囊，凭价差、脚力与人情在年代流转间攒出第一本厚账。`
-              : '凭脚力、眼光与人情走南闯北，记下属于你的年代行商账簿。'}
+              ? `${firstAct.titleZh}。揣着薄本从熟悉的县城动身，在跑商、天气与往来人事之间，慢慢走过那段喧嚣又踏实的岁月。`
+              : '揣着微薄本钱从熟悉的县城动身，在跑商、天气与往来人事之间，走出属于自己的年代行商录。'}
           </p>
           <div className="mtr-start-meta">
             <span>

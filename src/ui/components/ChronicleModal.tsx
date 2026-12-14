@@ -1,14 +1,17 @@
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { eraThemeToCssVars, type TexturePresetId } from '../../styles/eraFilters';
 import type { ScenarioPack } from '../../types/scenario';
 import type { ActSummaryRecord } from '../../types/state';
 import { formatCurrency, mapPortraitToIconId } from '../contracts';
+import { getEraScenePlate, resolvePortraitImage } from '../visualAssets';
 import { GameIcon } from './Icons';
 
 export interface ChronicleModalProps {
   summary: ActSummaryRecord | null;
   pack: ScenarioPack;
   completed: boolean;
+  texturePreset?: TexturePresetId;
   onClose: () => void;
   onRestart: () => void;
 }
@@ -27,10 +30,25 @@ export const ChronicleModal: React.FC<ChronicleModalProps> = ({
   summary,
   pack,
   completed,
+  texturePreset = 'atlas',
   onClose,
   onRestart,
 }) => {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const memoryWarmthStyle = useMemo(() => {
+    const year = summary?.startYear ?? pack.eraTimeline.startYear;
+    return eraThemeToCssVars(year, {
+      texturePreset,
+      memoryWarmth: true,
+      intensity: 0.72,
+    });
+  }, [pack.eraTimeline.startYear, summary?.startYear, texturePreset]);
+
+  const headerPlate = useMemo(
+    () => getEraScenePlate(summary?.startYear ?? pack.eraTimeline.startYear),
+    [pack.eraTimeline.startYear, summary?.startYear]
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -91,13 +109,33 @@ export const ChronicleModal: React.FC<ChronicleModalProps> = ({
   return (
     <dialog
       ref={dialogRef}
-      className="mtr-dialog mtr-dialog--chronicle"
+      className="mtr-dialog mtr-dialog--chronicle mtr-memory-warmth-frame"
+      style={memoryWarmthStyle}
+      data-memory-warmth="true"
       aria-labelledby="mtr-chronicle-title"
       onClose={handleNativeClose}
     >
       {summary && (
         <>
-          <div className="mtr-dialog__header">
+          <div className="mtr-chronicle-banner mtr-era-frame">
+            <img
+              src={headerPlate.src}
+              alt={headerPlate.altZh}
+              className="mtr-chronicle-banner__img mtr-era-frame__media"
+              width={1280}
+              height={720}
+            />
+            <div className="mtr-era-overlay" aria-hidden="true">
+              <div className="mtr-era-overlay__tint" />
+              <div className="mtr-era-overlay__paper" />
+              <div className="mtr-era-overlay__grain" />
+              <div className="mtr-era-overlay__vignette" />
+            </div>
+            <div className="mtr-chronicle-banner__fade" aria-hidden="true" />
+            <span className="mtr-chronicle-banner__note">回忆显影 · 泛回旧岁暖光</span>
+          </div>
+
+          <div className="mtr-dialog__header mtr-dialog__header--chronicle">
             <div className="mtr-dialog__header-row">
               <div>
                 <div className="mtr-dialog__eyebrow">
@@ -214,11 +252,18 @@ export const ChronicleModal: React.FC<ChronicleModalProps> = ({
                       ? npcDef.portraitByEra[summary.actId] ??
                         Object.values(npcDef.portraitByEra)[0]
                       : undefined;
+                    const portraitImg = resolvePortraitImage(portraitRaw, Boolean(npcDef));
                     return (
                       <article key={retro.npcId} className="mtr-npc-retro-card">
-                        <span className="mtr-portrait mtr-portrait--sm" aria-hidden="true">
-                          <GameIcon id={mapPortraitToIconId(portraitRaw)} size={24} />
-                        </span>
+                        {portraitImg ? (
+                          <span className="mtr-portrait mtr-portrait--photo" aria-hidden="true">
+                            <img src={portraitImg} alt="" width={480} height={640} />
+                          </span>
+                        ) : (
+                          <span className="mtr-portrait mtr-portrait--sm" aria-hidden="true">
+                            <GameIcon id={mapPortraitToIconId(portraitRaw)} size={24} />
+                          </span>
+                        )}
                         <div>
                           <div className="mtr-npc-retro-card__head">
                             <span className="mtr-npc-retro-card__name">{retro.nameZh}</span>

@@ -395,6 +395,284 @@ export function gradeToCssVars(grade: EraGradeValues): CSSProperties {
   return vars as CSSProperties;
 }
 
+export interface EraPalette {
+  paper: string;
+  paperCard: string;
+  paperElevated: string;
+  paperWash: string;
+  paperDeep: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  primary: string;
+  primaryHover: string;
+  primarySoft: string;
+  primaryBorder: string;
+  accent: string;
+  accentHover: string;
+  accentSoft: string;
+  accentBorder: string;
+  highlight: string;
+  highlightInk: string;
+  mapLand: string;
+  mapWaterWash: string;
+  mapGraticule: string;
+  mapRoadCasing: string;
+  mapRoadMajor: string;
+  mapRail: string;
+  mapRouteActive: string;
+  mapRouteMuted: string;
+  beltPalette: readonly [string, string, string, string];
+}
+
+interface PaletteAnchor {
+  anchorYear: number;
+  paper: [number, number, number];
+  paperCard: [number, number, number];
+  paperElevated: [number, number, number];
+  paperWash: [number, number, number];
+  paperDeep: [number, number, number];
+  ink: [number, number, number];
+  ink2: [number, number, number];
+  ink3: [number, number, number];
+  primary: [number, number, number];
+  accent: [number, number, number];
+  highlight: [number, number, number];
+  mapLand: [number, number, number];
+  mapRoadMajor: [number, number, number];
+  mapRail: [number, number, number];
+}
+
+const PALETTE_ANCHORS: readonly PaletteAnchor[] = [
+  {
+    // 第一幕 2000–2005 · 钨丝与绿皮（棉纸温灰 + 铁路绿 + 票据朱红）
+    anchorYear: 2000,
+    paper: [241, 239, 233],
+    paperCard: [248, 246, 241],
+    paperElevated: [243, 241, 235],
+    paperWash: [232, 229, 220],
+    paperDeep: [220, 216, 205],
+    ink: [30, 35, 36],
+    ink2: [74, 83, 84],
+    ink3: [98, 107, 108],
+    primary: [35, 78, 66],
+    accent: [184, 67, 46],
+    highlight: [168, 108, 27],
+    mapLand: [238, 236, 228],
+    mapRoadMajor: [162, 100, 74],
+    mapRail: [48, 60, 58],
+  },
+  {
+    // 第二幕 2006–2010 · 烈日与脚手架（干爽暖灰 + 围挡蓝 + 砖陶红）
+    anchorYear: 2008,
+    paper: [242, 238, 230],
+    paperCard: [249, 246, 240],
+    paperElevated: [244, 240, 232],
+    paperWash: [234, 228, 218],
+    paperDeep: [222, 214, 201],
+    ink: [35, 36, 33],
+    ink2: [79, 80, 74],
+    ink3: [104, 103, 95],
+    primary: [37, 91, 130],
+    accent: [184, 90, 58],
+    highlight: [164, 110, 28],
+    mapLand: [240, 235, 225],
+    mapRoadMajor: [172, 104, 68],
+    mapRail: [52, 62, 68],
+  },
+  {
+    // 第三幕 2011–2015 · 晚霞与早期数码（冷米灰 + 信号青 + 克制洋红）
+    anchorYear: 2013,
+    paper: [236, 239, 240],
+    paperCard: [245, 247, 248],
+    paperElevated: [239, 242, 243],
+    paperWash: [225, 230, 232],
+    paperDeep: [212, 219, 222],
+    ink: [29, 37, 41],
+    ink2: [70, 82, 88],
+    ink3: [95, 108, 114],
+    primary: [31, 110, 117],
+    accent: [169, 68, 98],
+    highlight: [168, 108, 42],
+    mapLand: [233, 237, 238],
+    mapRoadMajor: [154, 98, 92],
+    mapRail: [44, 64, 72],
+  },
+  {
+    // 第四幕 2016–2020 · 灰白玻璃与回望（雾白灰 + 钢青 + 远景琥珀）
+    anchorYear: 2018,
+    paper: [236, 238, 239],
+    paperCard: [246, 247, 248],
+    paperElevated: [240, 242, 243],
+    paperWash: [226, 230, 232],
+    paperDeep: [213, 219, 223],
+    ink: [28, 35, 40],
+    ink2: [70, 81, 89],
+    ink3: [96, 108, 116],
+    primary: [78, 103, 120],
+    accent: [152, 74, 58],
+    highlight: [168, 114, 42],
+    mapLand: [234, 237, 239],
+    mapRoadMajor: [132, 106, 98],
+    mapRail: [58, 72, 82],
+  },
+] as const;
+
+type Rgb = readonly [number, number, number];
+
+function lerpRgb(a: Rgb, b: Rgb, t: number): [number, number, number] {
+  return [
+    Math.round(lerp(a[0], b[0], t)),
+    Math.round(lerp(a[1], b[1], t)),
+    Math.round(lerp(a[2], b[2], t)),
+  ];
+}
+
+function rgbHex(c: Rgb): string {
+  const toHex = (n: number) => clamp(Math.round(n), 0, 255).toString(16).padStart(2, '0');
+  return `#${toHex(c[0])}${toHex(c[1])}${toHex(c[2])}`;
+}
+
+function rgbAlpha(c: Rgb, alpha: number): string {
+  return `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${alpha.toFixed(3)})`;
+}
+
+function darkenRgb(c: Rgb, factor: number): [number, number, number] {
+  return [
+    Math.round(c[0] * (1 - factor)),
+    Math.round(c[1] * (1 - factor)),
+    Math.round(c[2] * (1 - factor)),
+  ];
+}
+
+export function computeEraPalette(
+  year: number,
+  options: { memoryWarmth?: boolean } = {}
+): EraPalette {
+  const y = clamp(year, ERA_MIN_YEAR, ERA_MAX_YEAR);
+  let a = PALETTE_ANCHORS[0];
+  let b = PALETTE_ANCHORS[0];
+  let t = 0;
+
+  const last = PALETTE_ANCHORS[PALETTE_ANCHORS.length - 1];
+  if (y >= last.anchorYear) {
+    a = last;
+    b = last;
+  } else {
+    for (let i = 0; i < PALETTE_ANCHORS.length - 1; i += 1) {
+      const curr = PALETTE_ANCHORS[i];
+      const next = PALETTE_ANCHORS[i + 1];
+      if (y >= curr.anchorYear && y <= next.anchorYear) {
+        a = curr;
+        b = next;
+        t = (y - curr.anchorYear) / Math.max(1, next.anchorYear - curr.anchorYear);
+        break;
+      }
+    }
+  }
+
+  let paper = lerpRgb(a.paper, b.paper, t);
+  let paperCard = lerpRgb(a.paperCard, b.paperCard, t);
+  let paperElevated = lerpRgb(a.paperElevated, b.paperElevated, t);
+  let paperWash = lerpRgb(a.paperWash, b.paperWash, t);
+  let paperDeep = lerpRgb(a.paperDeep, b.paperDeep, t);
+  const ink = lerpRgb(a.ink, b.ink, t);
+  const ink2 = lerpRgb(a.ink2, b.ink2, t);
+  const ink3 = lerpRgb(a.ink3, b.ink3, t);
+  let primary = lerpRgb(a.primary, b.primary, t);
+  let accent = lerpRgb(a.accent, b.accent, t);
+  const highlight = lerpRgb(a.highlight, b.highlight, t);
+  let mapLand = lerpRgb(a.mapLand, b.mapLand, t);
+  let mapRoadMajor = lerpRgb(a.mapRoadMajor, b.mapRoadMajor, t);
+  const mapRail = lerpRgb(a.mapRail, b.mapRail, t);
+
+  if (options.memoryWarmth) {
+    paper = lerpRgb(paper, [244, 237, 224], 0.55);
+    paperCard = lerpRgb(paperCard, [250, 245, 236], 0.55);
+    paperElevated = lerpRgb(paperElevated, [245, 238, 226], 0.55);
+    paperWash = lerpRgb(paperWash, [235, 226, 211], 0.55);
+    paperDeep = lerpRgb(paperDeep, [223, 213, 196], 0.55);
+    primary = lerpRgb(primary, PALETTE_ANCHORS[0].primary, 0.45);
+    accent = lerpRgb(accent, PALETTE_ANCHORS[0].accent, 0.5);
+    mapLand = lerpRgb(mapLand, [241, 235, 223], 0.55);
+    mapRoadMajor = lerpRgb(mapRoadMajor, PALETTE_ANCHORS[0].mapRoadMajor, 0.5);
+  }
+
+  return {
+    paper: rgbHex(paper),
+    paperCard: rgbHex(paperCard),
+    paperElevated: rgbHex(paperElevated),
+    paperWash: rgbHex(paperWash),
+    paperDeep: rgbHex(paperDeep),
+    ink: rgbHex(ink),
+    ink2: rgbHex(ink2),
+    ink3: rgbHex(ink3),
+    primary: rgbHex(primary),
+    primaryHover: rgbHex(darkenRgb(primary, 0.16)),
+    primarySoft: rgbAlpha(primary, 0.105),
+    primaryBorder: rgbAlpha(primary, 0.42),
+    accent: rgbHex(accent),
+    accentHover: rgbHex(darkenRgb(accent, 0.15)),
+    accentSoft: rgbAlpha(accent, 0.105),
+    accentBorder: rgbAlpha(accent, 0.44),
+    highlight: rgbHex(highlight),
+    highlightInk: rgbHex(darkenRgb(highlight, 0.24)),
+    mapLand: rgbHex(mapLand),
+    mapWaterWash: rgbAlpha(primary, 0.08),
+    mapGraticule: rgbAlpha(ink2, 0.14),
+    mapRoadCasing: rgbAlpha(paperCard, 0.85),
+    mapRoadMajor: rgbAlpha(mapRoadMajor, 0.68),
+    mapRail: rgbAlpha(mapRail, 0.48),
+    mapRouteActive: rgbHex(accent),
+    mapRouteMuted: rgbHex(ink3),
+    beltPalette: [
+      rgbHex(primary),
+      rgbHex(highlight),
+      '#2E6178',
+      rgbHex(mapRoadMajor),
+    ] as const,
+  };
+}
+
+export function eraThemeToCssVars(
+  year: number,
+  options: ComputeEraGradeOptions = {}
+): CSSProperties {
+  const grade = computeEraGrade(year, options);
+  const palette = computeEraPalette(year, { memoryWarmth: options.memoryWarmth });
+  const base = gradeToCssVars(grade) as Record<string, string>;
+  return {
+    ...base,
+    '--mtr-paper': palette.paper,
+    '--mtr-paper-card': palette.paperCard,
+    '--mtr-paper-elevated': palette.paperElevated,
+    '--mtr-paper-wash': palette.paperWash,
+    '--mtr-paper-deep': palette.paperDeep,
+    '--mtr-ink': palette.ink,
+    '--mtr-ink-2': palette.ink2,
+    '--mtr-ink-3': palette.ink3,
+    '--mtr-jade': palette.primary,
+    '--mtr-jade-hover': palette.primaryHover,
+    '--mtr-jade-soft': palette.primarySoft,
+    '--mtr-jade-border': palette.primaryBorder,
+    '--mtr-seal': palette.accent,
+    '--mtr-seal-hover': palette.accentHover,
+    '--mtr-seal-soft': palette.accentSoft,
+    '--mtr-seal-border': palette.accentBorder,
+    '--mtr-amber': palette.highlight,
+    '--mtr-amber-ink': palette.highlightInk,
+    '--bg-paper': palette.paper,
+    '--bg-card': palette.paperCard,
+    '--bg-tooltip': palette.paperElevated,
+    '--bg-wash': palette.paperWash,
+    '--ink-primary': palette.ink,
+    '--ink-secondary': palette.ink2,
+    '--ink-muted': palette.ink3,
+    '--accent-red': palette.accent,
+    '--accent-jade': palette.primary,
+  } as CSSProperties;
+}
+
 export function formatEraTokensCss(year: number, presetId: TexturePresetId, grade: EraGradeValues): string {
   const kf = getEraKeyframeForYear(year);
   return [

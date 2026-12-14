@@ -8,19 +8,19 @@ const LIFE_SCOPED_CSS = `
 .mtr-life-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding-bottom: 12px;
-  color: var(--ink-primary, #241E18);
+  color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-life-section {
-  background: var(--bg-card, #FCF8EF);
-  border: 1px solid rgba(36, 30, 24, 0.16);
-  border-radius: 4px;
-  padding: 12px;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule, rgba(30, 35, 36, 0.15));
+  border-radius: var(--mtr-radius-sm, 3px);
+  padding: 11px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .mtr-life-heading {
@@ -29,22 +29,22 @@ const LIFE_SCOPED_CSS = `
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(36, 30, 24, 0.14);
+  border-bottom: 1px solid var(--mtr-rule, rgba(30, 35, 36, 0.15));
 }
 
 .mtr-life-heading-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-serif, "Noto Serif SC", "Songti SC", Georgia, serif);
-  font-size: 14px;
+  font-family: var(--mtr-font-serif, "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif);
+  font-size: 13.5px;
   font-weight: 700;
-  color: var(--ink-primary, #241E18);
+  color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-life-heading-sub {
   font-size: 11px;
-  color: var(--ink-muted, #887A6A);
+  color: var(--mtr-ink-3, #626B6C);
 }
 
 .mtr-life-optional-banner {
@@ -52,12 +52,12 @@ const LIFE_SCOPED_CSS = `
   align-items: flex-start;
   gap: 7px;
   padding: 8px 10px;
-  background: var(--bg-wash, #EFE6D5);
-  border-left: 3px solid var(--accent-jade, #1F7A5E);
+  background: var(--mtr-paper-wash, #E8E5DC);
+  border-left: 2.5px solid var(--mtr-jade, #234E42);
   border-radius: 2px;
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-secondary, #5D5043);
+  line-height: 1.5;
+  color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-life-list {
@@ -67,9 +67,9 @@ const LIFE_SCOPED_CSS = `
 }
 
 .mtr-life-card {
-  background: var(--bg-tooltip, #F7F1E3);
-  border: 1px solid rgba(36, 30, 24, 0.16);
-  border-radius: 4px;
+  background: var(--mtr-paper-elevated, #F3F1EB);
+  border: 1px solid var(--mtr-rule, rgba(30, 35, 36, 0.15));
+  border-radius: var(--mtr-radius-sm, 3px);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -77,13 +77,13 @@ const LIFE_SCOPED_CSS = `
 }
 
 .mtr-life-card.is-current {
-  background: #FCF8EF;
-  border-color: var(--accent-red, #C94F38);
-  box-shadow: inset 0 0 0 1px rgba(201, 79, 56, 0.18);
+  background: var(--mtr-paper-card, #F8F6F1);
+  border-color: var(--mtr-seal, #B8432E);
+  box-shadow: inset 0 0 0 1px var(--mtr-seal-soft, rgba(184, 67, 46, 0.18));
 }
 
 .mtr-life-card.is-owned {
-  border-color: rgba(31, 122, 94, 0.5);
+  border-color: var(--mtr-jade-border, rgba(35, 78, 66, 0.45));
 }
 
 .mtr-life-card-top {
@@ -101,10 +101,10 @@ const LIFE_SCOPED_CSS = `
 }
 
 .mtr-life-card-name {
-  font-family: var(--font-serif, "Noto Serif SC", "Songti SC", Georgia, serif);
+  font-family: var(--mtr-font-serif, "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif);
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink-primary, #241E18);
+  color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-life-badge {
@@ -116,27 +116,27 @@ const LIFE_SCOPED_CSS = `
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-  border: 1px solid rgba(36, 30, 24, 0.22);
-  background: #FCF8EF;
-  color: var(--ink-secondary, #5D5043);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.24));
+  background: var(--mtr-paper-card, #F8F6F1);
+  color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-life-badge--current {
-  background: rgba(201, 79, 56, 0.1);
-  border-color: rgba(201, 79, 56, 0.55);
-  color: #C94F38;
+  background: var(--mtr-seal-soft, rgba(184, 67, 46, 0.105));
+  border-color: var(--mtr-seal-border, rgba(184, 67, 46, 0.45));
+  color: var(--mtr-seal, #B8432E);
 }
 
 .mtr-life-badge--owned {
-  background: rgba(31, 122, 94, 0.1);
-  border-color: rgba(31, 122, 94, 0.5);
-  color: #1F7A5E;
+  background: var(--mtr-jade-soft, rgba(35, 78, 66, 0.105));
+  border-color: var(--mtr-jade-border, rgba(35, 78, 66, 0.45));
+  color: var(--mtr-jade, #234E42);
 }
 
 .mtr-life-badge--locked {
-  background: rgba(136, 122, 106, 0.12);
-  border-color: rgba(136, 122, 106, 0.35);
-  color: var(--ink-muted, #887A6A);
+  background: var(--mtr-paper-wash, #E8E5DC);
+  border-color: var(--mtr-rule, rgba(30, 35, 36, 0.2));
+  color: var(--mtr-ink-3, #626B6C);
 }
 
 .mtr-life-stats {
@@ -144,9 +144,9 @@ const LIFE_SCOPED_CSS = `
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 6px 8px;
-  background: rgba(252, 248, 239, 0.72);
-  border: 1px solid rgba(36, 30, 24, 0.1);
-  border-radius: 3px;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule, rgba(30, 35, 36, 0.12));
+  border-radius: 2px;
 }
 
 .mtr-life-stat {
@@ -157,21 +157,21 @@ const LIFE_SCOPED_CSS = `
 
 .mtr-life-stat-label {
   font-size: 10px;
-  color: var(--ink-muted, #887A6A);
+  color: var(--mtr-ink-3, #626B6C);
 }
 
 .mtr-life-stat-val {
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-primary, #241E18);
+  color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-life-desc {
   margin: 0;
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-secondary, #5D5043);
+  line-height: 1.48;
+  color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-life-actions {
@@ -185,10 +185,10 @@ const LIFE_SCOPED_CSS = `
 
 .mtr-life-seg {
   display: inline-flex;
-  border: 1px solid rgba(36, 30, 24, 0.24);
-  border-radius: 3px;
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.24));
+  border-radius: 2px;
   overflow: hidden;
-  background: #FCF8EF;
+  background: var(--mtr-paper-card, #F8F6F1);
 }
 
 .mtr-life-seg-btn {
@@ -197,13 +197,13 @@ const LIFE_SCOPED_CSS = `
   background: transparent;
   font-size: 11px;
   font-weight: 600;
-  color: var(--ink-secondary, #5D5043);
+  color: var(--mtr-ink-2, #4A5354);
   cursor: pointer;
 }
 
 .mtr-life-seg-btn.is-active {
-  background: #241E18;
-  color: #FCF8EF;
+  background: var(--mtr-ink, #1E2324);
+  color: var(--mtr-paper-card, #F8F6F1);
 }
 
 .mtr-life-btn {
@@ -212,10 +212,10 @@ const LIFE_SCOPED_CSS = `
   justify-content: center;
   gap: 5px;
   padding: 5px 11px;
-  border-radius: 3px;
-  border: 1px solid #241E18;
-  background: #FCF8EF;
-  color: #241E18;
+  border-radius: 2px;
+  border: 1px solid var(--mtr-ink, #1E2324);
+  background: var(--mtr-paper-card, #F8F6F1);
+  color: var(--mtr-ink, #1E2324);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -223,14 +223,14 @@ const LIFE_SCOPED_CSS = `
 }
 
 .mtr-life-btn--primary {
-  background: #C94F38;
-  border-color: #C94F38;
-  color: #FCF8EF;
+  background: var(--mtr-seal, #B8432E);
+  border-color: var(--mtr-seal, #B8432E);
+  color: #f8f6f1;
 }
 
 .mtr-life-btn--ghost {
-  border-color: rgba(36, 30, 24, 0.25);
-  color: var(--ink-secondary, #5D5043);
+  border-color: var(--mtr-rule-mid, rgba(30, 35, 36, 0.25));
+  color: var(--mtr-ink-2, #4A5354);
   background: transparent;
 }
 
@@ -245,13 +245,13 @@ const LIFE_SCOPED_CSS = `
   gap: 6px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--ink-secondary, #5D5043);
+  color: var(--mtr-ink-2, #4A5354);
   margin-top: 2px;
 }
 
 .mtr-life-hint {
   font-size: 11px;
-  color: var(--ink-muted, #887A6A);
+  color: var(--mtr-ink-3, #626B6C);
   font-variant-numeric: tabular-nums;
 }
 
@@ -266,9 +266,9 @@ const LIFE_SCOPED_CSS = `
   flex-direction: column;
   gap: 3px;
   padding: 7px 9px;
-  background: rgba(31, 122, 94, 0.06);
-  border: 1px solid rgba(31, 122, 94, 0.25);
-  border-radius: 3px;
+  background: var(--mtr-jade-soft, rgba(35, 78, 66, 0.08));
+  border: 1px solid var(--mtr-jade-border, rgba(35, 78, 66, 0.3));
+  border-radius: 2px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -287,9 +287,9 @@ const LIFE_SCOPED_CSS = `
   align-items: baseline;
   gap: 8px;
   font-size: 12px;
-  color: var(--ink-secondary, #5D5043);
+  color: var(--mtr-ink-2, #4A5354);
   padding: 3px 0;
-  border-bottom: 1px dashed rgba(36, 30, 24, 0.1);
+  border-bottom: 1px dashed var(--mtr-rule, rgba(30, 35, 36, 0.12));
 }
 
 .mtr-life-log-item:last-child {
@@ -298,7 +298,7 @@ const LIFE_SCOPED_CSS = `
 
 .mtr-life-log-date {
   font-size: 11px;
-  color: var(--ink-muted, #887A6A);
+  color: var(--mtr-ink-3, #626B6C);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

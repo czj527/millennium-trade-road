@@ -10,11 +10,13 @@ import {
 } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { computeEraPalette, getEraKeyframeForYear } from '../styles/eraFilters';
 import type { ScenarioPack, TownGeoRecord } from '../types/scenario';
 import type { GameState, TravelPreview } from '../types/state';
 import type { TravelAnimState } from '../ui/contracts';
 import { GameIcon } from '../ui/components/Icons';
 import {
+  applyAtlasEraPalette,
   buildBeltWashGeoJson,
   buildGraticuleGeoJson,
   buildPreviewRouteGeoJson,
@@ -23,7 +25,7 @@ import {
   buildTownsGeoJson,
   buildTravelProgressGeoJson,
   computeTownsBounds,
-  createOfflineParchmentStyle,
+  createOfflineRoadAtlasStyle,
   EMPTY_FC,
   getTownMinZoom,
   type MapGeoJsonData,
@@ -39,6 +41,8 @@ export interface TradeMapProps {
   activeWeatherByZone: GameState['activeWeatherByZone'];
   travelPreview: TravelPreview | null;
   travelAnim: TravelAnimState | null;
+  eraYear?: number;
+  memoryWarmth?: boolean;
   onSelectTown: (townId: number) => void;
   onSkipTravel: () => void;
 }
@@ -48,7 +52,7 @@ const MAP_SCOPED_CSS = `
   position: relative;
   width: 100%;
   height: 100%;
-  background: var(--bg-paper, #F6EFE2);
+  background: var(--mtr-paper, #F1EFE9);
   overflow: hidden;
   user-select: none;
 }
@@ -80,53 +84,64 @@ const MAP_SCOPED_CSS = `
   align-items: center;
   gap: 5px;
   padding: 2px 7px;
-  border-radius: 3px;
-  background: var(--bg-tooltip, #F7F1E3);
-  border: 1px solid rgba(36, 30, 24, 0.34);
-  box-shadow: 0 1px 3px rgba(36, 30, 24, 0.14);
-  color: var(--ink-primary, #241E18);
-  font-family: var(--font-serif, "Noto Serif SC", "Songti SC", Georgia, serif);
+  border-radius: 2px;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.28));
+  box-shadow: 0 1px 3px rgba(30, 35, 36, 0.12);
+  color: var(--mtr-ink, #1E2324);
+  font-family: var(--mtr-font-serif, "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   white-space: nowrap;
-  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mtr-town-pill {
+    transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .mtr-town-marker:hover .mtr-town-pill,
+  .mtr-town-marker:focus-visible .mtr-town-pill {
+    transform: translateY(-1px);
+  }
 }
 
 .mtr-town-marker:hover .mtr-town-pill,
 .mtr-town-marker:focus-visible .mtr-town-pill {
-  transform: translateY(-1px);
-  border-color: var(--ink-primary, #241E18);
-  box-shadow: 0 2px 6px rgba(36, 30, 24, 0.2);
+  border-color: var(--mtr-ink, #1E2324);
+  box-shadow: 0 2px 6px rgba(30, 35, 36, 0.18);
 }
 
 .mtr-town-marker:focus-visible {
-  outline: 2px solid var(--accent-red, #C94F38);
+  outline: 2px solid var(--mtr-seal, #B8432E);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 .mtr-town-marker--current .mtr-town-pill {
-  background: #FCF8EF;
-  border-color: var(--accent-red, #C94F38);
-  box-shadow: 0 0 0 2px rgba(201, 79, 56, 0.2), 0 2px 5px rgba(36, 30, 24, 0.16);
+  background: var(--mtr-paper-card, #F8F6F1);
+  border-color: var(--mtr-seal, #B8432E);
+  box-shadow: 0 0 0 2px var(--mtr-seal-soft, rgba(184, 67, 46, 0.16)), 0 2px 6px rgba(30, 35, 36, 0.14);
 }
 
 .mtr-town-marker--rumored .mtr-town-pill {
   border-style: dashed;
-  border-color: rgba(196, 130, 30, 0.65);
+  border-color: var(--mtr-amber-border, rgba(168, 108, 27, 0.55));
 }
 
 .mtr-town-marker--fog .mtr-town-pill {
-  background: rgba(247, 241, 227, 0.84);
-  border-color: rgba(136, 122, 106, 0.48);
-  color: var(--ink-secondary, #5D5043);
+  background: var(--mtr-paper-elevated, #F3F1EB);
+  border-color: var(--mtr-rule, rgba(30, 35, 36, 0.18));
+  color: var(--mtr-ink-2, #4A5354);
+  opacity: 0.9;
 }
 
 .mtr-town-marker.is-selected .mtr-town-pill {
-  border-color: var(--ink-primary, #241E18);
-  box-shadow: 0 0 0 2px rgba(36, 30, 24, 0.22), 0 3px 8px rgba(36, 30, 24, 0.22);
+  border-color: var(--mtr-jade, #234E42);
+  box-shadow: 0 0 0 2px var(--mtr-jade-soft, rgba(35, 78, 66, 0.2)), 0 3px 8px rgba(30, 35, 36, 0.18);
 }
 
 .mtr-town-marker.is-hidden-zoom {
@@ -138,35 +153,35 @@ const MAP_SCOPED_CSS = `
   height: 7px;
   border-radius: 999px;
   flex-shrink: 0;
-  border: 1px solid rgba(36, 30, 24, 0.35);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.32));
 }
 
 .mtr-town-marker--current .mtr-town-marker__dot {
-  background: #C94F38;
-  border-color: #FCF8EF;
-  box-shadow: 0 0 0 1.5px #C94F38;
+  background: var(--mtr-seal, #B8432E);
+  border-color: var(--mtr-paper-card, #F8F6F1);
+  box-shadow: 0 0 0 1.5px var(--mtr-seal, #B8432E);
 }
 
 .mtr-town-marker--visited .mtr-town-marker__dot {
-  background: #1F7A5E;
-  border-color: #241E18;
+  background: var(--mtr-jade, #234E42);
+  border-color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-town-marker--rumored .mtr-town-marker__dot {
-  background: #C4821E;
-  border-color: #5D5043;
+  background: var(--mtr-amber, #A86C1B);
+  border-color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-town-marker--fog .mtr-town-marker__dot {
-  background: #DDD3C1;
-  border-color: #887A6A;
+  background: var(--mtr-paper-deep, #DCD8CD);
+  border-color: var(--mtr-ink-3, #626B6C);
 }
 
 .mtr-town-marker__tag {
-  font-family: var(--font-sans, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  font-family: var(--mtr-font-sans, "PingFang SC", "Microsoft YaHei UI", sans-serif);
   font-size: 10px;
-  font-weight: 600;
-  color: #C94F38;
+  font-weight: 700;
+  color: var(--mtr-seal, #B8432E);
   padding-left: 2px;
 }
 
@@ -187,29 +202,31 @@ const MAP_SCOPED_CSS = `
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: rgba(252, 248, 239, 0.92);
-  border: 1px solid rgba(36, 30, 24, 0.22);
-  border-radius: 4px;
-  box-shadow: 0 2px 6px rgba(36, 30, 24, 0.1);
-  color: var(--ink-primary, #241E18);
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.24));
+  border-left: 2.5px solid var(--mtr-jade, #234E42);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(30, 35, 36, 0.1);
+  color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-compass-meta {
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
+  line-height: 1.24;
 }
 
 .mtr-compass-title {
-  font-family: var(--font-serif, "Noto Serif SC", "Songti SC", Georgia, serif);
+  font-family: var(--mtr-font-serif, "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
 }
 
 .mtr-compass-sub {
-  font-size: 10px;
-  color: var(--ink-secondary, #5D5043);
+  font-size: 10.5px;
+  color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-map-controls {
@@ -217,10 +234,10 @@ const MAP_SCOPED_CSS = `
   display: inline-flex;
   flex-direction: column;
   width: 34px;
-  background: rgba(252, 248, 239, 0.94);
-  border: 1px solid rgba(36, 30, 24, 0.22);
-  border-radius: 4px;
-  box-shadow: 0 2px 6px rgba(36, 30, 24, 0.1);
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.24));
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(30, 35, 36, 0.1);
   overflow: hidden;
 }
 
@@ -232,8 +249,8 @@ const MAP_SCOPED_CSS = `
   justify-content: center;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid rgba(36, 30, 24, 0.14);
-  color: var(--ink-primary, #241E18);
+  border-bottom: 1px solid var(--mtr-rule, rgba(30, 35, 36, 0.14));
+  color: var(--mtr-ink, #1E2324);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -245,30 +262,30 @@ const MAP_SCOPED_CSS = `
 }
 
 .mtr-map-ctrl-btn:hover {
-  background: rgba(239, 230, 213, 0.9);
+  background: var(--mtr-paper-wash, #E8E5DC);
 }
 
 .mtr-map-ctrl-btn:focus-visible {
-  outline: 2px solid var(--accent-red, #C94F38);
+  outline: 2px solid var(--mtr-seal, #B8432E);
   outline-offset: -2px;
 }
 
 .mtr-map-legend {
   position: absolute;
   left: 14px;
-  bottom: 16px;
+  bottom: 14px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 6px 10px;
-  background: rgba(252, 248, 239, 0.92);
-  border: 1px solid rgba(36, 30, 24, 0.2);
-  border-radius: 4px;
-  box-shadow: 0 2px 6px rgba(36, 30, 24, 0.1);
+  padding: 5px 10px;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1px solid var(--mtr-rule-mid, rgba(30, 35, 36, 0.2));
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(30, 35, 36, 0.08);
   font-size: 11px;
-  color: var(--ink-secondary, #5D5043);
+  color: var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-legend-item {
@@ -282,28 +299,45 @@ const MAP_SCOPED_CSS = `
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  border: 1.5px solid #241E18;
+  border: 1.5px solid var(--mtr-ink, #1E2324);
 }
 
 .mtr-legend-swatch--current {
-  background: #C94F38;
-  border-color: #C94F38;
-  box-shadow: 0 0 0 2px rgba(201, 79, 56, 0.22);
+  background: var(--mtr-seal, #B8432E);
+  border-color: var(--mtr-seal, #B8432E);
+  box-shadow: 0 0 0 2px var(--mtr-seal-soft, rgba(184, 67, 46, 0.2));
 }
 
 .mtr-legend-swatch--visited {
-  background: #FCF8EF;
-  border-color: #241E18;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border-color: var(--mtr-ink, #1E2324);
 }
 
 .mtr-legend-swatch--rumored {
-  background: #EFE6D5;
-  border-color: #C4821E;
+  background: var(--mtr-paper-wash, #E8E5DC);
+  border-color: var(--mtr-amber, #A86C1B);
 }
 
 .mtr-legend-swatch--fog {
-  background: #DDD3C1;
-  border-color: #887A6A;
+  background: var(--mtr-paper-deep, #DCD8CD);
+  border-color: var(--mtr-ink-3, #626B6C);
+}
+
+.mtr-legend-line {
+  width: 14px;
+  height: 2px;
+  background: #a2644a;
+  border-radius: 1px;
+}
+
+.mtr-legend-line--rail {
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--mtr-ink, #1E2324) 0 4px,
+    var(--mtr-paper-card, #F8F6F1) 4px 8px
+  );
+  border: 0.5px solid var(--mtr-ink-2, #4A5354);
 }
 
 .mtr-travel-skip-pill {
@@ -316,11 +350,11 @@ const MAP_SCOPED_CSS = `
   align-items: center;
   gap: 7px;
   padding: 7px 14px;
-  background: var(--bg-tooltip, #F7F1E3);
-  border: 1.5px solid #C94F38;
+  background: var(--mtr-paper-card, #F8F6F1);
+  border: 1.5px solid var(--mtr-seal, #B8432E);
   border-radius: 999px;
-  box-shadow: 0 4px 12px rgba(36, 30, 24, 0.2);
-  color: var(--ink-primary, #241E18);
+  box-shadow: 0 4px 14px rgba(30, 35, 36, 0.2);
+  color: var(--mtr-ink, #1E2324);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -328,7 +362,7 @@ const MAP_SCOPED_CSS = `
 }
 
 .mtr-travel-skip-pill:hover {
-  background: #FCF8EF;
+  background: var(--mtr-paper-wash, #E8E5DC);
 }
 
 .mtr-svg-fallback {
@@ -336,7 +370,7 @@ const MAP_SCOPED_CSS = `
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #F6EFE2;
+  background: var(--mtr-paper, #F1EFE9);
 }
 
 @media (max-width: 959px) {
@@ -368,18 +402,11 @@ const MAP_SCOPED_CSS = `
     padding: 6px 11px;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mtr-town-pill,
-  .mtr-map-ctrl-btn {
-    transition: none;
-  }
-}
 `;
 
 function getResponsivePadding(): PaddingOptions {
   if (typeof window !== 'undefined' && window.innerWidth >= 960) {
-    return { top: 84, bottom: 56, left: 68, right: 432 };
+    return { top: 82, bottom: 56, left: 68, right: 396 };
   }
   return { top: 120, bottom: 116, left: 32, right: 32 };
 }
@@ -405,9 +432,16 @@ export const TradeMap: React.FC<TradeMapProps> = ({
   activeWeatherByZone,
   travelPreview,
   travelAnim,
+  eraYear = 2000,
+  memoryWarmth = false,
   onSelectTown,
   onSkipTravel,
 }) => {
+  const atlasPalette = useMemo(
+    () => computeEraPalette(eraYear, { memoryWarmth }),
+    [eraYear, memoryWarmth]
+  );
+  const eraKeyframe = useMemo(() => getEraKeyframeForYear(eraYear), [eraYear]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Map<number, { marker: Marker; btn: HTMLButtonElement; state: MapTownState; minZoom: number }>>(new Map());
@@ -540,12 +574,15 @@ export const TradeMap: React.FC<TradeMapProps> = ({
       visitedTownIds,
       revealedTownIds
     );
-    const initialStyle = createOfflineParchmentStyle({
-      graticule: graticuleGeo,
-      beltWash: beltWashGeo,
-      roads: roadsGeo,
-      towns: initialTownsGeo,
-    });
+    const initialStyle = createOfflineRoadAtlasStyle(
+      {
+        graticule: graticuleGeo,
+        beltWash: beltWashGeo,
+        roads: roadsGeo,
+        towns: initialTownsGeo,
+      },
+      atlasPalette
+    );
 
     let map: MapLibreMap;
     try {
@@ -642,6 +679,13 @@ export const TradeMap: React.FC<TradeMapProps> = ({
     (map.getSource('belt-wash') as GeoJSONSource | undefined)?.setData(beltWashGeo as MapGeoJsonData);
     (map.getSource('roads') as GeoJSONSource | undefined)?.setData(roadsGeo as MapGeoJsonData);
   }, [mapReady, graticuleGeo, beltWashGeo, roadsGeo]);
+
+  // 随 2000–2020 年份与回忆回暖动态插值更新纸质公路图册底图色板
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    applyAtlasEraPalette(map, atlasPalette);
+  }, [mapReady, atlasPalette]);
 
   // Synchronize towns GeoJSON + DOM Marker nameplates (100% offline, zero remote glyphs)
   useEffect(() => {
@@ -849,11 +893,15 @@ export const TradeMap: React.FC<TradeMapProps> = ({
 
       <div className="mtr-map-overlay-topleft">
         <div className="mtr-compass-card">
-          <GameIcon id="compass" size={20} />
+          <GameIcon id="compass" size={18} />
           <div className="mtr-compass-meta">
-            <span className="mtr-compass-title">舆图指北</span>
+            <span className="mtr-compass-title">
+              公路图志 · {Math.round(eraYear)}
+            </span>
             <span className="mtr-compass-sub">
-              {currentTown ? `${currentTown.nameZh}${currentWeatherDef ? ` · ${currentWeatherDef.nameZh}` : ''}` : pack.titleZh}
+              {currentTown
+                ? `${currentTown.nameZh}${currentWeatherDef ? ` · ${currentWeatherDef.nameZh}` : ''} · ${eraKeyframe.titleZh}`
+                : eraKeyframe.titleZh}
             </span>
           </div>
         </div>
@@ -907,6 +955,14 @@ export const TradeMap: React.FC<TradeMapProps> = ({
         <span className="mtr-legend-item">
           <span className="mtr-legend-swatch mtr-legend-swatch--fog" />
           未探
+        </span>
+        <span className="mtr-legend-item">
+          <span className="mtr-legend-line" />
+          国道
+        </span>
+        <span className="mtr-legend-item">
+          <span className="mtr-legend-line mtr-legend-line--rail" />
+          干线
         </span>
       </div>
     </div>
@@ -1008,7 +1064,7 @@ const SvgFallbackMap: React.FC<SvgFallbackMapProps> = ({
         if (travelAnim?.active) onSkipTravel();
       }}
     >
-      <rect x={0} y={0} width={width} height={height} fill="#F6EFE2" />
+      <rect x={0} y={0} width={width} height={height} fill="var(--mtr-paper, #F1EFE9)" />
       {roads.map((r) => (
         <line
           key={r.key}
@@ -1016,15 +1072,15 @@ const SvgFallbackMap: React.FC<SvgFallbackMapProps> = ({
           y1={r.a[1]}
           x2={r.b[0]}
           y2={r.b[1]}
-          stroke="rgba(93, 80, 67, 0.28)"
-          strokeWidth={1.5}
+          stroke="rgba(162, 100, 74, 0.55)"
+          strokeWidth={1.6}
         />
       ))}
       {previewPath && (
         <path
           d={previewPath}
           fill="none"
-          stroke={travelPreview?.inRange && travelPreview?.canAfford ? '#C94F38' : '#887A6A'}
+          stroke={travelPreview?.inRange && travelPreview?.canAfford ? 'var(--mtr-seal, #B8432E)' : 'var(--mtr-ink-3, #626B6C)'}
           strokeWidth={2.5}
           strokeDasharray="6 5"
         />
@@ -1035,20 +1091,20 @@ const SvgFallbackMap: React.FC<SvgFallbackMapProps> = ({
         const selected = town.id === selectedTownId;
         const fill =
           state === 'current'
-            ? '#C94F38'
+            ? '#B8432E'
             : state === 'visited'
-              ? '#FCF8EF'
+              ? '#F8F6F1'
               : state === 'rumored'
-                ? '#EFE6D5'
-                : '#DDD3C1';
+                ? '#E8E5DC'
+                : '#DCD8CD';
         const stroke =
           state === 'current'
-            ? '#FCF8EF'
+            ? '#F8F6F1'
             : state === 'visited'
-              ? '#241E18'
+              ? '#1E2324'
               : state === 'rumored'
-                ? '#C4821E'
-                : '#887A6A';
+                ? '#A86C1B'
+                : '#626B6C';
         return (
           <g
             key={town.id}

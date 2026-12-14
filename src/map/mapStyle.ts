@@ -1,8 +1,14 @@
-import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  Map as MapLibreMap,
+  StyleSpecification,
+} from 'maplibre-gl';
+import { computeEraPalette, type EraPalette } from '../styles/eraFilters';
 import type { BeltDef, ScenarioPack, TownGeoRecord } from '../types/scenario';
 import type { TravelPreview } from '../types/state';
 
-export const BELT_WASH_PALETTE = ['#1F7A5E', '#C4821E', '#24586E', '#C94F38'] as const;
+export const BELT_WASH_PALETTE = ['#234E42', '#A86C1B', '#255B82', '#A2644A'] as const;
 
 export type MapTownState = 'current' | 'visited' | 'rumored' | 'fog';
 
@@ -174,9 +180,10 @@ export function buildRoadNetworkGeoJson(
       const key = `${lo}:${hi}`;
       if (seenPairs.has(key)) continue;
       seenPairs.add(key);
+      const isTrunk = a.tier <= 2 && b.tier <= 2;
       features.push({
         type: 'Feature',
-        properties: { fromId: lo, toId: hi },
+        properties: { fromId: lo, toId: hi, kind: isTrunk ? 'rail' : 'highway' },
         geometry: {
           type: 'LineString',
           coordinates: [
@@ -352,15 +359,18 @@ export function buildTownsGeoJson(
   return { type: 'FeatureCollection', features };
 }
 
-export function createOfflineParchmentStyle(initial: {
-  graticule: GeoJsonFeatureCollection;
-  beltWash: GeoJsonFeatureCollection;
-  roads: GeoJsonFeatureCollection;
-  towns: GeoJsonFeatureCollection;
-}): StyleSpecification {
+export function createOfflineRoadAtlasStyle(
+  initial: {
+    graticule: GeoJsonFeatureCollection;
+    beltWash: GeoJsonFeatureCollection;
+    roads: GeoJsonFeatureCollection;
+    towns: GeoJsonFeatureCollection;
+  },
+  palette: EraPalette = computeEraPalette(2000)
+): StyleSpecification {
   return {
     version: 8,
-    name: 'MTR Offline Parchment',
+    name: 'MTR Offline Road Atlas',
     sources: {
       graticule: { type: 'geojson', data: initial.graticule as MapGeoJsonData },
       'belt-wash': { type: 'geojson', data: initial.beltWash as MapGeoJsonData },
@@ -375,16 +385,7 @@ export function createOfflineParchmentStyle(initial: {
         id: 'paper-bg',
         type: 'background',
         paint: {
-          'background-color': '#F6EFE2',
-        },
-      },
-      {
-        id: 'graticule-lines',
-        type: 'line',
-        source: 'graticule',
-        paint: {
-          'line-color': 'rgba(93, 80, 67, 0.14)',
-          'line-width': 1,
+          'background-color': palette.mapLand,
         },
       },
       {
@@ -393,13 +394,22 @@ export function createOfflineParchmentStyle(initial: {
         source: 'belt-wash',
         paint: {
           'circle-color': ['get', 'color'],
-          'circle-opacity': 0.09,
-          'circle-blur': 0.9,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 34, 7, 68, 10, 110],
+          'circle-opacity': 0.075,
+          'circle-blur': 0.95,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 38, 7, 74, 10, 120],
         },
       },
       {
-        id: 'road-network',
+        id: 'graticule-lines',
+        type: 'line',
+        source: 'graticule',
+        paint: {
+          'line-color': palette.mapGraticule,
+          'line-width': 0.85,
+        },
+      },
+      {
+        id: 'road-network-casing',
         type: 'line',
         source: 'roads',
         layout: {
@@ -407,8 +417,51 @@ export function createOfflineParchmentStyle(initial: {
           'line-join': 'round',
         },
         paint: {
-          'line-color': 'rgba(93, 80, 67, 0.28)',
+          'line-color': palette.mapRoadCasing,
+          'line-width': ['case', ['==', ['get', 'kind'], 'rail'], 3.8, 3.2],
+        },
+      },
+      {
+        id: 'road-network',
+        type: 'line',
+        source: 'roads',
+        filter: ['!=', ['get', 'kind'], 'rail'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': palette.mapRoadMajor,
+          'line-width': 1.5,
+        },
+      },
+      {
+        id: 'rail-network-base',
+        type: 'line',
+        source: 'roads',
+        filter: ['==', ['get', 'kind'], 'rail'],
+        layout: {
+          'line-cap': 'butt',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': palette.mapRail,
+          'line-width': 2.2,
+        },
+      },
+      {
+        id: 'rail-network-ties',
+        type: 'line',
+        source: 'roads',
+        filter: ['==', ['get', 'kind'], 'rail'],
+        layout: {
+          'line-cap': 'butt',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': palette.paperCard,
           'line-width': 1.2,
+          'line-dasharray': [2.8, 2.8],
         },
       },
       {
@@ -420,10 +473,15 @@ export function createOfflineParchmentStyle(initial: {
           'line-join': 'round',
         },
         paint: {
-          'line-color': ['case', ['==', ['get', 'viable'], true], '#C94F38', '#887A6A'],
+          'line-color': [
+            'case',
+            ['==', ['get', 'viable'], true],
+            palette.mapRouteActive,
+            palette.mapRouteMuted,
+          ],
           'line-width': 2.5,
-          'line-dasharray': [3, 2.5],
-          'line-opacity': 0.9,
+          'line-dasharray': [3.2, 2.4],
+          'line-opacity': 0.92,
         },
       },
       {
@@ -435,9 +493,9 @@ export function createOfflineParchmentStyle(initial: {
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#C94F38',
+          'line-color': palette.mapRouteActive,
           'line-width': 3.2,
-          'line-opacity': 0.95,
+          'line-opacity': 0.96,
         },
       },
       {
@@ -457,10 +515,10 @@ export function createOfflineParchmentStyle(initial: {
         filter: ['all', ['==', ['get', 'selected'], true], ['>=', ['zoom'], ['get', 'minZoom']]],
         paint: {
           'circle-radius': 15.5,
-          'circle-color': 'rgba(36, 30, 24, 0.05)',
-          'circle-stroke-color': '#241E18',
+          'circle-color': palette.primarySoft,
+          'circle-stroke-color': palette.ink,
           'circle-stroke-width': 1.5,
-          'circle-stroke-opacity': 0.58,
+          'circle-stroke-opacity': 0.72,
         },
       },
       {
@@ -469,27 +527,59 @@ export function createOfflineParchmentStyle(initial: {
         source: 'towns',
         filter: ['>=', ['zoom'], ['get', 'minZoom']],
         paint: {
-          'circle-radius': ['match', ['get', 'state'], 'current', 13, 'rumored', 9.5, 'visited', 9, 0],
+          'circle-radius': [
+            'match',
+            ['get', 'state'],
+            'current',
+            13,
+            'rumored',
+            9.5,
+            'visited',
+            ['case', ['==', ['get', 'tier'], 1], 10.5, 8.8],
+            0,
+          ],
           'circle-color': [
             'match',
             ['get', 'state'],
             'current',
-            'rgba(201, 79, 56, 0.18)',
+            palette.accentSoft,
             'rumored',
-            'rgba(196, 130, 30, 0.14)',
+            'rgba(168, 108, 27, 0.14)',
             'rgba(0, 0, 0, 0)',
           ],
           'circle-stroke-color': [
             'match',
             ['get', 'state'],
             'current',
-            '#C94F38',
+            palette.accent,
             'rumored',
-            '#C4821E',
+            palette.highlight,
+            'visited',
+            palette.primary,
             'rgba(0, 0, 0, 0)',
           ],
-          'circle-stroke-width': ['match', ['get', 'state'], 'current', 1.8, 'rumored', 1.2, 0],
-          'circle-stroke-opacity': ['match', ['get', 'state'], 'current', 0.85, 'rumored', 0.65, 0],
+          'circle-stroke-width': [
+            'match',
+            ['get', 'state'],
+            'current',
+            1.8,
+            'rumored',
+            1.2,
+            'visited',
+            ['case', ['==', ['get', 'tier'], 1], 1.2, 0],
+            0,
+          ],
+          'circle-stroke-opacity': [
+            'match',
+            ['get', 'state'],
+            'current',
+            0.88,
+            'rumored',
+            0.68,
+            'visited',
+            0.48,
+            0,
+          ],
         },
       },
       {
@@ -498,30 +588,40 @@ export function createOfflineParchmentStyle(initial: {
         source: 'towns',
         filter: ['>=', ['zoom'], ['get', 'minZoom']],
         paint: {
-          'circle-radius': ['match', ['get', 'state'], 'current', 7.5, 'visited', 6.5, 'rumored', 5.5, 4.5],
+          'circle-radius': [
+            'match',
+            ['get', 'state'],
+            'current',
+            7.5,
+            'visited',
+            ['case', ['==', ['get', 'tier'], 1], 7, 6],
+            'rumored',
+            5.4,
+            4.4,
+          ],
           'circle-color': [
             'match',
             ['get', 'state'],
             'current',
-            '#C94F38',
+            palette.accent,
             'visited',
-            '#FCF8EF',
+            palette.paperCard,
             'rumored',
-            '#EFE6D5',
-            '#DDD3C1',
+            palette.paperWash,
+            palette.paperDeep,
           ],
           'circle-stroke-color': [
             'match',
             ['get', 'state'],
             'current',
-            '#FCF8EF',
+            palette.paperCard,
             'visited',
-            '#241E18',
+            palette.ink,
             'rumored',
-            '#C4821E',
-            '#887A6A',
+            palette.highlight,
+            palette.ink3,
           ],
-          'circle-stroke-width': ['match', ['get', 'state'], 'current', 2.2, 'visited', 2.2, 'rumored', 2, 1.4],
+          'circle-stroke-width': ['match', ['get', 'state'], 'current', 2.2, 'visited', 2.1, 'rumored', 1.9, 1.3],
         },
       },
       {
@@ -529,12 +629,91 @@ export function createOfflineParchmentStyle(initial: {
         type: 'circle',
         source: 'travel-dot',
         paint: {
-          'circle-color': '#C94F38',
+          'circle-color': palette.accent,
           'circle-radius': 6.5,
-          'circle-stroke-color': '#FCF8EF',
+          'circle-stroke-color': palette.paperCard,
           'circle-stroke-width': 2.2,
         },
       },
     ],
   };
+}
+
+export const createOfflineParchmentStyle = createOfflineRoadAtlasStyle;
+
+/** 按年份实时更新纸质公路交通图册底图色板（不重建 MapLibre 实例，平滑无闪烁） */
+export function applyAtlasEraPalette(map: MapLibreMap, palette: EraPalette): void {
+  const safeSet = (
+    layerId: string,
+    prop: 'background-color' | 'line-color' | 'circle-color' | 'circle-stroke-color',
+    value: string | ExpressionSpecification
+  ) => {
+    try {
+      if (map.getLayer(layerId)) {
+        map.setPaintProperty(layerId, prop, value);
+      }
+    } catch {
+      // Ignore if map is tearing down
+    }
+  };
+
+  safeSet('paper-bg', 'background-color', palette.mapLand);
+  safeSet('graticule-lines', 'line-color', palette.mapGraticule);
+  safeSet('road-network-casing', 'line-color', palette.mapRoadCasing);
+  safeSet('road-network', 'line-color', palette.mapRoadMajor);
+  safeSet('rail-network-base', 'line-color', palette.mapRail);
+  safeSet('rail-network-ties', 'line-color', palette.paperCard);
+  safeSet('preview-route-line', 'line-color', [
+    'case',
+    ['==', ['get', 'viable'], true],
+    palette.mapRouteActive,
+    palette.mapRouteMuted,
+  ]);
+  safeSet('travel-progress-line', 'line-color', palette.mapRouteActive);
+  safeSet('towns-selected-ring', 'circle-color', palette.primarySoft);
+  safeSet('towns-selected-ring', 'circle-stroke-color', palette.ink);
+  safeSet('towns-halo', 'circle-color', [
+    'match',
+    ['get', 'state'],
+    'current',
+    palette.accentSoft,
+    'rumored',
+    'rgba(168, 108, 27, 0.14)',
+    'rgba(0, 0, 0, 0)',
+  ]);
+  safeSet('towns-halo', 'circle-stroke-color', [
+    'match',
+    ['get', 'state'],
+    'current',
+    palette.accent,
+    'rumored',
+    palette.highlight,
+    'visited',
+    palette.primary,
+    'rgba(0, 0, 0, 0)',
+  ]);
+  safeSet('towns-core', 'circle-color', [
+    'match',
+    ['get', 'state'],
+    'current',
+    palette.accent,
+    'visited',
+    palette.paperCard,
+    'rumored',
+    palette.paperWash,
+    palette.paperDeep,
+  ]);
+  safeSet('towns-core', 'circle-stroke-color', [
+    'match',
+    ['get', 'state'],
+    'current',
+    palette.paperCard,
+    'visited',
+    palette.ink,
+    'rumored',
+    palette.highlight,
+    palette.ink3,
+  ]);
+  safeSet('travel-dot-marker', 'circle-color', palette.accent);
+  safeSet('travel-dot-marker', 'circle-stroke-color', palette.paperCard);
 }

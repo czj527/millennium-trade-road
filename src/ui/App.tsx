@@ -2,8 +2,8 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { TradeMap } from '../map/TradeMap';
 import type { ScenarioPack } from '../types/scenario';
-import { type GameController, type HudTab, type IconId, formatCurrency } from './contracts';
-import { computeEraGrade, gradeToCssVars } from '../styles/eraFilters';
+import { type GameController, type HudTab, type IconId, formatCurrency, formatDateZh } from './contracts';
+import { eraThemeToCssVars, getEraKeyframeForYear } from '../styles/eraFilters';
 import { ChronicleModal } from './components/ChronicleModal';
 import { DirectorDrawer } from './components/DirectorDrawer';
 import { EventModal } from './components/EventModal';
@@ -224,6 +224,7 @@ export const App: React.FC<AppProps> = ({ pack }) => {
   const publicContacts = getPublicNpcContacts();
   const phoneDisabled = Boolean(travelAnim?.active || state.pendingEvent || state.completed);
 
+  const currentTown = pack.townsGeo.find((t) => t.id === state.currentTownId);
   const selectedTown = pack.townsGeo.find((t) => t.id === selectedTownId);
   const selectedLore = pack.townsLore.find((l) => l.townId === selectedTownId);
   const selectedVis = getTownVisibility(selectedTownId);
@@ -247,17 +248,28 @@ export const App: React.FC<AppProps> = ({ pack }) => {
       : state.calendar.year;
   const effectiveMemoryWarmth =
     (controller.isDevMode && directorEra.memoryWarmth) || Boolean(activeChronicle);
+  const activeTexturePreset =
+    controller.isDevMode && !directorEra.enabled ? 'raw' : directorEra.texturePreset;
+  const effectiveEraKeyframe = useMemo(
+    () => getEraKeyframeForYear(effectiveEraYear),
+    [effectiveEraYear]
+  );
   const shellEraVars = useMemo(() => {
-    const grade = computeEraGrade(effectiveEraYear, {
-      texturePreset: controller.isDevMode && !directorEra.enabled ? 'raw' : directorEra.texturePreset,
+    return eraThemeToCssVars(effectiveEraYear, {
+      texturePreset: activeTexturePreset,
       memoryWarmth: effectiveMemoryWarmth,
-      intensity: controller.isDevMode ? directorEra.intensity : 0.35,
+      intensity: controller.isDevMode ? directorEra.intensity : 0.5,
     });
-    return gradeToCssVars(grade);
-  }, [controller.isDevMode, directorEra, effectiveEraYear, effectiveMemoryWarmth]);
+  }, [activeTexturePreset, controller.isDevMode, directorEra.intensity, effectiveEraYear, effectiveMemoryWarmth]);
 
   return (
-    <div className="mtr-shell" style={shellEraVars} data-era-year={effectiveEraYear}>
+    <div
+      className="mtr-shell"
+      style={shellEraVars}
+      data-era-year={effectiveEraYear}
+      data-era-act={effectiveEraKeyframe.id}
+      data-texture={activeTexturePreset}
+    >
       <main className="mtr-map-stage mtr-era-frame__media" aria-label="行商地理舆图">
         <TradeMap
           pack={pack}
@@ -268,6 +280,8 @@ export const App: React.FC<AppProps> = ({ pack }) => {
           activeWeatherByZone={{ ...state.activeWeatherByZone }}
           travelPreview={mapTravelPreview}
           travelAnim={travelAnim}
+          eraYear={effectiveEraYear}
+          memoryWarmth={effectiveMemoryWarmth}
           onSelectTown={handleSelectTownFromMap}
           onSkipTravel={skipTravel}
         />
@@ -454,6 +468,10 @@ export const App: React.FC<AppProps> = ({ pack }) => {
         event={needsStartModal ? null : state.pendingEvent}
         pack={pack}
         currentActId={state.calendar.currentActId}
+        eraYear={effectiveEraYear}
+        townNameZh={currentTown?.nameZh}
+        calendarLabelZh={formatDateZh(state.calendar)}
+        texturePreset={activeTexturePreset}
         onChoose={(choiceIndex) => dispatch({ type: 'RESOLVE_EVENT', choiceIndex })}
       />
 
@@ -461,6 +479,7 @@ export const App: React.FC<AppProps> = ({ pack }) => {
         summary={needsStartModal || state.pendingEvent ? null : activeChronicle}
         pack={pack}
         completed={state.completed}
+        texturePreset={activeTexturePreset}
         onClose={() => openChronicleModal(null)}
         onRestart={() => {
           openChronicleModal(null);

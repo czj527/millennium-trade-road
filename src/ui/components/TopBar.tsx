@@ -74,9 +74,10 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="mtr-topbar__left">
         <div className="mtr-brand">
           <span className="mtr-chop" aria-hidden="true">
-            商
+            梦
           </span>
-          <span className="mtr-brand__title">千禧淘金路</span>
+          <span className="mtr-brand__title">千禧之梦</span>
+          <span className="mtr-brand__tag">暂定</span>
         </div>
 
         <span className="mtr-vrule" aria-hidden="true" />

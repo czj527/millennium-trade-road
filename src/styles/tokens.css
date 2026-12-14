@@ -1,87 +1,82 @@
 /* ==========================================================================
-   《千禧淘金路》全局视觉 Token 与年代手账基础图元
-   基调：暖色年代手账 × 现代地理舆图（零玻璃拟态、零霓虹渐变、零远程字体、零 Emoji）
+   《千禧之梦》（暂定名）全局视觉 Token 与「胶片交通图志 v2.0」基础图元
+   基调：当代纸质中国公路交通图册 × 2000–2020 时代显影滤镜
+   （零玻璃拟态、零霓虹渐变、零仿古宣纸黄、零远程字体、零 Emoji）
    ========================================================================== */
 
 :root {
-  /* 核心纸墨色板（对齐 ART_BIBLE.md §1.1） */
-  --mtr-paper: #f6efe2;
-  --mtr-paper-card: #fcf8ef;
-  --mtr-paper-elevated: #f7f1e3;
-  --mtr-paper-wash: #efe6d5;
-  --mtr-paper-deep: #e4d8c3;
+  /* 核心棉纸炭墨色板（2000 第一幕基准，对齐 ART_BIBLE.md v2.0，正文对比度 >= 4.7:1） */
+  --mtr-paper: #f1efe9;
+  --mtr-paper-card: #f8f6f1;
+  --mtr-paper-elevated: #f3f1eb;
+  --mtr-paper-wash: #e8e5dc;
+  --mtr-paper-deep: #dcd8cd;
 
-  --mtr-ink: #241e18;
-  --mtr-ink-2: #5d5043;
-  --mtr-ink-3: #887a6a;
+  --mtr-ink: #1e2324;
+  --mtr-ink-2: #4a5354;
+  --mtr-ink-3: #626b6c;
 
-  --mtr-rule: rgba(36, 30, 24, 0.16);
-  --mtr-rule-mid: rgba(36, 30, 24, 0.28);
-  --mtr-rule-strong: #241e18;
+  --mtr-rule: rgba(30, 35, 36, 0.15);
+  --mtr-rule-mid: rgba(30, 35, 36, 0.28);
+  --mtr-rule-strong: #1e2324;
 
-  /* 语义印泥与舆图辅助色 */
-  --mtr-seal: #c94f38;
-  --mtr-seal-hover: #ad3d28;
-  --mtr-seal-soft: rgba(201, 79, 56, 0.11);
-  --mtr-seal-border: rgba(201, 79, 56, 0.45);
+  /* 语义票据红、铁路绿、围挡蓝与钠灯琥珀 */
+  --mtr-seal: #b8432e;
+  --mtr-seal-hover: #9a3421;
+  --mtr-seal-soft: rgba(184, 67, 46, 0.105);
+  --mtr-seal-border: rgba(184, 67, 46, 0.44);
 
-  --mtr-jade: #1f7a5e;
-  --mtr-jade-hover: #17614a;
-  --mtr-jade-soft: rgba(31, 122, 94, 0.11);
-  --mtr-jade-border: rgba(31, 122, 94, 0.42);
+  --mtr-jade: #234e42;
+  --mtr-jade-hover: #193b31;
+  --mtr-jade-soft: rgba(35, 78, 66, 0.105);
+  --mtr-jade-border: rgba(35, 78, 66, 0.42);
 
-  --mtr-amber: #c4821e;
-  --mtr-amber-soft: rgba(196, 130, 30, 0.13);
-  --mtr-amber-border: rgba(196, 130, 30, 0.45);
+  --mtr-amber: #a86c1b;
+  --mtr-amber-ink: #7d4e0d;
+  --mtr-amber-soft: rgba(168, 108, 27, 0.12);
+  --mtr-amber-border: rgba(168, 108, 27, 0.44);
 
-  --mtr-indigo: #24586e;
-  --mtr-indigo-soft: rgba(36, 88, 110, 0.11);
-  --mtr-indigo-border: rgba(36, 88, 110, 0.42);
+  --mtr-indigo: #255b82;
+  --mtr-indigo-soft: rgba(37, 91, 130, 0.105);
+  --mtr-indigo-border: rgba(37, 91, 130, 0.42);
 
   /* 随身机点阵液晶点缀色（供顶栏触发器与外部面板复用） */
   --mtr-lcd-bg: #9bb78d;
   --mtr-lcd-ink: #1a2616;
-  --mtr-handset: #2f332e;
-  --mtr-handset-hover: #222621;
+  --mtr-handset: #272d2b;
+  --mtr-handset-hover: #1c2220;
 
   /* 离线排印字体栈（零外部 CDN 请求） */
-  --mtr-font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --mtr-font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
   --mtr-font-sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Hiragino Sans GB", system-ui, sans-serif;
   --mtr-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
 
-  /* 圆角与尺寸 */
+  /* 圆角与克制收拢的账本尺寸（优先留给舆图与文学舞台） */
   --mtr-radius-xs: 2px;
   --mtr-radius-sm: 3px;
   --mtr-radius-md: 4px;
-  --mtr-drawer-width: 396px;
-  --mtr-topbar-height: 52px;
+  --mtr-drawer-width: 360px;
+  --mtr-topbar-height: 50px;
 
-  /* 暖棕压印阴影 */
-  --mtr-shadow-sm: 0 1px 0 rgba(36, 30, 24, 0.08), 0 2px 6px rgba(36, 30, 24, 0.08);
-  --mtr-shadow-ribbon: 0 2px 0 rgba(36, 30, 24, 0.12), 0 8px 20px rgba(36, 30, 24, 0.12);
-  --mtr-shadow-drawer: -2px 0 0 rgba(36, 30, 24, 0.06), 0 10px 28px rgba(36, 30, 24, 0.15);
-  --mtr-shadow-modal: 0 3px 0 rgba(36, 30, 24, 0.22), 0 20px 52px rgba(24, 18, 12, 0.34);
+  /* 炭墨轻压印阴影 */
+  --mtr-shadow-sm: 0 1px 0 rgba(30, 35, 36, 0.08), 0 2px 6px rgba(30, 35, 36, 0.08);
+  --mtr-shadow-ribbon: 0 2px 0 rgba(30, 35, 36, 0.1), 0 8px 22px rgba(30, 35, 36, 0.12);
+  --mtr-shadow-drawer: -2px 0 0 rgba(30, 35, 36, 0.05), 0 10px 28px rgba(30, 35, 36, 0.14);
+  --mtr-shadow-modal: 0 4px 0 rgba(30, 35, 36, 0.18), 0 24px 56px rgba(18, 22, 24, 0.34);
 
-  /* 纯 CSS 宣纸细纹（无外部资源、无 XML 命名空间 URI） */
+  /* 极轻棉纸纤维纹理（取代旧宣纸横线，保持长时间阅读干净通透） */
   --mtr-paper-texture:
-    radial-gradient(rgba(93, 80, 67, 0.045) 0.75px, transparent 0.75px),
-    radial-gradient(rgba(36, 30, 24, 0.03) 0.6px, transparent 0.6px),
-    repeating-linear-gradient(
-      0deg,
-      rgba(93, 80, 67, 0.016) 0px,
-      rgba(93, 80, 67, 0.016) 1px,
-      transparent 1px,
-      transparent 24px
-    );
-  --mtr-paper-texture-size: 16px 16px, 23px 23px, 100% 24px;
-  --mtr-paper-texture-pos: 0 0, 8px 11px, 0 0;
+    radial-gradient(rgba(74, 83, 84, 0.032) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(30, 35, 36, 0.022) 0.6px, transparent 0.6px);
+  --mtr-paper-texture-size: 18px 18px, 27px 27px;
+  --mtr-paper-texture-pos: 0 0, 9px 13px;
 
   /* 克制动效曲线 */
   --mtr-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mtr-dur-fast: 120ms;
-  --mtr-dur-base: 200ms;
+  --mtr-dur-base: 210ms;
 
-  /* 语义别名（兼容次级面板引用习惯） */
+  /* 语义别名（统一旧次级面板与地图内联样式引用） */
   --color-paper: var(--mtr-paper);
   --color-surface: var(--mtr-paper-card);
   --color-elevated: var(--mtr-paper-elevated);
@@ -94,6 +89,15 @@
   --color-jade: var(--mtr-jade);
   --color-amber: var(--mtr-amber);
   --color-indigo: var(--mtr-indigo);
+  --bg-paper: var(--mtr-paper);
+  --bg-card: var(--mtr-paper-card);
+  --bg-tooltip: var(--mtr-paper-elevated);
+  --bg-wash: var(--mtr-paper-wash);
+  --ink-primary: var(--mtr-ink);
+  --ink-secondary: var(--mtr-ink-2);
+  --ink-muted: var(--mtr-ink-3);
+  --accent-red: var(--mtr-seal);
+  --accent-jade: var(--mtr-jade);
   --font-serif: var(--mtr-font-serif);
   --font-sans: var(--mtr-font-sans);
 
@@ -177,11 +181,11 @@ svg {
   outline-offset: 2px;
 }
 
-/* ==================== 原生滚动条（温润细墨条） ==================== */
+/* ==================== 原生滚动条（炭墨细条） ==================== */
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(93, 80, 67, 0.34) transparent;
+  scrollbar-color: rgba(74, 83, 84, 0.34) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -194,15 +198,15 @@ svg {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(93, 80, 67, 0.3);
+  background-color: rgba(74, 83, 84, 0.3);
   border-radius: 3px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(36, 30, 24, 0.48);
+  background-color: rgba(30, 35, 36, 0.5);
 }
 
-/* ==================== 原生模态 <dialog> 防背景穿透滚动 ==================== */
+/* ==================== 原生模态 <dialog> 顶层显影与防穿透滚动 ==================== */
 
 dialog:modal {
   overscroll-behavior: contain;
@@ -211,7 +215,25 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(29, 23, 17, 0.5);
+  background-color: rgba(18, 24, 24, 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--mtr-ease);
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]::backdrop {
+  background-color: rgba(18, 24, 24, 0.52);
+
+  @starting-style {
+    background-color: rgba(18, 24, 24, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog::backdrop {
+    transition-duration: 90ms;
+  }
 }
 
 /* ==================== 排版与辅助工具 ==================== */
@@ -342,14 +364,14 @@ dialog::backdrop {
 .mtr-btn--primary {
   background-color: var(--mtr-seal);
   border-color: var(--mtr-seal-hover);
-  color: #fcf8ef;
-  box-shadow: 0 1px 0 rgba(36, 30, 24, 0.22);
+  color: #f8f6f1;
+  box-shadow: 0 1px 0 rgba(30, 35, 36, 0.22);
 }
 
 .mtr-btn--primary:hover:not(:disabled) {
   background-color: var(--mtr-seal-hover);
   border-color: var(--mtr-ink);
-  color: #fcf8ef;
+  color: #f8f6f1;
 }
 
 .mtr-btn--ink {
@@ -359,8 +381,8 @@ dialog::backdrop {
 }
 
 .mtr-btn--ink:hover:not(:disabled) {
-  background-color: #3a3026;
-  border-color: #3a3026;
+  background-color: #2f383a;
+  border-color: #2f383a;
   color: var(--mtr-paper-card);
 }
 
@@ -472,7 +494,7 @@ dialog::backdrop {
 }
 
 .mtr-seal--amber {
-  color: #9e6510;
+  color: var(--mtr-amber-ink);
   background-color: var(--mtr-amber-soft);
 }
 
@@ -514,7 +536,7 @@ dialog::backdrop {
 }
 
 .mtr-badge--warn {
-  color: #965f0e;
+  color: var(--mtr-amber-ink);
   border-color: var(--mtr-amber-border);
   background-color: var(--mtr-amber-soft);
 }
@@ -545,7 +567,7 @@ dialog::backdrop {
   padding: 6px 10px;
   border: 1px solid var(--mtr-rule-mid);
   border-radius: var(--mtr-radius-xs);
-  background-color: #fffdf8;
+  background-color: #fbfaf7;
   color: var(--mtr-ink);
   font-size: 13.5px;
   transition: border-color var(--mtr-dur-fast) var(--mtr-ease), box-shadow var(--mtr-dur-fast) var(--mtr-ease);
@@ -593,20 +615,62 @@ dialog::backdrop {
   text-align: center;
   border: 1px dashed var(--mtr-rule-mid);
   border-radius: var(--mtr-radius-sm);
-  background-color: rgba(239, 230, 213, 0.45);
+  background-color: var(--mtr-paper-wash);
   color: var(--mtr-ink-3);
   font-size: 12.5px;
 }
 
-/* ==================== 减少动态偏好 ==================== */
+/* ==================== 减少动态偏好（仅按组件克制收敛，不全局暴力清零） ==================== */
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .mtr-btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  .mtr-meter__fill {
+    transition-duration: 80ms;
+  }
+}
+
+/* ==================== Windows 高对比度模式（Forced Colors Mode）兜底 ==================== */
+
+@media (forced-colors: active) {
+  :root {
+    --mtr-paper: Canvas;
+    --mtr-paper-card: Canvas;
+    --mtr-paper-elevated: Canvas;
+    --mtr-paper-wash: Canvas;
+    --mtr-paper-deep: Canvas;
+    --mtr-ink: CanvasText;
+    --mtr-ink-2: CanvasText;
+    --mtr-ink-3: GrayText;
+    --mtr-rule: CanvasText;
+    --mtr-rule-mid: CanvasText;
+    --mtr-rule-strong: CanvasText;
+    --mtr-seal: Highlight;
+    --mtr-jade: Highlight;
+    --mtr-amber: Highlight;
+    --mtr-indigo: LinkText;
+  }
+
+  .mtr-btn,
+  .mtr-seal,
+  .mtr-badge,
+  .mtr-card,
+  .mtr-card--wash,
+  .mtr-meter,
+  dialog {
+    border-color: CanvasText;
+  }
+
+  .mtr-btn:focus-visible,
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .mtr-meter__fill {
+    background-color: Highlight;
+    forced-color-adjust: none;
   }
 }

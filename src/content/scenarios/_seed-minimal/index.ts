@@ -13,8 +13,8 @@ import { seedBelts, seedWeatherPack } from './weather';
 export const seedMinimalPack: ScenarioPack = {
   id: '_seed-minimal',
   version: '0.1.0',
-  titleZh: '千禧淘金路 · 最小种子包',
-  titleEn: 'Millennium Trade Road · Minimal Seed',
+  titleZh: '千禧之梦（暂定） · 最小种子包',
+  titleEn: 'Millennium Dream (Provisional) · Minimal Seed',
   belts: seedBelts,
   validIconSvgIds: [
     'seed_fruit_icon',
