@@ -1640,15 +1640,15 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-14 14:56 +08:00",
+    "updatedAt": "2026-12-14 17:06 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
       "mainRef": "v0.1.0-docs (50f1cbf)",
-      "devRef": "dev (6ecc605) · 当前分支 feat/literary-shell-v2"
+      "devRef": "dev (6ecc605) · 当前分支 feat/godot4-pixel3d-foundation（Godot 4 像素 3D）"
     },
     "phases": [
-      { "code": "PHASE 01", "name": "框架、工具台与美学定调", "note": "当前专注：看板、样片、/studio 审阅台、叙事容器", "state": "current" },
+      { "code": "PHASE 01", "name": "Godot 4 像素 3D 底座与五组规范", "note": "当前专注：3D 时代书桌、精绘像素大地图、驻城舞台与五组契约", "state": "current" },
       { "code": "PHASE 02", "name": "极致小切片（验灵魂）", "note": "2000 年约 8–10 座真城 × 2 位立体人物 × 四季与过年", "state": "later" },
       { "code": "PHASE 03", "name": "第一幕与时代年表填充", "note": "2000–2005 完整内容、文化风潮与风物志", "state": "later" },
       { "code": "PHASE 04", "name": "跨二十年扩展与打磨", "note": "2006–2020 三幕滤镜、时代巨变与长线抛光", "state": "later" }
@@ -1671,6 +1671,12 @@
       }
     ],
     "ideas": [
+      {
+        "id": "IDEA-GODOT-CORE-PORT",
+        "tag": "引擎组首单已备齐 BRIEF",
+        "title": "TASK-20261214-03：将 12 个纯算法引擎模块无损平移至 Godot 4（DeepSeek / Zcode）",
+        "note": "docs/tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md 已就绪：按 src/engine/ 正本 1-to-1 平移至 godot/scripts/core/（全 extends RefCounted），直译 _seed_minimal.json 并跑通 20 种子 Bot 与全不变量测试，可与 3D 组并行派发。"
+      },
       {
         "id": "IDEA-ART-DE-AI",
         "tag": "待选定方向",
@@ -1715,6 +1721,44 @@
       }
     ],
     "acceptanceGroups": [
+      {
+        "taskId": "TASK-20261214-01",
+        "branch": "feat/godot4-pixel3d-foundation（未合入 dev，未推送）",
+        "intro": "正式切换原生 Godot 4.7.2（严格强类型 GDScript）+ Low-Poly 像素贴图 3D 时代书桌 + 640×360 精绘像素大地图 + Fusion Pixel 12px 中文点阵字体，升级 AGENTS v3.0 五组专业分工与 ARCH-002 契约，并交付可直接双击运行的实机验证原型（27/27 无头测试全绿 + 6 张实机渲染图核验）。",
+        "previews": [
+          { "src": "../.local-evidence/godot-preview/01-desk-2000-idle.png", "title": "2000 · 3D 像素低模时代书桌", "sub": "绿罩钨丝灯 + 雨夜窗景 + 账本/折叠地图/绿屏随身机" },
+          { "src": "../.local-evidence/godot-preview/02-desk-2000-ledger-open.png", "title": "3D 翻开蓝皮账本（双页活字）", "sub": "SubViewport 实时中文点阵渲染 + 红泥梦字印章" },
+          { "src": "../.local-evidence/godot-preview/04-grand-map-winter.png", "title": "精绘像素大地图（浙皖赣 10 真城）", "sub": "冬季飘雪着色器 + 像素面包车 + 实体货单 24×24 图标" },
+          { "src": "../.local-evidence/godot-preview/05-town-stage-vn.png", "title": "全屏像素驻城视觉小说舞台", "sub": "雨夜长途站像素量化 + 透明半身像素立绘 + 底部对白栏" }
+        ],
+        "items": [
+          {
+            "id": "g01-desk-feel",
+            "title": "用本机 Godot 4.7.2 打开 godot/project.godot 按 F5 实玩，确认第一人称 3D 像素书桌氛围已彻底摆脱网页感",
+            "hint": "依次点击左「蓝皮账本」翻书翻页、右「随身机」抬起、按键盘 1–4 实时感受 2000→2018 桌面光影变化。"
+          },
+          {
+            "id": "g01-map-unfold",
+            "title": "点击桌面「折叠公路图」体验 3D 展图过渡进入 640×360 像素大地图，试切「春/夏/秋/冬」四季天气并开一次面包车跨城",
+            "hint": "点未访城镇（如景德镇）确认迷雾隐价，点义乌体验进出货与左下/右下精简器物按钮。"
+          },
+          {
+            "id": "g01-town-vn",
+            "title": "在义乌货单点「入城照面 · 强哥」，确认全屏雨夜像素车站 + 透明像素半身立绘 + 中文点阵字体的阅读手感",
+            "hint": "评估像素风去 AI 味效果与 12px 中文点阵阅读舒适度。"
+          },
+          {
+            "id": "g01-five-groups",
+            "title": "确认 AGENTS v3.0 与 ARCH-002 的 5 组专业分工契约（总控 / 3D 组 GPT 6.3 Astra / 2D 像素组 / 剧情组 Gemini / 引擎组 DeepSeek）",
+            "hint": "确认后即可拍板同时派发 TASK-20261214-02（3D 精细书桌 .glb）与 TASK-20261214-03（12 模块引擎平移）。"
+          },
+          {
+            "id": "g01-web-archive",
+            "title": "确认原 Web Phase 0 壳子停止扩写，仅留仓作纯算法对照，待 Godot 引擎平移验收后统一归档清理",
+            "hint": "当前 pnpm run check 仍保持 129/129 全绿，零破坏。"
+          }
+        ]
+      },
       {
         "taskId": "TASK-20261210-04",
         "branch": "feat/literary-shell-v2（未合入 dev，未推送）",
@@ -1825,6 +1869,53 @@
       }
     ],
     "tasks": [
+      {
+        "id": "TASK-20261214-01",
+        "title": "Godot 4 + 低模像素 3D 时代书桌底座、五组规范与可运行原型",
+        "reqCode": "Godot 4 Pivot & Vertical Prototype",
+        "date": "2026-12-14",
+        "dateLabel": "2026-12-14",
+        "level": "L",
+        "category": "引擎底座与游戏化重塑",
+        "status": "待你验收（可双击 Godot 4.7.2 实玩）",
+        "statusGroup": "待你验收",
+        "worktree": "feat/godot4-pixel3d-foundation（基于 feat/literary-shell-v2 f774075，未合入 dev，未推送）",
+        "modules": ["engine", "ui", "map", "geo/art", "workflow/ci"],
+        "summary": "按制作人拍板正式切换至原生 Godot 4（本机 4.7.2-stable，严格强类型 GDScript）与「Low-Poly 像素贴图 3D 案头 × 640×360 高精像素大地图 × 按需全屏驻城舞台」三层游戏架构：升级 AGENTS v3.0 五组专业分工、落盘 ARCH-002 与 ART_BIBLE v3.0、备齐 3D 组（GPT 6.3 Astra）与引擎组（DeepSeek）首单 BRIEF 及派单模板；新增 scripts/check_pixel_art.py 像素质检与 scripts/build_prototype_pixels.py 量化管线，并交付完整可运行 Godot 4.7.2 垂直原型（2000→2018 3D 书桌、3D 展图/翻活页账本/拿绿屏机、浙皖赣 10 真城四季像素地图与移动面包车、全屏雨夜车站像素 VN 舞台）。",
+        "verification": "全量自动化门禁 exit 0：node scripts/check_repo.mjs PASS（ts-engine=12 pure / gd-core=4 pure / towns-cn=2030 / zero jpg in pixel）；python scripts/check_pixel_art.py PASS（9 png / 0 warnings / 0 errors）；Godot 4.7.2 无头测试 27/27 全绿；RTX 4060 实机 --capture-preview 输出 6 张 1280×720 渲染图并经肉眼审图修完着色器除法、台灯阴影曝光、同名县市误配与货单避让后复跑全绿；pnpm run check 129/129 全绿零破坏。未验项：人工鼠标实玩手感、音频与 Windows 导出包。",
+        "opsNote": "本机已核验预装 Godot 4.7.2 与 SIL OFL 开源 Fusion Pixel 12px 中文字体；直接用 Godot 打开 godot/project.godot 按 F5 即可实玩。精细 3D 书桌 .glb 与完整 12 模块引擎平移已拆为 TASK-20261214-02 / 03 待派单。",
+        "commits": [
+          { "branch": "feat/godot4-pixel3d-foundation", "shas": ["8999aa6"], "note": "Godot 4 像素 3D 底座、五组契约与实机原型（未合入 dev，未推送）" }
+        ],
+        "docs": [
+          { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261214-01-godot4-pixel3d-foundation/REPORT.md" },
+          { "label": "ARCH-002 Godot 4 契约", "href": "./architecture/ARCH-002-Godot4架构与5组接口契约.md" },
+          { "label": "ART_BIBLE v3.0 像素 3D", "href": "./architecture/ART_BIBLE.md" },
+          { "label": "3D 书桌实机截图", "href": "../.local-evidence/godot-preview/01-desk-2000-idle.png" }
+        ]
+      },
+      {
+        "id": "TASK-20261214-02",
+        "title": "3D 组首单（GPT 6.3 Astra）：2000 年精细像素低模书桌 .glb 与骨骼翻页动画",
+        "reqCode": "3D Desk Asset Pack",
+        "date": "2026-12-14",
+        "dateLabel": "待拍板派单",
+        "level": "M",
+        "category": "3D 场景与着色器组",
+        "status": "已备齐 BRIEF 与派单模板，待你确认派发",
+        "statusGroup": "下一步",
+        "worktree": "feat/godot4-3d-desk-2000（待切）",
+        "modules": ["geo/art", "ui"],
+        "summary": "由外部 3D 场景组（GPT 6.3 Astra）按 ARCH-002 §3 3D_ASSET_SPEC 产出 Blender 4.x bpy 可复现脚本与 desk_2000.glb，将原型程序化方块升级为手工倒角低模书桌、绿罩折臂台灯、带骨骼折痕动画的折叠公路图、带弧形翻页骨架的蓝皮线装账本与 2000 直板随身机，严守 64–128 px/m 像素贴图与 3 个 SubViewport 材质槽。",
+        "verification": "未开工（待制作人验完原型后拍板派发，可与引擎组 TASK-20261214-03 并行）。",
+        "opsNote": "复制即用派单提示词已收录于 docs/tasks/00-QUEUE.md §1。",
+        "commits": [],
+        "docs": [
+          { "label": "3D 组 BRIEF.md", "href": "./tasks/TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md" },
+          { "label": "引擎组并行 BRIEF.md", "href": "./tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md" },
+          { "label": "多组派单模板 00-QUEUE.md", "href": "./tasks/00-QUEUE.md" }
+        ]
+      },
       {
         "id": "TASK-20261213-01",
         "title": "创作立场与 2000 切片验证目标收口",

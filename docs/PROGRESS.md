@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-14｜Godot 4 像素低模 3D 底座与五组规范落地（可实机运行 · 待你验收）
+- **对应任务**：`TASK-20261214-01`（分支 `feat/godot4-pixel3d-foundation`，基于 `feat/literary-shell-v2 @ f774075` 线性切出；未合入 `dev`，未推送；原 Web `src/engine/` 与 `src/types/` 零改动留作对照正本）。
+- **主要变化**：按制作人拍板正式切换原生 **Godot 4.7.2（严格强类型 GDScript）+ Low-Poly 像素贴图 3D 时代书桌 + `640×360` 精绘像素大地图 + `Fusion Pixel 12px` 中文点阵字体**；升级 `AGENTS.md`（v3.0 五组专业分工）、新增 `ARCH-002-Godot4架构与5组接口契约.md`（含 `3D_ASSET_SPEC v1.0` 与 12 模块平移表）与 `ART_BIBLE.md`（v3.0 像素去伪像素管线）；备齐 **3D 组（GPT 6.3 Astra）`TASK-20261214-02`** 与 **引擎组（DeepSeek）`TASK-20261214-03`** 两张首单 `BRIEF.md` 及派单模板；交付完整可双击运行的 `godot/` 垂直原型（2000–2018 3D 书桌、3D 展图/翻活页账本/拿绿屏机、浙皖赣 10 真城四季像素大地图与像素面包车、全屏雨夜车站像素 VN 舞台）与 `check_pixel_art.py`。
+- **门禁与状态**：`check_repo` PASS（`gd-core=4 pure` / `ts-engine=12 pure` / `towns-cn=2030`）、`check_pixel_art` PASS（9 PNG / 0 警告）、Godot 4.7.2 无头测试 **27/27 全绿**、RTX 4060 实机 `--capture-preview` 输出 6 张 `1280×720` 渲染图并肉眼审图修完 4 处细节后复跑全绿、`pnpm run check` **129/129 全绿**；看板归入 **`待你验收`**。
+
+---
+
 ## 2026-12-14｜Step 4 待制作人验收：主界面「胶片交通图志 v2.0（柔和水彩）」与文学叙事舞台
 - **对应任务**：`TASK-20261210-04`（分支 `feat/literary-shell-v2`，基于 `feat/dev-studio-workbench @ 75cc59c` 线性切出；未合入 `dev`，未推送；`src/engine/` 与 `src/types/` 零改动）。
 - **主要变化**：按制作人选定的「`01` 柔和水彩图志」+ `atlas` 轻棉纸 + 收拢 `360px` 账本重塑全站视觉与离线 MapLibre 公路交通图册底图（红褐国道 + 炭白铁路干线，随 2000–2020 年份实时插值色板）；压制 4 张 WebP 场景/肖像入库 `public/assets/`（均 `≤ 198 KB`）；顶栏与开屏统一更新为《千禧之梦（暂定）》；重构 `EventModal.tsx` 为双形态容器（轻量路遇卡 vs 16:9 画幅 + 3:4 水彩半身像 + 宋体留白文学对话舞台），增强 `ChronicleModal.tsx` 回忆回暖显影与故人小像，并按 `modern-web-guidance` 补齐 `<dialog>` 顶层显影、精准减动效与 Forced Colors 兜底。

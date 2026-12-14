@@ -1,74 +1,74 @@
-# 《千禧之梦》工程规范入口 · v2.2（滚动规划 × 双重验收）
+# 《千禧之梦》工程规范入口 · v3.0（Godot 4 × 低模像素 3D × 五组专业协作）
 
 > **暂定名说明**：项目内部定名 **《千禧之梦》**（原案名《千禧淘金路》，仓库目录/GitHub 暂保留 `millennium-trade-road` 不折腾路径）。**发售前复议备忘**：Steam 已于 2026-01 发售中式梦核独游《千禧梦》（*Millennium Dream*），若未来对外上架需重新评估正式书名。
-> **作品定位**：以经商奔波为驱动形式的**文学性年代群像作品**（无强制单一主线），自由打捞当年奋斗、蛮荒生长的中国与各色人物。无工期压迫，以审美与打磨品质为最高优先级。
-> 本文件是唯一平台无关规则正本（兼容 Zcode / DeepSeek-V4.1-Flash、Claude Code 与 Antigravity）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md`（S 级小改除外）前直接改代码**。
+> **作品定位**：以经商奔波为驱动形式的**文学性年代群像独立游戏**（无强制单一主线），自由打捞 2000–2020 年间奋斗、蛮荒生长的中国与各色普通人。无工期压迫，以**原生 Steam 独立游戏品质、去 AI 味、高审美打磨**为最高优先级。
+> **引擎与画面基准（2026-12-14 正式立项）**：**Godot 4（本机 `4.7.2-stable`，严格强类型 GDScript）** · 基准分辨率 **`640×360` 整数倍缩放** · **`Fusion Pixel 12px`** 开源中文点阵字体 · **「Low-Poly 像素贴图 3D 时代书桌 ⇄ 精绘像素大地图 ⇄ 按需全屏驻城视觉小说舞台」**三层游戏架构。
+> *原 Phase 0 Web 原型（`src/`）保留于仓内作为算法逻辑对照正本（`src/engine/` 12 个纯模块与 129 条用例），不再扩写网页业务界面。*
+> 本文件是唯一平台无关规则正本（兼容 Antigravity、Zcode / DeepSeek、外部 GPT 6.3 Astra / Codex 与 Claude Code）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md`（S 级小改除外）前直接改代码**。
 
 ---
 
-## 一、三模型协作分工与掌舵节奏
+## 一、五组工作室专业分工与掌舵节奏
 
-| 角色 | 运行端 / 模型 | 核心职责 | 严禁越界行为 |
+| 专业组 | 主力运行端 / 模型 | 核心职责与白名单 | 严禁越界行为 |
 | --- | --- | --- | --- |
-| **策划 / 主程 / 美术总监 / 文案总编剧** | Antigravity（**Gemini 4 Neon**） | 维护 `GDD-001` / `ARCH-001` / `ART_BIBLE.md` / `WRITING_BIBLE.md`、冻结 `src/types/` 与核心验收测试骨架、写 `BRIEF.md`、**搭首版 UI 视觉骨架**、**主笔核心剧情/NPC/拜年/纪事文案**、审 diff 并输出合入前终审简报 | — |
-| **联调执行 / 文案副笔** | Antigravity（**Gemini 4 Hydrogen**） | 复杂交互接线与 MapLibre 拾取、Playwright `smoke` 截图联调与终端排障、晚间在线小步快跑迭代；照《文案圣经》**每次 10–15 条小批次**扩写日常事件、新闻与重点城市风物志 | 禁止大批量一口气生成上百条同质化文案 |
-| **可选视觉单品专员（按需）** | Antigravity `/swarm`（**Claude Opus 5.5 Medium**） | 仅在 1–2 轮可一次性定型的聚焦 UI/SVG 视觉单品上点状使用（如复古手机外壳、成套矢量图标） | 第三方额度极紧（实测约 2 轮后触发 `429`，且面板余量显示可能滞后）；严禁分配多轮联调或长返工任务 |
-| **白天异步施工工程师** | 外部工具 **Zcode（DeepSeek-V4.1-Flash）** | 按 `BRIEF.md` 在指定分支实施规格明确的引擎/工具代码、单测、**把 Gemini 定稿文案录入 TS 内容槽位**、整理客观地理/特产事实初表、跑通门禁并回填 `REPORT.md` | **严禁直接撰写或改写玩家可见的剧情/对话/风物/短信文案**；禁止自定玩法/公式、禁止越权改目录、禁止合并 `dev`/`main` 或 `git push` |
-| **玩家 & 终审人** | 你本人 | 仅在「派单前」「合入前」两个刹车点看《1 分钟人话速览》拍板，阶段试玩核心手感与文案去 AI 味，掌握合并与推送权 | — |
+| **1. 总控策划与架构组** | Antigravity（**Gemini 4 Neon**）+ 制作人拍板 | 维护 `GDD-001` / `ARCH-002` / `ART_BIBLE.md` / `WRITING_BIBLE.md`、冻结跨组接口与 3D/像素/JSON 契约、写 `BRIEF.md`、审 diff 与真机渲染截图并输出终审简报 | 不越过制作人擅自把任务标为 `已验收` |
+| **2. 3D 场景与着色器组** | 外部 **GPT 6.3 Astra**（主力）+ Blender `bpy` / Godot 3D / GLSL | 按 `ARCH-002`《3D 资产契约》制作四年代 3D 时代书桌（`.glb` 低模 + 像素贴图 UV + 翻账本/展地图/拿手机动画）、书桌灯光与大地图四季/雨雪 Shader（主写 `godot/assets/models/`、`godot/scenes/desk/`、`godot/shaders/`） | 禁止改 `godot/scripts/core/` 经济公式与 `godot/data/scenarios/` 玩家文案；禁止输出写实高光塑料 PBR 或违背节点命名契约 |
+| **3. 2D 像素美术与舆图视觉组** | Antigravity（**Gemini 4 Neon** 掌舵）+ 像素质检管线 + 双通道辅助底稿（Nano Banana 3 / Amux） | 精绘 `640×360` 像素中国公路舆图、彩色像素货品图标（16/24/32px）、高精像素 NPC 半身立绘、8–12 套原型驻城像素场景、非网页化实体 UI 贴图（主写 `godot/assets/pixel/`、`godot/scenes/map/`、`godot/scenes/town/`） | **严禁混入 AI 伪像素（mixels/模糊边缘）**、严禁系统原生 Emoji、严禁回退成扁平 SaaS 网页卡片 |
+| **4. 剧情与世界观文案组** | **Gemini 4 Neon**（核心主笔）+ **Gemini 4 Hydrogen**（每次 10–15 条小批次扩写） | 主笔核心人物弧光、NPC 对话、五年纪事、差异化拜年短信、时代新闻与重点城市风物志；严格遵守 `WRITING_BIBLE.md` 与 `GDD-001 v1.3`（2005 出生回望考据视角） | 禁止一口气批量生成上百条同质化文案；**严禁 DeepSeek 参与创作或改写** |
+| **5. 引擎与集成开发组** | **Zcode（DeepSeek-V4.1-Flash）**（异步施工纯引擎/工具/单测）+ **Gemini 4 Hydrogen**（Godot 交互联调与排障） | 按 `BRIEF.md` 平移并维护 `godot/scripts/core/` 纯无头仿真引擎、自动化测试（`godot/tests/`）、地理/内容校验脚本与定稿数据入 JSON、按冻结契约装配各组资产 | **严禁直接撰写或改写玩家可见的剧情/对话/风物/短信文案**；禁止自定美术/玩法公式、禁止合并 `dev`/`main` 或 `git push` |
+| **玩家 & 终审人** | 你本人 | 仅在「派单前」「合入前」两个刹车点看速览与实机截图/试玩拍板，掌握 `dev`/`main` 合并与推送权 | — |
 
-### 掌舵机制：1 分钟人话速览 + 双刹车点
+### 掌舵机制：按需速览 + 双刹车点 + 双重验收
 
-- **按需在顶部附《1 分钟人话速览》**（仅当回复**专业性高、复杂度高或篇幅较长**时使用，日常简短问答直接回复、不必每轮硬套；附带时 ≤15 行、少用代码名与术语，技术细节放下方按需展开）：
-  1. **本轮目标**：一句话说清解决什么问题；
-  2. **能力变化**：现在多了什么能做的、还不能做什么；
-  3. **AI 替你暂定的选择**：凡文档未写死、AI 暂定下来的规则或体验口径；
-  4. **代码位置**：在隔离副本 / 开发分支 / `dev`，主仓是否干净；
-  5. **风险与未测项**：只写会影响玩家或后续开发的点；
-  6. **现在要你做什么**：收口成 1 个明确动作或选择题。
-- **状态流转与双重验收**（杜绝“AI 跑通门禁 = 制作人已满意”）：
-  - **`已落 dev · 待你验收`**：AI 跑通自动门禁并合入 `dev`，看板归入「待你验收」，附**人工验收/试玩清单**；**不得提前标为 `已验收`**。
+- **按需在顶部附《1 分钟人话速览》**（仅当回复**专业性高、复杂度高或篇幅较长**时使用，日常简短问答直接回复；附带时 ≤15 行、少用代码名与术语）：
+  1. **本轮目标**；2. **能力变化**；3. **AI 替你暂定的选择**；4. **代码位置**；5. **风险与未测项**；6. **现在要你做什么**。
+- **状态流转与双重验收**（杜绝“AI 跑通测试 = 制作人满意”）：
+  - **`待你验收`**：AI 跑通自动门禁与实机渲染截图后归入看板「待你验收」，附人工验收/试玩清单；**不得提前标为 `已验收`**。
   - **`已验收`**：仅在制作人打开 [docs/ledger.html](docs/ledger.html) 勾选体验/审美项并反馈确认后转入；`main` 仅定期从 `已验收` 节点线性快进。
-- **滚动规划与极致小切片护栏**：不提前锁死远期整条路线，看板固定四列 **`想法池 → 下一步（硬限 1–2 项）→ 待你验收 → 已验收`**。无工期压力但不无限摊大饼：**先立工具台、美术基调与叙事容器，再把 2000 年极小切片（约 8–10 座真城、2 位核心人物、1 轮四季与春节）打磨到高完成度，确认灵魂后再铺全量**。
-- **内部开发工具边界**：只建设**只读审阅、游戏内导演调试、人工批注导出与自动体检**工具（正本永远是 Git 内的 `.ts` / `.json`），**严禁演变为重型写回式表单 CMS 或独立数据库后台**。
-- **派单前刹车（开工 Gate）**：M / L 级任务写完 `BRIEF.md` 后，先展示 5 行人话版（做完多什么 + 关键规则），确认后再派发或大改。
-- **合入前刹车（收工 Gate）**：无论中间返工几轮，最终合成**一页终审简报**，同步更新 [docs/ledger.html](docs/ledger.html) 与 [docs/PROGRESS.md](docs/PROGRESS.md)（3–5 行简记）。
+- **滚动规划与极致小切片护栏**：看板固定四列 **`想法池 → 下一步（硬限 1–2 项）→ 待你验收 → 已验收`**。不赶工期但拒绝摊大饼：**先立 Godot 4 像素 3D 案头与地图底座原型，再把 2000 年极小切片（约 8–10 座真城、2 位核心人物、1 轮四季与春节）做到真正令人惊艳的 Steam 试玩水准，确认灵魂后再铺全量 20 年**。
+- **内部开发工具边界**：正本永远是 Git 内的纯文本代码 / `.tscn` / `.json`；只做只读审阅、导演调试、像素质检与自动化校验，**严禁演变为重型写回式 CMS 或独立数据库后台**。
+- **派单前刹车（开工 Gate）**：M / L 级任务写完 `BRIEF.md` 后，先给制作人看 5 行人话版确认再派发或大改。
+- **合入前刹车（收工 Gate）**：收尾合成一页终审简报，同步更新 [docs/ledger.html](docs/ledger.html)、[docs/PROGRESS.md](docs/PROGRESS.md)（3–5 行简记）与 [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md)。
 
 ---
 
-## 二、工程架构与写入边界
+## 二、Godot 4 工程目录与写入边界
 
-| 目录 | 定位与职责 | 写入 / 引用约束 |
+| 目录 | 定位与职责 | 主责组与写入约束 |
 | --- | --- | --- |
-| `src/types/` | 统一条件/效果 DSL（`dsl.ts`）、8 大内容槽位总契约（`scenario.ts`）与运行态（`state.ts`） | 阶段 0 冻结共享契约；修改跨端字段须先对齐（或记入 `BLOCKERS`）再实施 |
-| `src/engine/` | 纯确定性无头仿真引擎（历法、天气、双层定价、三层物流、隐性 NPC 人脉、可选人生支线、五年纪事、存档与 Bot 压测） | **严禁引入** `react`、`react-dom`、`maplibre-gl`、`../ui/`、`../map/`、`../audio/` 或访问 `window.`/`document.`；**严禁硬编码**特定剧本/人物/年份逻辑（全部由 `ScenarioPack` + DSL 驱动） |
-| `src/content/scenarios/` | 数据驱动剧本内容包（`_seed-minimal/` 空壳种子、`cn-2000/` 中国篇等） | 严格遵循 `ARCH-001` 8 大槽位契约并通过 `Content Linter` 门禁 |
-| `src/map/` & `src/ui/` & `src/audio/` | MapLibre GL 现代地理舆图、随时代演进的手账/手机 UI 与 WebAudio 音效层 | 消费引擎接口与内容表；**严禁系统原生 Emoji 充当游戏图标**；杜绝高频全树无意义重渲染 |
-| `public/data/` & `public/assets/` | 编译后的城镇地理底库、分省风物库（`towns-lore.json`）与统一矢量/WebP 美术资产 | `towns-cn.json`（2,030 城）由 `build_world_data.py` 编译；增补图片走双通道（Antigravity 内置 `image-generator` / Nano Banana 3 主力精修，或 `gen_art.py` 调 Amux `gpt-image-2.6` 批量/动图兜底）并统一裁边压至 WebP ≤400 KB |
-| `tests/` & `scripts/lint_content.ts` | Vitest 单元测试、经济硬不变量、Content Linter 10 条门禁与无头 Bot 压测 | 凡改经济公式、槽位契约、存档字段或批量填内容，必须保证门禁全绿 |
-| `docs/` | `ledger.html`（制作人唯一主控看板）、`PROGRESS.md`（极简 AI/Git 日志）、`design/`、`architecture/`、`workflow/01..05`、`tasks/` | 严禁写入真实密钥；**S 级小改**免开 `BRIEF`/`REPORT`，同步 `ledger.html` + `PROGRESS.md` 一行即可；**M/L 级**补齐 `BRIEF`/`REPORT` |
-| `.secrets/` · `.local-evidence/`（忽略） | 本地 API 密钥（`art.env`）、无头冒烟截图与配额记录（已入 `.gitignore`） | **严禁提交或泄露任何真实密钥** |
-
-### 任务分级与分支/工作树策略
-
-- **S（小改 / 热修 / 手感与文案微调）**：从最新 `dev` 切出短命分支（`fix/*` / `feat/*` / `chore/*`），**免开重型工单**，自测后在 `ledger.html` 与 `PROGRESS.md` 留简短记录。
-- **M / L（中 / 大型玩法或跨阶段框架）**：先在 `docs/design/` 与 `docs/architecture/` 冻结设计/契约，按**可独立游玩的垂直闭环**切分任务包；需并行或隔离运行环境时，使用 `scripts/New-TaskWorktree.ps1` 在仓外兄弟目录 `..\mtr-wt\<task>` 开独立 worktree。
+| `godot/scripts/core/` | 纯确定性无头仿真引擎（历法、天气、双层定价、三层物流、隐性 NPC 人脉、可选人生支线、五年纪事、存档、Bot 压测） | **引擎组**；所有文件必须 `extends RefCounted`，**严禁**继承 `Node`、严禁引用 `SceneTree`/`DisplayServer`/`Input`/`Time.get_unix_time` 或全局未播种 `randf()`，**严禁硬编码**具体剧本/人物/年份逻辑 |
+| `godot/scripts/autoload/` | 薄状态桥接层（`GameSession.gd` 管理场景状态机、加载 `ScenarioPack`、转发核心引擎信号） | **总控 / 引擎组**；不含重算法与硬编码文案 |
+| `godot/scenes/desk/` & `godot/assets/models/` & `godot/shaders/` | 3D 时代书桌主场景、Low-Poly `.glb` 道具与交互动画（翻账本/展地图/拿手机）、3D 像素化/抖动/四季天气 Shader | **3D 场景与着色器组（GPT 6.3 Astra）**；严格遵循 `ARCH-002` 节点名、动画名、64–128 px/m 像素贴图与 `SubViewport` 材质槽位 |
+| `godot/scenes/map/` & `godot/scenes/town/` & `godot/scenes/ui/` | `640×360` 精绘像素大地图（主跑商）、按需切入的全屏驻城视觉小说舞台、器物化货单/账本/随身机覆盖层 | **2D 像素美术组 + 引擎联调组**；禁止出现网页顶栏/侧边栏/表单输入框风格，所有贴图强制 `Nearest` 采样 |
+| `godot/assets/pixel/` & `godot/assets/fonts/` & `godot/assets/audio/` | 严格整数像素格的地图底图、货品图标、立绘、驻城图、`Fusion Pixel 12px` 中文字体与音频 | **2D 像素美术组**；须通过 `scripts/check_pixel_art.py` 像素规范与体积校验 |
+| `godot/data/` | 2,030 城地理底库（`towns-cn.json`）与纯 JSON 剧本内容包（`scenarios/_seed_minimal/`、`scenarios/cn_2000/`） | **剧情组（内容创作）+ 引擎组（入库校验）**；严格遵循 8 大槽位契约与去 AI 味门禁 |
+| `godot/tests/` | Godot 4 无头自动化测试套件与实机视口截图验证脚本 | **引擎组 / 总控**；改引擎算法或核心场景必须全绿 |
+| `src/` & `public/`（历史 Web Phase 0） | Phase 0 TypeScript 参考引擎（`src/engine/` 12 模块 / 129 测试）与早期 Web 原型 | **只读留档**；直到 `godot/scripts/core/` 完成 100% 等价平移并经制作人确认归档前，保持 `pnpm run check` 不被破坏 |
+| `docs/` & `scripts/` | `ledger.html`（总控看板）、`PROGRESS.md`、设计/架构/圣经/任务单、`check_repo.mjs`、`check_pixel_art.py` | 严禁写入真实密钥；S 级小改免开重型单，M/L 级补齐 `BRIEF`/`REPORT` |
+| `.secrets/` · `.local-evidence/`（忽略） | 本地 API 密钥、Godot/Playwright 验收截图与配额记录（已入 `.gitignore`） | **严禁提交或泄露任何真实密钥** |
 
 ---
 
-## 三、六条全局红线（所有 Agent 必守）
+## 三、六条全局红线（所有组与 Agent 必守）
 
-1. **只改 `BRIEF.md` 白名单内文件 & 零剧本硬编码**：`src/engine/` 严禁引入 UI/DOM/MapLibre 依赖，且严禁硬编码具体 NPC ID、商品 ID 或年份特例；禁止触碰未授权目录。
+1. **严格白名单 & 零剧本硬编码**：只改 `BRIEF.md` 与所属分组授权文件；`godot/scripts/core/` 必须 100% 脱离 Godot 节点树、渲染、音频与具体剧本 ID/年份硬编码。
 2. **经济不变量、双重隐私与零强制红线**：
    - 未访（`fog`）城镇严禁泄露精确商品报价；主要 NPC 交情严禁在 UI 直接透出数值进度条；
-   - `lifeTracks` 人生支线保持 100% 可选零强制；修改 `GameState` 须保持 `loadOrSanitizeState` 向后兼容（`SAVE_VERSION = 4`）。
+   - `lifeTracks` 人生支线保持 100% 可选零强制；存档结构保持 `SAVE_VERSION = 4` 字段语义兼容与损坏兜底。
 3. **交卷硬门禁（缺一不可）**：
-   - 任何代码提交前必跑 `node scripts/check_repo.mjs`；Phase 0 搭建 `package.json` 后统一必跑 `pnpm run check`（静态纯度/资产 + Vitest/Content Linter + `tsc` + Vite 构建）；
-   - 涉及 `src/ui/`、`src/map/`、`src/styles/` 改动必须加跑 `pnpm run smoke` 并生成 `.local-evidence/smoke/` 桌面/移动截图。
-4. **遇歧义即停写 `BLOCKERS`，禁止脑补**：遇到工单未写明的接口字段、公式取舍或架构冲突，立刻停手把问题、选项与影响写进 `REPORT.md` 的 `待拍板事项（BLOCKERS）`，等人类晚上拍板。
+   - 任何代码提交前必跑 `node scripts/check_repo.mjs`；
+   - 涉及 `godot/` 代码或数据改动必跑 Godot 4 无头测试：
+     `& 'D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot res://tests/test_runner.tscn`；
+   - 涉及 3D 书桌、地图、像素贴图或 UI 改动，必跑 `python scripts/check_pixel_art.py` 与 Godot 实机视口截图脚本，并在 `.local-evidence/` 留图肉眼审图确认无网页感、无伪像素、无穿模。
+4. **遇歧义即停写 `BLOCKERS`，禁止脑补**：遇到工单未写明的节点名、字段、公式或动画口径，立刻停手把问题、选项与影响写进 `REPORT.md` 的 `待拍板事项（BLOCKERS）`，等总控与制作人拍板。
 5. **Git 线性历史与双禁令**：
    - 提交格式必须符合 `<type>(<scope>): <中文简述>`（≤50 字、末尾无句号，由 `.githooks/commit-msg` 校验）；
    - 外部 Agent 只在指定 `feat/*` / `fix/*` 分支提交，**严禁自行合入 `dev`/`main`，严禁 `git push`，严禁产生 `merge commit` 或使用 `--force`**。
-6. **去 AI 味视觉/文案洁净与实事求是**：禁止用系统原生 Emoji 充当游戏图标，新增美术先查 `ART_BIBLE.md`；**玩家可见文案统一由 Gemini 分级主笔，严禁交给 DeepSeek 直出**，规避 AI 八股、套话与同质化（Phase 1 起受 `WRITING_BIBLE.md` 与 `lint:content` 约束）；未实测项一律写「未验」，只报最后一次编辑后实际运行过的命令与结果。
+6. **去 AI 味、像素洁净与实事求是**：
+   - 严禁系统原生 Emoji、严禁 AI 伪像素（mixels/糊边）、严禁扁平网页后台布局；
+   - **玩家可见文案统一由 Gemini 分级主笔，严禁交给 DeepSeek 直出或改写**；
+   - 未实测项一律写「未验」，只报最后一次编辑后实际运行过的命令与结果。
 
 ---
 
@@ -76,12 +76,12 @@
 
 | 文档 | 用途 | 何时才需要读 |
 | --- | --- | --- |
-| [docs/ledger.html](docs/ledger.html) | **制作人唯一离线主控看板**（人工验收清单 + 反馈一键复制 + 滚动四列 + 历史台账，浏览器直接双击打开） | 制作人日常看进度、勾验收项，或每单收尾同步登记时 |
-| [docs/PROGRESS.md](docs/PROGRESS.md) | 极简纯文本时间线（每单追加 3–5 行，主要供 AI 与 Git 快速回溯） | 新会话快速掌握历史脉络或任务收尾简记时 |
-| [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | Zcode 派单指令模板与当前待派单索引 | 准备向 Zcode 派发异步代码/搬运单时 |
-| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) | 2000–2020 四幕设计、五年纪事、四季天气、2,030 城风物、文学叙事定位（保留原文件名防断链） | 启动玩法设计、内容填充或规划前 |
-| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 引擎与内容解耦拓扑、DSL 契约、8 大槽位 TS Schema、Content Linter 与框架分层 | 编写工具台、扩展契约或编写任意内容槽位前 |
-| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | v2.0「胶片交通图志」× 2000–2020 四幕时代显影滤镜、零 Emoji 原则与双通道生图（Nano Banana 3 + Amux `gpt-image-2.6`） | 新增、重塑或精修美术/UI/滤镜/图标/立绘前 |
-| [docs/workflow/01-工作流与Git纪律.md](docs/workflow/01-工作流与Git纪律.md) · [02](docs/workflow/02-阶段开发与独立验收.md) · [03](docs/workflow/03-可复制模板.md) | 分支与 worktree 纪律、异步+验收闭环、`BRIEF`/`REPORT`/`GDD` 可复制模板 | 建分支、开 M/L 单、写回执或合并前 |
-| [docs/workflow/04-游戏技术基线与踩坑清单.md](docs/workflow/04-游戏技术基线与踩坑清单.md) | 经济约束、MapLibre 拾取兜底、存档兼容、门禁与生图 CLI 技术基线 | 改动核心系统或排障前 |
-| [docs/workflow/05-L级大型任务与Swarm协作规范.md](docs/workflow/05-L级大型任务与Swarm协作规范.md) | 大版本分型、契约冻结与 Swarm 护栏 | 评估跨省批量考据或大型并行重构前 |
+| [docs/ledger.html](docs/ledger.html) | **制作人唯一离线主控看板**（人工验收清单 + 样片/实机截图灯箱 + 滚动四列） | 日常看进度、验收勾选或任务收尾登记时 |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | 极简纯文本时间线（每单追加 3–5 行） | 新会话快速回溯历史或任务收尾简记时 |
+| [docs/tasks/00-QUEUE.md](docs/tasks/00-QUEUE.md) | **多组派单指令模板**（3D 组 GPT 6.3 Astra / 引擎组 Zcode）与活跃队列 | 准备向外部模型派单时 |
+| [docs/architecture/ARCH-002-Godot4架构与5组接口契约.md](docs/architecture/ARCH-002-Godot4架构与5组接口契约.md) | **Godot 4 正式架构正本**：三层场景状态机、5 组交接边界、`3D_ASSET_SPEC`、纯引擎平移对照表 | 启动 Godot 4 开发、给 3D 组/引擎组派单或接入新模块前 |
+| [docs/architecture/ART_BIBLE.md](docs/architecture/ART_BIBLE.md) | **v3.0 像素与低模 3D 美术圣经**：`640×360` 整数倍规范、中文点阵字体、四幕限色板、去伪像素管线 | 新增/制作任何 3D 模型、贴图、地图、图标、立绘或 Shader 前 |
+| [docs/architecture/WRITING_BIBLE.md](docs/architecture/WRITING_BIBLE.md) | 文案圣经与 60 条去 AI 味预警词表 | 撰写或审阅任意剧情、NPC 对话、拜年短信或风物志前 |
+| [docs/design/GDD-001-千禧淘金路核心设计案.md](docs/design/GDD-001-千禧淘金路核心设计案.md) · [SLICE-2000](docs/design/SLICE-2000-极小切片策划案.md) | 创作立场（v1.3）、2000–2020 四幕构想与 2000 极小切片体验验证目标（v0.2） | 规划玩法细节或推进 `cn-2000` 切片内容前 |
+| [docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md](docs/architecture/ARCH-001-数据驱动框架与内容填充规范.md) | 8 大内容槽位与条件/效果 DSL 历史数据契约（与 `src/types/` 对应，Godot JSON 沿用同语义） | 核对 8 大内容槽位字段语义与平移 `godot/scripts/core/` 时 |
+| [docs/workflow/01-工作流与Git纪律.md](docs/workflow/01-工作流与Git纪律.md) · [02](docs/workflow/02-阶段开发与独立验收.md) · [03](docs/workflow/03-可复制模板.md) | 分支/worktree 纪律、验收闭环与 `BRIEF`/`REPORT` 模板 | 开 M/L 级任务单或合并前 |
