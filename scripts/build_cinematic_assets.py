@@ -27,15 +27,19 @@ PBR_DIR = ROOT / "godot" / "assets" / "models" / "desk_2000" / "pbr"
 HD_MAP_DIR = ROOT / "godot" / "assets" / "hd" / "map"
 HD_TOWNS_DIR = ROOT / "godot" / "assets" / "hd" / "towns"
 HD_PORTRAITS_DIR = ROOT / "godot" / "assets" / "hd" / "portraits"
+HD_UI_DIR = ROOT / "godot" / "assets" / "hd" / "ui"
 
 ATLAS_SRC = ARTIFACT_DIR / "zhe_wan_gan_vintage_atlas_base_1797258261861.jpg"
 STATION_SRC = ARTIFACT_DIR / "y2k_county_coach_station_rainy_dusk_1797258273287.jpg"
 PORTRAIT_B_SRC = ARTIFACT_DIR / "qiang_ge_portrait_1797258270638.jpg"
 PORTRAIT_A_SRC = ARTIFACT_DIR / "qiang_ge_pixel_bust_1797258262438.jpg"
+INK_PROBE1_SRC = ARTIFACT_DIR / "qiang_probe1_lianhuanhua_1797300896784.jpg"
+INK_PROBE2_SRC = ARTIFACT_DIR / "qiang_probe2_ligne_claire_1797300898881.jpg"
+INK_PROBE3_SRC = ARTIFACT_DIR / "qiang_probe3_ink_sketch_1797300903340.jpg"
 
 
 def ensure_dirs() -> None:
-    for d in (PBR_DIR, HD_MAP_DIR, HD_TOWNS_DIR, HD_PORTRAITS_DIR, SCRATCH_DIR):
+    for d in (PBR_DIR, HD_MAP_DIR, HD_TOWNS_DIR, HD_PORTRAITS_DIR, HD_UI_DIR, SCRATCH_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -461,6 +465,310 @@ def build_zero_fringe_hd2d_pixel_portrait() -> None:
     print(f"HD2D_SPRITE_SAVED path={out_path} size={out_img.size}")
 
 
+def build_editorial_ui_textures() -> None:
+    """Generate subtle dark-charcoal rag paper & warm cotton stationery textures for refined indie UI."""
+    # 1. Dark ink-dyed cotton paper for Town Stage narrative folio (no flat plastic solid fills)
+    w, h = 512, 256
+    n1 = smooth_noise_2d(h, w, 24, 48, seed=701)
+    n2 = smooth_noise_2d(h, w, 128, 256, seed=702)
+    fine = smooth_noise_2d(h, w, 256, 512, seed=703)
+    y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+    grain = 0.45 * n1 + 0.35 * n2 + 0.20 * fine
+    # Slight warm top-to-bottom falloff + delicate organic paper fiber grain
+    r = np.clip((0.068 + (grain - 0.5) * 0.028 - y * 0.012) * 255.0, 0, 255)
+    g = np.clip((0.076 + (grain - 0.5) * 0.028 - y * 0.010) * 255.0, 0, 255)
+    b = np.clip((0.092 + (grain - 0.5) * 0.030 - y * 0.008) * 255.0, 0, 255)
+    Image.fromarray(np.stack([r, g, b], axis=-1).astype(np.uint8), mode="RGB").save(
+        HD_UI_DIR / "folio_dark_paper.png", optimize=True
+    )
+
+    # 2. Warm cotton rag paper for Map ticket stub & Cargo Slip
+    wn1 = smooth_noise_2d(h, w, 20, 40, seed=711)
+    wn2 = smooth_noise_2d(h, w, 120, 240, seed=712)
+    wfine = smooth_noise_2d(h, w, 256, 512, seed=713)
+    wgrain = 0.45 * wn1 + 0.35 * wn2 + 0.20 * wfine
+    wr = np.clip((0.945 + (wgrain - 0.5) * 0.045) * 255.0, 0, 255)
+    wg = np.clip((0.912 + (wgrain - 0.5) * 0.045) * 255.0, 0, 255)
+    wb = np.clip((0.838 + (wgrain - 0.5) * 0.045) * 255.0, 0, 255)
+    Image.fromarray(np.stack([wr, wg, wb], axis=-1).astype(np.uint8), mode="RGB").save(
+        HD_UI_DIR / "ticket_warm_paper.png", optimize=True
+    )
+
+
+def _render_rag_paper_sketch_card(
+    src_path: Path,
+    out_path: Path,
+    caption: str,
+    chop_char: str,
+    seed: int,
+) -> None:
+    """Mount an ink-and-wash character illustration directly onto an organic hand-torn rag paper journal card.
+
+    Uses paper-luminance normalization + multiply compositing so real cotton fibers flow naturally
+    through the illustration with zero cutout fringe and cohesive physical-stationery warmth.
+    """
+    cw, ch = 540, 680
+    pad_x, pad_top, pad_bot = 36, 42, 42
+    inner_w = cw - pad_x * 2
+    inner_h = ch - pad_top - pad_bot
+
+    # 1. Build organic deckled cotton rag-paper card alpha mask (slightly irregular hand-torn edges)
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:ch, 0:cw].astype(np.float32)
+
+    # Smooth 1D edge wobble along all 4 sides
+    def edge_wobble(length: int, amp: float) -> np.ndarray:
+        coarse = rng.normal(0.0, 1.0, max(12, length // 22)).astype(np.float32)
+        fine = rng.normal(0.0, 0.45, max(32, length // 6)).astype(np.float32)
+        c_up = np.interp(np.linspace(0, len(coarse) - 1, length), np.arange(len(coarse)), coarse)
+        f_up = np.interp(np.linspace(0, len(fine) - 1, length), np.arange(len(fine)), fine)
+        return (c_up * 0.7 + f_up * 0.3) * amp
+
+    w_left = pad_x + edge_wobble(ch, 3.2)[:, None]
+    w_right = (cw - pad_x) + edge_wobble(ch, 3.2)[:, None]
+    w_top = pad_top + edge_wobble(cw, 3.0)[None, :]
+    w_bot = (ch - pad_bot) + edge_wobble(cw, 3.0)[None, :]
+
+    # Signed distance inside deckled rectangle
+    d_inside = np.minimum(
+        np.minimum(xx - w_left, w_right - xx),
+        np.minimum(yy - w_top, w_bot - yy),
+    )
+    card_alpha = np.clip((d_inside + 0.8) / 1.8, 0.0, 1.0)
+
+    # 2. Rich warm cotton rag paper surface (slightly aged margins + fine fiber grain)
+    n_macro = smooth_noise_2d(ch, cw, 20, 16, seed=seed + 1)
+    n_mid = smooth_noise_2d(ch, cw, 96, 80, seed=seed + 2)
+    n_fine = smooth_noise_2d(ch, cw, 320, 260, seed=seed + 3)
+    fiber = 0.42 * n_macro + 0.36 * n_mid + 0.22 * n_fine
+
+    # Subtle natural aging vignette near torn margins
+    edge_age = np.exp(-np.maximum(d_inside, 0.0) / 26.0) * 0.055
+    pr = np.clip(0.935 + (fiber - 0.5) * 0.055 - edge_age * 0.7, 0.0, 1.0)
+    pg = np.clip(0.896 + (fiber - 0.5) * 0.055 - edge_age * 0.9, 0.0, 1.0)
+    pb = np.clip(0.818 + (fiber - 0.5) * 0.055 - edge_age * 1.25, 0.0, 1.0)
+    paper_rgb = np.stack([pr, pg, pb], axis=-1)
+
+    # 3. Normalize source ink-wash artwork background to pure 1.0 white, then multiply onto rag paper!
+    with Image.open(src_path) as src:
+        art = src.convert("RGB")
+        # Crop slightly to keep generous editorial margins inside card
+        target_w = inner_w - 36
+        target_h = inner_h - 94
+        art_resized = art.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        art_arr = np.asarray(art_resized, dtype=np.float32) / 255.0
+
+    # Sample outer border median of artwork so its flat cream background maps cleanly to 1.0
+    border_samples = np.concatenate(
+        [art_arr[:12, :, :].reshape(-1, 3), art_arr[-12:, :, :].reshape(-1, 3)], axis=0
+    )
+    bg_ref = np.median(border_samples, axis=0)
+    bg_ref = np.maximum(bg_ref, 0.75)
+    art_norm = np.clip(art_arr / bg_ref[None, None, :], 0.0, 1.0)
+    # Softly lift any near-paper pixels (>0.96) to 1.0 so no rectangular paste seam ever appears
+    lum_art = 0.299 * art_norm[:, :, 0] + 0.587 * art_norm[:, :, 1] + 0.114 * art_norm[:, :, 2]
+    lift = np.clip((lum_art - 0.94) / 0.05, 0.0, 1.0)[:, :, None]
+    art_clean = art_norm * (1.0 - lift) + 1.0 * lift
+
+    # Slight cool-neutral balance so artwork sits harmoniously in rainy dusk without turning neon warm
+    ax0 = pad_x + 18
+    ay0 = pad_top + 18
+    paper_rgb[ay0 : ay0 + target_h, ax0 : ax0 + target_w] *= art_clean
+
+    # 4. Composite soft drop shadow + card + delicate double hairline rule + serif caption + red chop + kraft tape
+    canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+
+    # Soft cast shadow behind torn paper card
+    shadow_alpha = (card_alpha * 145.0).astype(np.uint8)
+    shadow_img = Image.new("RGBA", (cw, ch), (10, 11, 14, 0))
+    shadow_img.putalpha(Image.fromarray(shadow_alpha, mode="L"))
+    shadow_img = shadow_img.filter(ImageFilter.GaussianBlur(radius=14))
+    canvas.alpha_composite(shadow_img, dest=(4, 10))
+
+    # Build crisp paper card RGBA
+    card_u8 = np.zeros((ch, cw, 4), dtype=np.uint8)
+    card_u8[:, :, :3] = np.clip(paper_rgb * 255.0, 0, 255).astype(np.uint8)
+    card_u8[:, :, 3] = np.clip(card_alpha * 255.0, 0, 255).astype(np.uint8)
+    card_img = Image.fromarray(card_u8, mode="RGBA")
+    draw = ImageDraw.Draw(card_img)
+
+    # Subtle letterpress hairline frame & bottom caption band inside paper
+    rx0, ry0, rx1, ry1 = pad_x + 14, pad_top + 14, cw - pad_x - 14, ch - pad_bot - 14
+    draw.rectangle([rx0, ry0, rx1, ry1], outline=(112, 98, 82, 130), width=1)
+    cap_y = ry1 - 54
+    draw.line([(rx0 + 18, cap_y), (rx1 - 18, cap_y)], fill=(138, 118, 94, 150), width=1)
+
+    f_cap = load_serif_font(22)
+    f_sub = load_serif_font(15)
+    draw.text((rx0 + 22, cap_y + 13), caption, fill=(40, 34, 30, 235), font=f_cap)
+
+    # Small weathered cinnabar-red square chop seal at bottom-right
+    sx1, sy1 = rx1 - 20, ry1 - 10
+    sx0, sy0 = sx1 - 34, sy1 - 34
+    draw.rectangle([sx0, sy0, sx1, sy1], outline=(172, 54, 40, 215), width=2)
+    draw.text((sx0 + 9, sy0 + 7), chop_char, fill=(172, 54, 40, 215), font=f_sub)
+
+    canvas.alpha_composite(card_img)
+
+    # Subtle translucent kraft masking tape strip pinning the top edge of the card
+    tape_w, tape_h = 112, 28
+    tape = Image.new("RGBA", (tape_w, tape_h), (212, 192, 152, 165))
+    td = ImageDraw.Draw(tape)
+    td.rectangle([0, 0, tape_w - 1, tape_h - 1], outline=(176, 154, 114, 185), width=1)
+    # Torn tape ends
+    for tx in (0, 1, tape_w - 2, tape_w - 1):
+        for ty in range(0, tape_h, 4):
+            td.point((tx, ty), fill=(0, 0, 0, 0))
+    tape_rot = tape.rotate(-2.4, resample=Image.Resampling.BICUBIC, expand=True)
+    canvas.alpha_composite(tape_rot, dest=((cw - tape_rot.width) // 2 + 6, pad_top - 14))
+
+    canvas.save(out_path, optimize=True)
+    print(f"SKETCH_CARD_SAVED path={out_path} size={canvas.size}")
+
+
+def build_zero_fringe_ink_cutout_probe2() -> None:
+    """Extract Ligne Claire Probe 2 cleanly from uniform cream paper with strict zero-white-fringe ink edges."""
+    with Image.open(INK_PROBE2_SRC) as src:
+        rgb = src.convert("RGB")
+        # Resize to crisp 1080p-ready standing bust height (~760px) before matting cleanly
+        rgb = rgb.resize((620, 826), Image.Resampling.LANCZOS)
+        arr = np.asarray(rgb, dtype=np.float32)
+
+    h, w, _ = arr.shape
+    # Sample uniform cream background from corners
+    corners = np.concatenate(
+        [
+            arr[:20, :20].reshape(-1, 3),
+            arr[:20, -20:].reshape(-1, 3),
+            arr[-20:, :20].reshape(-1, 3),
+            arr[-20:, -20:].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    bg_col = np.median(corners, axis=0)
+    dist = np.linalg.norm(arr - bg_col[None, None, :], axis=-1)
+    is_bg_cand = dist < 28.0
+
+    # Prevent flood-fill from leaking up through the open bottom hem of the pale undershirt:
+    # Any pixel strictly between the leftmost and rightmost jacket/ink columns on the same lower-torso row
+    # lies inside the character's shirt interior and can NEVER be background!
+    lum_all = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    is_solid_body = (dist >= 28.0) | (lum_all < 180.0)
+    for row_y in range(int(h * 0.55), h):
+        xs_body = np.where(is_solid_body[row_y])[0]
+        if len(xs_body) >= 2:
+            x0, x1 = int(xs_body[0]), int(xs_body[-1])
+            if x1 - x0 > int(w * 0.28):
+                is_bg_cand[row_y, x0 + 10 : x1 - 10] = False
+
+    bg_mask = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if is_bg_cand[y, x] and not bg_mask[y, x]:
+                bg_mask[y, x] = True
+                q.append((y, x))
+    for y in range(h):
+        for x in (0, w - 1):
+            if is_bg_cand[y, x] and not bg_mask[y, x]:
+                bg_mask[y, x] = True
+                q.append((y, x))
+
+    while q:
+        cy, cx = q.popleft()
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny, nx = cy + dy, cx + dx
+            if 0 <= ny < h and 0 <= nx < w and not bg_mask[ny, nx]:
+                if is_bg_cand[ny, nx]:
+                    bg_mask[ny, nx] = True
+                    q.append((ny, nx))
+
+    rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    rgba[:, :, :3] = np.clip(arr, 0, 255).astype(np.uint8)
+    rgba[:, :, 3] = np.where(bg_mask, 0, 255).astype(np.uint8)
+
+    # Strict 3-pass anti-white-fringe edge cleanup along silhouette boundary:
+    # Remove any bright cream anti-alias halo pixels bordering transparency, and snap rim pixels cleanly to dark ink!
+    for pass_idx in range(3):
+        trans = rgba[:, :, 3] == 0
+        near = (
+            np.roll(trans, 1, axis=0)
+            | np.roll(trans, -1, axis=0)
+            | np.roll(trans, 1, axis=1)
+            | np.roll(trans, -1, axis=1)
+        ) & (~trans)
+        r = rgba[:, :, 0].astype(np.float32)
+        g = rgba[:, :, 1].astype(np.float32)
+        b = rgba[:, :, 2].astype(np.float32)
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        d_bg = np.linalg.norm(rgba[:, :, :3].astype(np.float32) - bg_col[None, None, :], axis=-1)
+
+        # Strip cream halo pixels on outer edge (keep bottom undershirt hem intact!)
+        strip_thresh = 135.0 if pass_idx < 2 else 165.0
+        yy_grid = np.arange(h)[:, None]
+        is_bottom_hem = (yy_grid > h - 135) & (np.arange(w)[None, :] > int(w * 0.34)) & (np.arange(w)[None, :] < int(w * 0.72))
+        drop = near & (~is_bottom_hem) & ((d_bg < 72.0) | (lum > strip_thresh))
+        rgba[drop, 3] = 0
+
+        # Remaining boundary outline pixels: desaturate/darken cream bleed to charcoal ink #201E1C
+        rim = near & (~drop) & (~is_bottom_hem) & (lum > 78.0)
+        rgba[rim, 0] = np.minimum(rgba[rim, 0], 42)
+        rgba[rim, 1] = np.minimum(rgba[rim, 1], 38)
+        rgba[rim, 2] = np.minimum(rgba[rim, 2], 35)
+
+    # Subtle 1px alpha feather on outer ink edge (RGB already dark ink -> smooth anti-alias, ZERO white fringe!)
+    alpha_img = Image.fromarray(rgba[:, :, 3], mode="L").filter(ImageFilter.GaussianBlur(radius=0.6))
+    rgba[:, :, 3] = np.minimum(rgba[:, :, 3], np.asarray(alpha_img, dtype=np.uint8))
+
+    # Zero RGB on transparent pixels so Linear filtering in Godot NEVER bleeds cream!
+    rgba[rgba[:, :, 3] == 0, :3] = 0
+
+    ys, xs = np.where(rgba[:, :, 3] > 10)
+    top = max(0, int(ys.min()) - 8)
+    bot = min(h, int(ys.max()) + 6)
+    left = max(0, int(xs.min()) - 8)
+    right = min(w, int(xs.max()) + 8)
+    cropped = rgba[top:bot, left:right]
+    out_img = Image.fromarray(cropped, mode="RGBA")
+    out_path = HD_PORTRAITS_DIR / "qiang_2000_ink_cutout_2.png"
+    out_img.save(out_path, optimize=True)
+
+    # Diagnostic check over pure dark #101216 AND real rainy station crop
+    dw = out_img.width * 2 + 48
+    dh = out_img.height + 32
+    diag = Image.new("RGB", (dw, dh), (16, 18, 22))
+    with Image.open(HD_TOWNS_DIR / "station_2000_rain_hd.png") as st:
+        crop_bg = st.crop((0, max(0, st.height - dh), min(st.width, dw // 2), st.height)).resize(
+            (out_img.width + 24, dh), Image.Resampling.LANCZOS
+        )
+        diag.paste(crop_bg, (out_img.width + 24, 0))
+    diag.paste(out_img, (12, 16), out_img)
+    diag.paste(out_img, (out_img.width + 36, 16), out_img)
+    diag.save(SCRATCH_DIR / "qiang_ink_cutout_edge_check.png", optimize=True)
+    print(f"INK_CUTOUT_SAVED path={out_path} size={out_img.size}")
+
+
+def build_ink_wash_character_probes() -> None:
+    if INK_PROBE1_SRC.exists():
+        _render_rag_paper_sketch_card(
+            INK_PROBE1_SRC,
+            HD_PORTRAITS_DIR / "qiang_2000_ink_card_1.png",
+            "强哥 · 义乌老货运",
+            "强",
+            seed=801,
+        )
+    if INK_PROBE2_SRC.exists():
+        build_zero_fringe_ink_cutout_probe2()
+    if INK_PROBE3_SRC.exists():
+        _render_rag_paper_sketch_card(
+            INK_PROBE3_SRC,
+            HD_PORTRAITS_DIR / "qiang_2000_ink_sketch_3.png",
+            "强哥 · 义乌老货运",
+            "强",
+            seed=803,
+        )
+
+
 def main() -> None:
     ensure_dirs()
     build_walnut_wood_pbr()
@@ -469,6 +777,8 @@ def main() -> None:
     build_map_cover_and_clutter_hd()
     build_hd_map_and_station()
     build_zero_fringe_hd2d_pixel_portrait()
+    build_editorial_ui_textures()
+    build_ink_wash_character_probes()
     print("BUILD_CINEMATIC_ASSETS_OK")
 
 

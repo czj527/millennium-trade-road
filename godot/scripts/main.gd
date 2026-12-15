@@ -288,16 +288,21 @@ func _run_capture_preview_sequence() -> void:
 	await _wait_frames(12)
 	_save_frame(out_dir.path_join("04-desk-map-one-take.png"))
 
-	# 5A. Option A: 1080p Rainy 2000 Coach Station + Zero-Fringe HD-2D Modern Pixel Portrait
+	# 5A. Probe 1: 1080p Rainy 2000 Coach Station + Lianhuanhua Dip-Pen Wash Sketch Card
 	_on_enter_town_stage("yiwu")
-	_town_stage.call("set_art_probe_mode", "hd2d_a")
+	_town_stage.call("set_art_probe_mode", "ink_card_1")
 	await _wait_frames(10)
-	_save_frame(out_dir.path_join("05a-town-stage-hd2d-pixel.png"))
+	_save_frame(out_dir.path_join("05a-town-stage-ink-card.png"))
 
-	# 5B. Option B: 1080p Rainy 2000 Coach Station + Disco-Elysium Framed Impasto Oil Portrait
-	_town_stage.call("set_art_probe_mode", "impasto_b")
+	# 5B. Probe 2: 1080p Rainy 2000 Coach Station + Ligne Claire Flat-Color Zero-Fringe Cutout
+	_town_stage.call("set_art_probe_mode", "ink_cutout_2")
 	await _wait_frames(10)
-	_save_frame(out_dir.path_join("05b-town-stage-impasto-frame.png"))
+	_save_frame(out_dir.path_join("05b-town-stage-ink-cutout.png"))
+
+	# 5C. Probe 3: 1080p Rainy 2000 Coach Station + Editorial Dry-Pen 2-Tone Sketch Card
+	_town_stage.call("set_art_probe_mode", "ink_sketch_3")
+	await _wait_frames(10)
+	_save_frame(out_dir.path_join("05c-town-stage-ink-sketch.png"))
 
 	# 6. 2018 Era Shift on Forward+ 3D Desk (Cool steel night lighting contrast)
 	GameSession.set_era_year(2018)

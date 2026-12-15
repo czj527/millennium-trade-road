@@ -7,6 +7,7 @@ signal request_enter_town_stage(town_key: String)
 
 var _serif_font: Font
 var _sans_font: Font
+var _warm_paper_tex: Texture2D
 var _hud_ticket_label: Label
 var _cargo_slip: PanelContainer
 var _slip_content: VBoxContainer
@@ -19,6 +20,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_serif_font = GameSession.get_serif_font()
 	_sans_font = GameSession.get_sans_font()
+	_warm_paper_tex = load("res://assets/hd/ui/ticket_warm_paper.png")
 
 	_build_diegetic_hud()
 	_build_cargo_slip()
@@ -46,15 +48,32 @@ func _on_town_selected(town_key: String, norm_x: float) -> void:
 
 
 func _build_diegetic_hud() -> void:
-	# Top-left vintage physical paper travel ticket stub (NOT a web navbar!)
+	# Top-left vintage physical paper travel ticket stub (zero-margin textured paper + outer double rule + inner margin)
 	var ticket: PanelContainer = PanelContainer.new()
 	ticket.position = Vector2(34, 26)
-	ticket.add_theme_stylebox_override("panel", _paper_panel(Color(0.95, 0.92, 0.85, 0.94), Color(0.22, 0.18, 0.15, 0.65), 1, 6))
+	ticket.add_theme_stylebox_override("panel", _textured_paper_box(0, 0, 0, 0))
 	add_child(ticket)
+
+	var ticket_margin: MarginContainer = MarginContainer.new()
+	ticket_margin.add_theme_constant_override("margin_left", 18)
+	ticket_margin.add_theme_constant_override("margin_right", 22)
+	ticket_margin.add_theme_constant_override("margin_top", 11)
+	ticket_margin.add_theme_constant_override("margin_bottom", 11)
+	ticket.add_child(ticket_margin)
+
+	var ticket_orn: Control = Control.new()
+	ticket_orn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ticket_orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ticket_orn.draw.connect(func() -> void:
+		var sz: Vector2 = ticket_orn.size
+		ticket_orn.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1.0, 1.0)), Color(0.28, 0.22, 0.18, 0.72), false, 1.0)
+		ticket_orn.draw_rect(Rect2(Vector2(4.0, 4.0), sz - Vector2(8.0, 8.0)), Color(0.71, 0.25, 0.19, 0.35), false, 1.0)
+	)
+	ticket.add_child(ticket_orn)
 
 	var thb: HBoxContainer = HBoxContainer.new()
 	thb.add_theme_constant_override("separation", 14)
-	ticket.add_child(thb)
+	ticket_margin.add_child(thb)
 
 	var chop_panel: PanelContainer = PanelContainer.new()
 	chop_panel.add_theme_stylebox_override("panel", _paper_panel(Color(0.71, 0.24, 0.18), Color(0.55, 0.16, 0.12), 1, 3))
@@ -92,7 +111,7 @@ func _build_diegetic_hud() -> void:
 	desk_bar.add_theme_constant_override("separation", 10)
 	add_child(desk_bar)
 
-	var btn_stage: Button = _make_stamp_btn("入城照面 · A/B 试片", Color(0.68, 0.25, 0.18, 0.94), Color(0.98, 0.94, 0.88))
+	var btn_stage: Button = _make_stamp_btn("入城照面 · 钢笔立绘试片", Color(0.68, 0.25, 0.18, 0.94), Color(0.98, 0.94, 0.88))
 	btn_stage.pressed.connect(func() -> void: request_enter_town_stage.emit(GameSession.current_town_key))
 	desk_bar.add_child(btn_stage)
 
@@ -112,14 +131,31 @@ func _build_diegetic_hud() -> void:
 func _build_cargo_slip() -> void:
 	_cargo_slip = PanelContainer.new()
 	_cargo_slip.position = Vector2(36, 108)
-	_cargo_slip.custom_minimum_size = Vector2(448, 0)
-	_cargo_slip.add_theme_stylebox_override("panel", _paper_panel(Color(0.96, 0.93, 0.86, 0.95), Color(0.24, 0.20, 0.16, 0.75), 2, 6))
+	_cargo_slip.custom_minimum_size = Vector2(458, 0)
+	_cargo_slip.add_theme_stylebox_override("panel", _textured_paper_box(0, 0, 0, 0))
 	_cargo_slip.visible = false
 	add_child(_cargo_slip)
 
+	var slip_margin: MarginContainer = MarginContainer.new()
+	slip_margin.add_theme_constant_override("margin_left", 24)
+	slip_margin.add_theme_constant_override("margin_right", 24)
+	slip_margin.add_theme_constant_override("margin_top", 20)
+	slip_margin.add_theme_constant_override("margin_bottom", 20)
+	_cargo_slip.add_child(slip_margin)
+
+	var slip_orn: Control = Control.new()
+	slip_orn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	slip_orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slip_orn.draw.connect(func() -> void:
+		var sz: Vector2 = slip_orn.size
+		slip_orn.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1.0, 1.0)), Color(0.24, 0.20, 0.16, 0.78), false, 1.5)
+		slip_orn.draw_rect(Rect2(Vector2(6.0, 6.0), sz - Vector2(12.0, 12.0)), Color(0.71, 0.25, 0.19, 0.34), false, 1.0)
+	)
+	_cargo_slip.add_child(slip_orn)
+
 	_slip_content = VBoxContainer.new()
 	_slip_content.add_theme_constant_override("separation", 10)
-	_cargo_slip.add_child(_slip_content)
+	slip_margin.add_child(_slip_content)
 
 
 func _rebuild_cargo_slip() -> void:
@@ -171,7 +207,8 @@ func _rebuild_cargo_slip() -> void:
 		fog_box.add_theme_stylebox_override("panel", _paper_panel(Color(0.90, 0.86, 0.78), Color(0.68, 0.62, 0.52), 1, 4))
 		var fog_lbl: Label = Label.new()
 		fog_lbl.text = "未访城镇（迷雾）\n按商路规矩不提前透出精确货价，驱车抵达后方可见当日实盘。"
-		fog_lbl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		fog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fog_lbl.add_theme_constant_override("line_spacing", 6)
 		fog_lbl.add_theme_font_override("font", _serif_font)
 		fog_lbl.add_theme_font_size_override("font_size", 18)
 		fog_lbl.add_theme_color_override("font_color", Color(0.36, 0.31, 0.26))
@@ -227,7 +264,7 @@ func _rebuild_cargo_slip() -> void:
 	else:
 		if bool(t.get("has_npc", false)):
 			var npc_b: Button = _make_stamp_btn(
-				"入城照面 · 见%s（A/B 画风对比）" % str(t.get("npc_name", "故人")),
+				"入城照面 · 见%s（3 种钢笔立绘对照）" % str(t.get("npc_name", "故人")),
 				Color(0.71, 0.25, 0.19),
 				Color(0.98, 0.95, 0.88)
 			)
@@ -290,9 +327,24 @@ func _make_small_btn(label_str: String, fill: Color, fg: Color) -> Button:
 	b.add_theme_font_override("font", _sans_font)
 	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_disabled_color", Color(0.56, 0.50, 0.44, 0.85))
 	b.add_theme_stylebox_override("normal", _paper_panel(fill, Color(0.28, 0.24, 0.20, 0.45), 1, 4))
 	b.add_theme_stylebox_override("hover", _paper_panel(fill.lightened(0.12), Color(0.68, 0.56, 0.36), 1, 4))
+	b.add_theme_stylebox_override("disabled", _paper_panel(Color(0.88, 0.84, 0.76, 0.85), Color(0.62, 0.56, 0.48, 0.45), 1, 4))
 	return b
+
+
+func _textured_paper_box(ml: int, mr: int, mt: int, mb: int) -> StyleBox:
+	if _warm_paper_tex:
+		var st: StyleBoxTexture = StyleBoxTexture.new()
+		st.texture = _warm_paper_tex
+		st.modulate_color = Color(1.0, 1.0, 1.0, 0.96)
+		st.content_margin_left = ml
+		st.content_margin_right = mr
+		st.content_margin_top = mt
+		st.content_margin_bottom = mb
+		return st
+	return _paper_panel(Color(0.95, 0.92, 0.85, 0.95), Color(0.24, 0.20, 0.16, 0.72), 1, 3)
 
 
 func _paper_panel(fill: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:

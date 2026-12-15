@@ -17,13 +17,17 @@
 - 严禁触碰 godot/scripts/core/、godot/data/、godot/scenes/map/、godot/scenes/town/、src/ 与玩家可见文案；遇歧义立刻停手写入 REPORT.md 的 BLOCKERS；严禁合并 dev/main 或 git push。
 ```
 
-## 二、复制即用：人物美术盲选对照单（GPT 6.3 Astra · `TASK-20261214-04`）
+## 二、复制即用：人物美术盲选对照单（GPT 6.3 Astra · `TASK-20261214-04 v2.0` 钢笔白描淡彩）
 
 ```text
-请先阅读 docs/architecture/ART_BIBLE.md（v4.0）与 docs/tasks/TASK-20261214-04-character-art-probe-gpt/BRIEF.md，在分支 feat/godot4-art-probe-gpt 上完成 2000 年核心故人「强哥」的同题双风格高精人物盲选试片：
-1. 风格 A（HD-2D 现代高精像素透明立绘）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_hd2d_a.png：参考《Coffee Talk》《风来之国》《沉没意志》，真像素逐格锐利质感、1px 深墨褐轮廓、透明底 PNG、0% 白边/紫边/糊边伪像素，严禁拿普通高分图缩小套滤镜。
-2. 风格 B（去 AI 网红感的高精厚涂油画/精绘肖像）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_style_b.png：参考《极乐迪斯科》强笔触纪实肖像或原生真透明通道精绘，无内置边框、无文字、无水印、无白边。
-请确保将风格 A 叠在深色背景与 godot/assets/hd/towns/station_2000_rain_hd.png 上核验 0% 白边，跑通 node scripts/check_repo.mjs 并填写 REPORT.md；严禁触碰任何脚本、场景与文案，严禁合并 dev/main 或 git push。
+请先阅读 docs/architecture/ART_BIBLE.md（v4.1）与 docs/tasks/TASK-20261214-04-character-art-probe-gpt/BRIEF.md（v2.0），在分支 feat/godot4-art-probe-gpt 上完成 2000 年核心故人「强哥」的去 AI 味「钢笔白描 + 极简淡彩平涂」双风味盲选试片（旧版厚涂油画与半写实转像素已由制作人明令废弃）：
+
+【反 AI 模板脸硬纪律】
+- 绝对禁止正面看镜头微笑证件照、绝对禁止写实皮肤毛孔与 3D 柔和明暗渐变、绝对禁止橙蓝棚拍打光与油画磨皮；必须采用有生活感的 3/4 侧身抓拍姿态（略偏侧目光、平静略疲惫的神情、可端旧蓝边白搪瓷缸或衣袋露出一角货单）。
+1. 风格 1（老连环画蘸水笔淡彩）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_ink_wash.png：约 768×1024 无损 PNG，灵动深墨褐蘸水笔轮廓 + 衣褶克制排线 + 3–4 色平涂水彩淡彩，纯素统一浅米纸底 #F5F0E4（无边框/无暗角/无文字水印），下摆以钢笔线条自然收淡。
+2. 风格 2（清线扁平块面净边透明立绘）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_ligne_claire.png：约 620×826 原生真透明 RGBA PNG，参考《80 Days》/《三伏》干脆闭线 + 100% 无渐变纯平赛璐珞色块（≤5 色），0% 白边、衣物内部零漏抠、无写实反光眼球。
+
+请将透明底风格 2 叠在纯暗背景 #101216 与 godot/assets/hd/towns/station_2000_rain_hd.png 上核验 0% 白边，跑通 node scripts/check_repo.mjs 并填写 REPORT.md；严禁触碰任何脚本、场景与文案，严禁合并 dev/main 或 git push。
 ```
 
 ## 三、复制即用：引擎组首单（Zcode / DeepSeek-V4.1-Flash · `TASK-20261214-03`）
@@ -41,7 +45,7 @@
 
 | Task ID | 任务主题 | 负责专业组 / 执行端 | 分支 | 当前状态 | 入口 |
 | --- | --- | --- | --- | --- | --- |
-| `TASK-20261214-01B` | **Godot 4 `Forward+` 1080p 影视级书桌底座、一镜到底 2K 纸面大地图与 A/B 零白边人物试片台** | 总控组（Gemini 4 Neon） | `feat/godot4-pixel3d-foundation` | **待你实机验收 + 选定 A/B 人物方向** | [ledger.html](../ledger.html) · [ART_BIBLE v4.0](../architecture/ART_BIBLE.md) |
+| `TASK-20261214-01B` | **Godot 4 `Forward+` 1080p 影视级书桌底座、一镜到底大地图、钢笔淡彩三向人物试片与书板 UI 精修** | 总控组（Gemini 4 Neon） | `feat/godot4-pixel3d-foundation` | **待你实机验收 + 拍板壹/贰/叁子风格** | [ledger.html](../ledger.html) · [ART_BIBLE v4.1](../architecture/ART_BIBLE.md) |
 | `TASK-20261214-02` | **3D 组首单（v2.0）**：2000 年影视级 PBR 3D 时代书桌 `.glb` + Blender `bpy` 脚本 + 一镜到底展图/翻页骨骼 | 3D 场景与着色器组（**GPT 6.3 Astra**） | `feat/godot4-3d-desk-2000` | **工单已上架派单中心 · 可直接复制派发** | [BRIEF.md](./TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md) |
-| `TASK-20261214-04` | **美术盲选对照单**：2000 年「强哥」双风格人物立绘（HD-2D 现代高精像素 vs 高精厚涂）同台盲选 | 2D 美术盲选对照（**GPT 6.3 Astra**） | `feat/godot4-art-probe-gpt` | **工单已上架派单中心 · 可直接复制派发** | [BRIEF.md](./TASK-20261214-04-character-art-probe-gpt/BRIEF.md) |
+| `TASK-20261214-04` | **美术盲选对照单（v2.0）**：2000 年「强哥」去 AI 味钢笔白描淡彩（老连环画淡彩 vs 清线扁平透明立绘） | 2D 美术盲选对照（**GPT 6.3 Astra**） | `feat/godot4-art-probe-gpt` | **已按新方向重写上架 · 可直接复制派发** | [BRIEF.md](./TASK-20261214-04-character-art-probe-gpt/BRIEF.md) |
 | `TASK-20261214-03` | **引擎组首单**：将 `src/engine/` 12 个纯算法模块与 20 种子 Bot 压测无损平移至 `godot/scripts/core/` | 引擎与集成开发组（**Zcode / DeepSeek**） | `feat/godot4-core-engine-port` | **工单已上架派单中心 · 可直接复制派发** | [BRIEF.md](./TASK-20261214-03-godot-core-port-deepseek/BRIEF.md) |
