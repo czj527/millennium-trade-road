@@ -1,8 +1,8 @@
-# 《千禧之梦》工程规范入口 · v3.0（Godot 4 × 低模像素 3D × 五组专业协作）
+# 《千禧之梦》工程规范入口 · v3.1（Godot 4 Forward+ × 影视级 3D 案头 × 五组专业协作）
 
 > **暂定名说明**：项目内部定名 **《千禧之梦》**（原案名《千禧淘金路》，仓库目录/GitHub 暂保留 `millennium-trade-road` 不折腾路径）。**发售前复议备忘**：Steam 已于 2026-01 发售中式梦核独游《千禧梦》（*Millennium Dream*），若未来对外上架需重新评估正式书名。
 > **作品定位**：以经商奔波为驱动形式的**文学性年代群像独立游戏**（无强制单一主线），自由打捞 2000–2020 年间奋斗、蛮荒生长的中国与各色普通人。无工期压迫，以**原生 Steam 独立游戏品质、去 AI 味、高审美打磨**为最高优先级。
-> **引擎与画面基准（2026-12-14 正式立项）**：**Godot 4（本机 `4.7.2-stable`，严格强类型 GDScript）** · 基准分辨率 **`640×360` 整数倍缩放** · **`Fusion Pixel 12px`** 开源中文点阵字体 · **「Low-Poly 像素贴图 3D 时代书桌 ⇄ 精绘像素大地图 ⇄ 按需全屏驻城视觉小说舞台」**三层游戏架构。
+> **引擎与画面基准（2026-12-14 验收升级至 v4.0 美术标准）**：**Godot 4（本机 `4.7.2-stable`，`Forward+` Vulkan 1.4，严格强类型 GDScript）** · **原生 `1920×1080` 高清渲染（4×MSAA · ACES Filmic · SSAO/SSIL）** · **开源思源宋体（`Noto Serif SC`）高清中文排版** · **「影视级 PBR 3D 时代书桌 ⇄ 一镜到底桌面上展开 2K 精绘纸面大地图 ⇄ 按需全屏 1080p 驻城视觉小说舞台」**三层游戏架构。人物立绘严禁旧图硬抠白边，走高画质 A/B 试片定调（HD-2D 现代高精像素 vs 厚涂油画肖像框）。
 > *原 Phase 0 Web 原型（`src/`）保留于仓内作为算法逻辑对照正本（`src/engine/` 12 个纯模块与 129 条用例），不再扩写网页业务界面。*
 > 本文件是唯一平台无关规则正本（兼容 Antigravity、Zcode / DeepSeek、外部 GPT 6.3 Astra / Codex 与 Claude Code）。细节按需读 `docs/`，**禁止在未读本文件及对应 `BRIEF.md`（S 级小改除外）前直接改代码**。
 
@@ -13,8 +13,8 @@
 | 专业组 | 主力运行端 / 模型 | 核心职责与白名单 | 严禁越界行为 |
 | --- | --- | --- | --- |
 | **1. 总控策划与架构组** | Antigravity（**Gemini 4 Neon**）+ 制作人拍板 | 维护 `GDD-001` / `ARCH-002` / `ART_BIBLE.md` / `WRITING_BIBLE.md`、冻结跨组接口与 3D/像素/JSON 契约、写 `BRIEF.md`、审 diff 与真机渲染截图并输出终审简报 | 不越过制作人擅自把任务标为 `已验收` |
-| **2. 3D 场景与着色器组** | 外部 **GPT 6.3 Astra**（主力）+ Blender `bpy` / Godot 3D / GLSL | 按 `ARCH-002`《3D 资产契约》制作四年代 3D 时代书桌（`.glb` 低模 + 像素贴图 UV + 翻账本/展地图/拿手机动画）、书桌灯光与大地图四季/雨雪 Shader（主写 `godot/assets/models/`、`godot/scenes/desk/`、`godot/shaders/`） | 禁止改 `godot/scripts/core/` 经济公式与 `godot/data/scenarios/` 玩家文案；禁止输出写实高光塑料 PBR 或违背节点命名契约 |
-| **3. 2D 像素美术与舆图视觉组** | Antigravity（**Gemini 4 Neon** 掌舵）+ 像素质检管线 + 双通道辅助底稿（Nano Banana 3 / Amux） | 精绘 `640×360` 像素中国公路舆图、彩色像素货品图标（16/24/32px）、高精像素 NPC 半身立绘、8–12 套原型驻城像素场景、非网页化实体 UI 贴图（主写 `godot/assets/pixel/`、`godot/scenes/map/`、`godot/scenes/town/`） | **严禁混入 AI 伪像素（mixels/模糊边缘）**、严禁系统原生 Emoji、严禁回退成扁平 SaaS 网页卡片 |
+| **2. 3D 场景与着色器组** | 外部 **GPT 6.3 Astra**（主力）+ Blender `bpy` / Godot 3D / GLSL | 按 `ARCH-002 v2.0`《影视级 PBR 3D 资产契约》制作四年代影视级 3D 时代书桌（精细倒角 `.glb` + 1K/2K PBR 材质 + 一镜到底展开大地图与软页翻动骨骼动画）、书桌灯光与四季 Shader（主写 `scripts/blender/`、`godot/assets/models/`、`godot/scenes/desk/`、`godot/shaders/`） | 禁止改 `godot/scripts/core/` 经济公式与 `godot/data/scenarios/` 玩家文案；禁止输出低模粗糙方块、廉价高光塑料感或违背节点命名契约 |
+| **3. 2D 美术与舆图视觉组** | Antigravity（**Gemini 4 Neon** 掌舵）+ 外部 **GPT 6.3 Astra** 同题盲选对照 + 双通道高清管线（Nano Banana 3 / Amux） | 精绘 2K 物理纸面公路舆图与折痕法线、1080p 电影级驻城实景（8–12 套原型）、**严格零白边**人物立绘（方案 A HD-2D 现代高精像素 / 方案 B 厚涂油画肖像框）与器物化实体 UI（主写 `godot/assets/hd/`、`godot/assets/pixel/`、`godot/scenes/map/`、`godot/scenes/town/`） | **严禁拿白底 AI 图硬抠留白边、严禁普通插画缩小冒充像素画（mixels）**、严禁系统原生 Emoji、严禁回退成扁平 SaaS 网页卡片 |
 | **4. 剧情与世界观文案组** | **Gemini 4 Neon**（核心主笔）+ **Gemini 4 Hydrogen**（每次 10–15 条小批次扩写） | 主笔核心人物弧光、NPC 对话、五年纪事、差异化拜年短信、时代新闻与重点城市风物志；严格遵守 `WRITING_BIBLE.md` 与 `GDD-001 v1.3`（2005 出生回望考据视角） | 禁止一口气批量生成上百条同质化文案；**严禁 DeepSeek 参与创作或改写** |
 | **5. 引擎与集成开发组** | **Zcode（DeepSeek-V4.1-Flash）**（异步施工纯引擎/工具/单测）+ **Gemini 4 Hydrogen**（Godot 交互联调与排障） | 按 `BRIEF.md` 平移并维护 `godot/scripts/core/` 纯无头仿真引擎、自动化测试（`godot/tests/`）、地理/内容校验脚本与定稿数据入 JSON、按冻结契约装配各组资产 | **严禁直接撰写或改写玩家可见的剧情/对话/风物/短信文案**；禁止自定美术/玩法公式、禁止合并 `dev`/`main` 或 `git push` |
 | **玩家 & 终审人** | 你本人 | 仅在「派单前」「合入前」两个刹车点看速览与实机截图/试玩拍板，掌握 `dev`/`main` 合并与推送权 | — |

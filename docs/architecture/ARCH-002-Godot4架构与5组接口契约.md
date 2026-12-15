@@ -1,182 +1,119 @@
-# ARCH-002｜《千禧之梦》Godot 4 架构与五组接口契约｜v1.0
+# ARCH-002｜《千禧之梦》Godot 4 架构与五组接口契约｜v2.0
 
-> **生效日期**：2026-12-14（制作人拍板正式由 Web 原型切换至原生 **Godot 4 + 严格强类型 GDScript + Low-Poly 像素贴图 3D 案头 + `640×360` 精绘像素大地图**）。
-> **定位**：与 [AGENTS.md](../../AGENTS.md)（v3.0）及 [ART_BIBLE.md](./ART_BIBLE.md)（v3.0）配套的**技术架构与五组交接总契约**。所有 5 个专业组（含外部 **GPT 6.3 Astra** 3D 组与 **DeepSeek / Zcode** 引擎组）均只通过本文档冻结的目录、文件格式、节点名与 JSON 字段交接，互不越界、互不踩脚。
+> **生效日期**：2026-12-14（经制作人实机验收后升级：保留 Godot 4 与三层交互架构，画质基线全面升级为 **原生 `1920×1080` `Forward+`（Vulkan）影视级 PBR 3D 时代书桌 × 一镜到底展开桌面 2K 精绘纸面大地图 × 1080p 驻城舞台 A/B 人物试片对比**）。
+> **定位**：与 [AGENTS.md](../../AGENTS.md)（v3.1）及 [ART_BIBLE.md](./ART_BIBLE.md)（v4.0）配套的技术架构与五组交接总契约。所有专业组（含外部 **GPT 6.3 Astra** 3D 组/美术盲选组与 **Zcode / DeepSeek-V4.1-Flash** 引擎组）均只通过本文档冻结的目录、文件格式、节点名与 JSON 契约交接。
 
 ---
 
-## 一、核心游戏循环与三层场景状态机
+## 一、核心游戏循环与一镜到底三层状态机
 
-彻底摒弃“网页顶栏 + 固定侧边栏 + 表单弹窗”的后台壳结构，游戏由**三个全屏原生游戏态 + 两个器物覆盖态**驱动：
+游戏彻底摒弃网页后台壳结构，由 **1080p `Forward+` 3D 空间内的一镜到底运镜（书桌 ⇄ 桌面展开大地图 / 账本 / 随身机）** 与 **按需切入的 1080p 全屏驻城舞台** 构成：
 
 ```mermaid
 stateDiagram-v2
-    [*] --> DESK_HUB: 进游戏即坐到 2000 年书桌前
-    DESK_HUB --> GRAND_MAP: 点击桌面折叠地图（俯冲 + 展平动画）
-    DESK_HUB --> LEDGER_BOOK: 点击线装账本（拉近 + 翻页动画）
-    DESK_HUB --> HANDSET_VIEW: 点击桌面随身机（拿起贴近镜头）
+    [*] --> DESK_HUB: 进游戏即坐到 2000 年影视级 3D 书桌前
+    DESK_HUB --> GRAND_MAP: 点击桌面折叠图志（一镜到底：地图在胡桃木桌上展开 + 镜头滑入俯拍微距）
+    DESK_HUB --> LEDGER_BOOK: 点击蓝布线装账本（拉近 + 弧形翻页）
+    DESK_HUB --> HANDSET_VIEW: 点击桌面随身机（平滑抬起对准镜头）
 
-    GRAND_MAP --> DESK_HUB: 休整 / 换幕 / 折起地图回到桌前
-    GRAND_MAP --> TOWN_STAGE: 遇故人 / 触发剧情事件 / 主动点「入城看看」
-    GRAND_MAP --> GRAND_MAP: 高频跑商（紧凑实体货单 + 车辆沿路行进 + 角落精简手机/账本）
+    GRAND_MAP --> DESK_HUB: 点击「折回案头」/ Esc（一镜到底折回书桌）
+    GRAND_MAP --> TOWN_STAGE: 遇故人 / 触发事件 / 点「入城照面」（平滑景深淡入 1080p 驻城舞台）
+    GRAND_MAP --> GRAND_MAP: 在展开的 3D 纸面大地图上直接点城、看货单、驱车行进、切四季
 
-    TOWN_STAGE --> GRAND_MAP: 结束照面 / 离开城景返回大地图
-    LEDGER_BOOK --> DESK_HUB: 合上账本（含五年纪事与时代剪报）
+    TOWN_STAGE --> GRAND_MAP: 结束照面，平滑回到桌上公路图志
+    LEDGER_BOOK --> DESK_HUB: 合上账本
     HANDSET_VIEW --> DESK_HUB: 放下随身机
 ```
-
-### 三层各自承担的游戏体验职责
-
-1. **第一层：`DESK_HUB`（时代之桌 · 第一人称 3D 低模像素空间）**
-   - 承担 **标题入口、休整喘息、跨年代变化感受、五年纪事翻阅、随身机查信**。
-   - 2000 → 2008 → 2013 → 2018 四个阶段，桌子材质、台灯、随身机形态、窗外景色与桌上留存的车票/照片随之演进。
-2. **第二层：`GRAND_MAP`（精绘像素大地图 · 核心跑商主舞台）**
-   - 玩家 70%+ 的买卖与行旅决策在这里完成。
-   - **精绘像素中国山河与公路网**，随 **四季（春/夏/秋/冬）+ 天气（晴/雨/雪/雾）+ 年代基建生长（国道 → 高速 → 高铁）** 实时切换色板、粒子与路网。
-   - 地图内买卖走**轻量实体货单**（快节奏、带彩色像素货品图标与落章反馈），随身机与简版账本以角落小物件随手呼出，不强制切回 3D 书桌。
-3. **第三层：`TOWN_STAGE`（按需切入的驻城视觉小说舞台 · 全屏 2D 像素）**
-   - **绝不在每次常规进城买货时强制弹出**，避免拖慢跑商手感。
-   - 仅在城镇存在 **NPC 照面、剧情事件、或玩家主动点「入城逛逛」** 时切换进入：满屏 **8–12 套区域 × 年代原型像素城景**（县城汽车站、水乡码口、北方厂区、沿海市场、城中村夜市、高铁广场……）+ 动态天气粒子 + 无白框像素半身立绘 + 底部文学像素对白框。
 
 ---
 
 ## 二、Godot 4 工程目录拓扑与五组写入白名单
 
-本机已核验运行环境：`D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64.exe`（及 `_console.exe`）。
+本机核验运行环境：`D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64.exe`（`Vulkan 1.4 · Forward+` 已在 RTX 4060 实测通过）。
 
 ```text
 godot/
-├── project.godot                     # 640×360 viewport 整数缩放 · Nearest 默认过滤 · 严格类型警告
+├── project.godot                     # 1920×1080 Forward+ (Vulkan) · 4×MSAA · Linear 默认过滤
 ├── scripts/
-│   ├── core/                         # 【引擎组】纯确定性无头仿真（100% extends RefCounted，零 Node）
-│   │   ├── rng.gd                    # 可播种确定性 PRNG（对齐 src/engine/rng.ts）
-│   │   ├── dsl_runner.gd             # 统一 ConditionSpec / EffectSpec 执行器
-│   │   ├── calendar.gd               # 压缩历法、四季与年代推进
-│   │   ├── weather.gd                # 气候带天气演进与商机/风险系数
-│   │   ├── market.gd                 # 双层定价、时代曲线、生鲜损耗、内卷（零同城套利）
-│   │   ├── travel.gd                 # 三层吞吐量、基建提速、路线策略与途经点
-│   │   ├── npc_contacts.gd           # 隐性交情、命运分叉、人情牌冷却、拜年短信调度
-│   │   ├── life.gd                   # 100% 可选人生支线（买房/按揭/私家车/伴侣家庭）
-│   │   ├── chronicle.gd              # 五年纪事与二十年终局回望
-│   │   ├── storage.gd                # SAVE_VERSION=4 序列化、校验与降级兜底
-│   │   ├── bot_runner.gd             # 无头启发式压测 Bot
-│   │   └── game_engine.gd            # 统一命令分发门面与细粒度事件总线
-│   ├── autoload/                     # 【总控 / 引擎组】GameSession.gd（薄桥接 + 场景状态机）
-│   └── main.gd                       # 顶层舞台编排器（负责 3D 案头 ⇄ 像素地图 ⇄ 驻城舞台转场）
+│   ├── core/                         # 【引擎组 · DeepSeek】纯确定性无头仿真（100% extends RefCounted，零 Node）
+│   │   ├── rng.gd                    # 可播种确定性 PRNG
+│   │   ├── state_machine.gd          # 三层游戏态流转状态机
+│   │   ├── era_palette.gd            # 跨年代光影关键帧插值
+│   │   ├── geo_index.gd              # 2,030 城地理检索与 haversine 测距
+│   │   └── (待 TASK-20261214-03 补齐其余 10 个核心模块至 100% 对齐 src/engine/)
+│   ├── autoload/                     # 【总控 / 引擎联调组】GameSession.gd（薄桥接 + 思源宋体字体工厂）
+│   └── main.gd                       # 顶层舞台编排器（原生 Forward+ 3D 根视口 + 1080p UI 层）
 ├── scenes/
-│   ├── main.tscn                     # 根舞台（含全屏 640×360 像素后处理与场景容器）
-│   ├── desk/                         # 【3D 场景组】3D 时代书桌场景、运镜控制器、点击拾取
-│   │   ├── desk_hub.tscn
-│   │   └── desk_hub.gd
-│   ├── map/                          # 【2D 像素美术组 + 引擎联调组】精绘像素大地图与跑商货单
-│   │   ├── grand_map.tscn
-│   │   └── grand_map.gd
-│   ├── town/                         # 【2D 像素美术组 + 剧情联调】全屏驻城视觉小说舞台
-│   │   ├── town_stage.tscn
-│   │   └── town_stage.gd
-│   └── ui/                           # 【2D 像素美术组 + 引擎联调组】账本翻页 / 随身机 / 货单覆盖层
-├── shaders/                          # 【3D 组 / 视觉组】pixel_dither.gdshader / map_weather.gdshader
+│   ├── main.tscn
+│   ├── desk/                         # 【3D 场景组 + 总控联调】影视级 3D 书桌、一镜到底运镜、GLB 自动挂载槽
+│   ├── map/                          # 【UI / 地图联调组】透明 1080p 桌面地图 HUD 与实体棉纸货单
+│   └── town/                         # 【美术 / 剧情联调组】1080p 雨夜驻城舞台 + 实时 A/B 人物画风对照台
 ├── assets/
-│   ├── models/                       # 【3D 组 · GPT 6.3 Astra】四年代书桌 .glb 与独立道具 .glb
-│   │   ├── desk_2000/                # 第一幕：2000 钨丝与绿皮书桌包
-│   │   ├── desk_2008/                # 第二幕：2008 烈日租屋书桌包
-│   │   ├── desk_2013/                # 第三幕：2013 商铺办公桌包
-│   │   └── desk_2018/                # 第四幕：2018 雨夜极简桌包
-│   ├── pixel/                        # 【2D 像素美术组】严格整数像素格 PNG（Nearest、零 Mipmap）
-│   │   ├── map/                      # 像素中国山河底图、城镇地标、像素载具精灵
-│   │   ├── items/                    # 16×16 / 24×24 / 32×32 彩色像素货品图标
-│   │   ├── portraits/                # 128×160 高精像素半身立绘（透明底）
-│   │   ├── towns/                    # 640×360 原型驻城像素背景（8–12 套区域×年代）
-│   │   └── ui/                       # 实体货单、车票、印章、九宫格像素框体贴图
-│   ├── fonts/                        # Fusion Pixel 12px 中文点阵字体 + OFL.txt
-│   └── audio/                        # 翻纸、展图、按键滴声、雨声、环境底噪与时代配乐
+│   ├── models/                       # 【3D 组 · GPT 6.3 Astra】四年代影视级 PBR 书桌 .glb 与 2K PBR 贴图
+│   │   └── desk_2000/
+│   │       ├── desk_2000.glb         # 外部 GLB 自动替换插槽（存在即自动接管程序化占位桌）
+│   │       └── pbr/                  # 1K/2K Albedo + Normal + Roughness + Metallic/AO 无损 PNG
+│   ├── hd/                           # 【2D 高清美术组 + GPT 盲选组】1080p/2K 高清资产
+│   │   ├── map/                      # 2K 实体纸面图志底图 + 3×2 折痕法线贴图
+│   │   ├── towns/                    # 1080p 驻城电影级实景背景
+│   │   └── portraits/                # A/B 试片人物（方案 A 零白边 HD-2D 像素 / 方案 B 厚涂肖像框）
+│   ├── pixel/                        # 严格像素规范目录（货品图标或确认后的纯像素精灵，须过 check_pixel_art.py）
+│   └── fonts/                        # 开源字体回退（优先加载系统/打包思源宋体 Noto Serif SC）
 ├── data/
-│   ├── towns-cn.json                 # 2,030 座真实中国城镇地理底库（与 public/data/towns-cn.json 同源）
-│   └── scenarios/                    # 【剧情组写文案 + 引擎组校验入库】纯 JSON 8 大内容槽位
-│       ├── _seed_minimal.json        # 最小 6 城验证剧本
-│       └── cn_2000/                  # 《千禧之梦》中国篇 2000 切片及后续四幕
+│   ├── towns-cn.json                 # 2,030 座真实中国城镇地理底库
+│   └── scenarios/                    # 【剧情组写文案 + 引擎组校验入库】纯 JSON 剧本包
 └── tests/
-    ├── run_tests.gd                  # 无头自动化单测入口（退出码 0/1）
-    └── capture_preview.gd            # 实机视口多状态自动截图脚本（落盘 .local-evidence/）
+    ├── run_tests.gd                  # 无头自动化测试套件
+    └── test_runner.tscn
 ```
 
 ---
 
-## 三、`3D_ASSET_SPEC v1.0`（供 3D 场景组 · GPT 6.3 Astra 严格遵循）
+## 三、`3D_ASSET_SPEC v2.0`（供 3D 场景组 · GPT 6.3 Astra 严格遵循）
 
-为确保外部 **GPT 6.3 Astra** 产出的 Blender Python（`bpy`）脚本或 `.glb` 模型可直接拖入 Godot 4 零修改运行，所有 3D 资产必须严守以下契约：
+> **升级要点**：彻底废止 v1.0 的“低模 64–128 px/m 像素方块”要求，全面转向 **1080p `Forward+` 影视级高精度 PBR 建模 + 真实倒角曲面 + 2K PBR 贴图 + 一镜到底物理展开纸质大地图骨架**。`desk_hub.gd` 已预置零代码自动挂载槽：只要按本规范把成品放至 `godot/assets/models/desk_2000/desk_2000.glb`，启动即自动接管！
 
-### 3.1 坐标系、尺度与桌面基准
-- **单位与朝向**：`1 unit = 1 meter`，glTF 2.0 标准右手系 Y-up，玩家坐在 **`+Z`** 方向面向 **`-Z`** 看向书桌与窗外。
-- **桌面绝对基准面**：书桌台面顶面必须精确对齐 **`Y = 0.000`**；桌面标准尺寸 **`1.60m (X) × 0.86m (Z)`**，中心位于 `(0.0, 0.0, 0.0)`。
-- **低模面数预算**：单张完整时代书桌场景（含全部道具）控制在 **3,000 – 12,000 triangles**；轮廓清晰有手工倒角，禁止高模细分和光滑塑料感。
+### 3.1 坐标系、尺度与影视级几何精度
+- **单位与朝向**：`1 unit = 1 meter`，glTF 2.0 标准右手系 Y-up，玩家坐于 **`+Z`** 面向 **`-Z`** 看向书桌与雨夜窗外。
+- **桌面基准面**：书桌台面顶面精确对齐 **`Y = 0.000`**；标准尺寸 **`1.72m (X) × 0.94m (Z)`**，中心 `(0.0, 0.0, 0.0)`。
+- **影视级面数预算**：单张完整 2000 时代书桌场景控制在 **25,000 – 80,000 triangles**（所有硬边必须带真实物理倒角 Bevel + 平滑法线/加权法线 Weighted Normals，曲面如绿罩台灯、搪瓷缸、钢笔、黄铜旋钮 ≥ 32–48 段平滑细分，杜绝任何锯齿多边形棱角）。
 
-### 3.2 必须保留的固定节点名与相机锚点（四年代一致）
+### 3.2 必须保留的固定节点名与相机锚点（一字不差）
 
-无论 `desk_2000.glb` 还是 `desk_2018.glb`，代码通过固定节点名绑定交互与运镜，**严禁随意改名**：
-
-| 节点名（glTF Empty / Mesh） | 角色与默认位置参考 | 必需动画片段名（`AnimationPlayer`） |
+| 节点名（glTF Empty / Mesh） | 位置参考与造型要求 | 必需 `AnimationPlayer` 动画片段名 |
 | --- | --- | --- |
-| `DeskEnvironment` | 桌体、背景墙、窗框、时代杂物（不可点或轻点反馈） | `ambient_idle`（可选） |
-| `Prop_MapFolded` | 桌心折叠公路地图（默认 `X: 0.00, Z: 0.04`） | `map_idle`, `map_hover`, `unfold_map`, `fold_map` |
-| `Prop_LedgerBook` | 桌左线装账本/皮面账册（默认 `X: -0.44, Z: 0.08`） | `ledger_idle`, `ledger_hover`, `open_ledger`, `flip_next`, `flip_prev`, `close_ledger` |
-| `Prop_PhoneHandset` | 桌右随身机（2000 诺基亚直板 → 2018 全面屏，`X: 0.45, Z: 0.12`） | `phone_idle`, `phone_hover`, `pickup_phone`, `putdown_phone` |
-| `Prop_DeskLamp` | 左后方台灯（`X: -0.52, Z: -0.26`），含发光灯泡子网格 `LampBulb` | `lamp_toggle`（可选） |
-| `Prop_EnamelMug` | 右后方水杯/茶具（`X: 0.38, Z: -0.20`），附热气锚点 `Anchor_Steam` | — |
-| `Cam_DeskIdle` | 默认坐姿俯视视角（约 `(0.0, 0.72, 0.78)` 看向 `(0.0, 0.02, -0.02)`，FOV `36°–42°`） | — |
-| `Cam_MapFocus` | 展开地图正上方略斜俯拍锚点 | — |
-| `Cam_LedgerFocus` | 翻开账本双页阅读特写锚点 | — |
-| `Cam_PhoneFocus` | 拿起随身机正面阅读特写锚点 | — |
+| `DeskEnvironment` | 做旧胡桃木抽屉书桌（含黄铜拉手、木纹接缝、桌角包边）、暗绿皮革/毛毡桌垫、老式木框玻璃窗与窗台、背景墙 | `ambient_idle`（可选） |
+| `Prop_MapFolded` | 桌心（`X: 0.02, Z: 0.045`），折叠态 `0.24m × 0.31m`；**展开态必须平滑舒展为 `0.92m × 0.5175m`（严格 16:9，带 3×2 折痕微拱起伏与骨骼权重）** | `map_idle`, `unfold_map`（0.75s）, `fold_map`（0.65s） |
+| `Prop_LedgerBook` | 桌左（`X: -0.49, Z: 0.085`, `rotY: +10°`），蓝靛织布线装账本（可见四眼装订线、圆弧书脊、垂落红丝带书签、微弧纸页骨骼） | `ledger_idle`, `open_ledger`（0.65s）, `flip_next`（0.45s）, `flip_prev`（0.45s）, `close_ledger` |
+| `Prop_PhoneHandset` | 桌右（`X: 0.50, Z: 0.13`, `rotY: -16°`），2000 年经典炭灰直板天线机（独立浮雕橡胶数字键、银色听筒框、内凹液晶屏面片） | `phone_idle`, `pickup_phone`（0.50s）, `putdown_phone` |
+| `Prop_DeskLamp` | 左后（`X: -0.58, Z: -0.26`），铸铁黄铜加重底座 + 可调关节黄铜臂 + **经典绿玻璃罩（透光薄壳、关闭阴影投射以免遮挡主光）** + 钨丝灯泡 `LampBulb` + 拉绳开关 | `lamp_toggle`（可选） |
+| `Prop_EnamelMug` | 右后（`X: 0.45, Z: -0.22`），卷边蓝沿白搪瓷缸（边缘细微掉瓷、内壁深色茶水面、自然弧度握把 + 热气锚点 `Anchor_Steam`） | — |
+| `EraClutter` | 英雄风格绿杆金环钢笔、2000 年浙江省客运车票、黄铜镇纸或老式撕页台历 | — |
+| `Cam_DeskIdle` | 坐姿电影主镜头锚点：约 `(0.0, 0.66, 0.88)` 看向 `(0.0, 0.07, -0.08)`，FOV `40°` | — |
+| `Cam_MapFocus` | **一镜到底展开地图俯拍锚点**：`(0.02, 0.74, 0.15)` 看向 `(0.02, 0.015, 0.045)`，完整框住 `0.92m × 0.5175m` 展开地图并保留周围木桌与器物边角 | — |
+| `Cam_LedgerFocus` | 账本双页阅读特写锚点：约 `(-0.56, 0.56, 0.30)` 看向 `(-0.57, 0.02, 0.085)`，双页完整不裁边 | — |
+| `Cam_PhoneFocus` | 随身机阅读特写锚点：约 `(0.32, 0.39, 0.50)` 看向 `(0.22, 0.30, 0.24)` | — |
 
-### 3.3 像素化 3D 贴图与动态 `SubViewport` 材质槽位
-- **像素密度一致（Texel Density）**：相邻桌面道具统一在 **`64 px/m` – `128 px/m`**，严禁一个物体高清写实贴图、旁边物体低清像素贴图。
-- **采样与材质**：所有贴图使用 2 的幂尺寸（`64×64` / `128×128` / `256×256`）无损 PNG，Godot 导入强制 **`Nearest` 过滤、关闭 Mipmap**；粗糙度（Roughness）木/纸类 `0.80–0.96`，塑料/搪瓷 `0.40–0.60`，严禁镜面金属感。
-- **三个预留动态贴图材质名**（UV 铺满 `0..1`，供 Godot `SubViewport` 实时写入中文像素内容）：
-  - `Mat_PhoneScreen`：随身机液晶屏（`96×128` 或 `120×160` 绿屏/彩屏实时渲染）
-  - `Mat_LedgerLeftPage` & `Mat_LedgerRightPage`：账本展开后的左右双页（`220×280` 实时渲染中文点阵账目与五年纪事）
-  - `Mat_MapPreview`：折叠地图正面与展开后的内页纹理槽
+### 3.3 2K PBR 材质体系与 4 个动态 `SubViewport` 材质槽位
+- **PBR 贴图规范**：木桌/皮革/布纹/纸张/黄铜/塑料均配完整 **1024px–2048px** 线性空间 PBR 贴图集（Albedo、Tangent-Space Normal、ORM / Roughness+Metallic+AO），严禁单一纯色无肌理塑料感；纸面漫反射反照率压在 `0.72–0.80`（粗糙度 `0.90–0.96`），防止在 `Forward+` ACES 暖光下过曝。
+- **四个预留动态材质名**（UV 铺满 `0..1` 正向无镜像，Godot `desk_hub.gd` 启动自动绑定实时画面）：
+  - `Mat_MapPreview`：**展开后 `0.92m × 0.5175m` 地图内页**（Godot 实时写入 2K 浙皖赣图志 + 矢量路网 + 移动车辆，并叠加纸面折痕法线！）
+  - `Mat_LedgerLeftPage` & `Mat_LedgerRightPage`：账本翻开后的左右活页（Godot 实时写入 `512×640` 思源宋体账目与五年纪事）
+  - `Mat_PhoneScreen`：随身机液晶屏（Godot 实时写入 `240×256` 背光绿屏短信）
 
 ---
 
-## 四、纯无头引擎平移对照表（供引擎开发组 · DeepSeek / Zcode）
+## 四、纯无头引擎平移对照表（供引擎组 · Zcode / DeepSeek-V4.1-Flash）
 
-原 `src/engine/` 12 个 TypeScript 模块与 129 条用例是已经过验证的算法正本。引擎组按以下一对一契约平移至 `godot/scripts/core/`：
-
-| 原 TS 正本（`src/engine/`） | Godot 4 目标（`godot/scripts/core/`） | 核心不可变约束 |
-| --- | --- | --- |
-| `rng.ts` | `rng.gd` | 同类确定性种子算法，禁止调用全局未播种 `randf()` |
-| `dslRunner.ts` | `dsl_runner.gd` | 完整支持 `ConditionSpec` / `EffectSpec`，零硬编码特例 |
-| `calendar.ts` | `calendar.gd` | 终点收口不重复触发月结/换季/拜年；后期 NPC 依 `introYear` 幂等解锁 |
-| `weather.ts` | `weather.gd` | 气候带 × 季节演进 + 商机/路险系数 |
-| `market.ts` | `market.gd` | 零同城套利；未访（`fog`）城镇对外查询绝不泄价；生鲜归零移除 |
-| `travel.ts` | `travel.gd` | haversine 测距、三层吞吐量、基建提速与途经节点 |
-| `npcContacts.ts` | `npc_contacts.gd` | 隐性交情 4 档（UI 零透出数值）、每年差异化拜年短信不重复 |
-| `life.ts` | `life.gd` | 100% 可选零强制；按揭先息后本、净值口径与原版一致 |
-| `chronicle.ts` | `chronicle.gd` | 五年纪事按交情知晓度分级生成 |
-| `storage.ts` | `storage.gd` | `SAVE_VERSION = 4`、版本校验前置、坏档优雅兜底 |
-| `botRunner.ts` | `bot_runner.gd` | 20 组种子全程不碰 `lifeTracks` 仍稳定完赛 2000→2005 |
-| `index.ts` | `game_engine.gd` | 纯命令分发门面 + 回调订阅机制，`extends RefCounted` |
+原 `src/engine/` 12 个 TypeScript 模块与 129 条用例保持为算法正本；引擎组按 1-to-1 契约平移至 `godot/scripts/core/`（全部 `extends RefCounted`，零 Godot 节点、零场景引用、**严禁撰写或改写玩家可见文案**）。详细清单见 [TASK-20261214-03 BRIEF.md](../tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md)。
 
 ---
 
 ## 五、全仓自动化门禁命令
 
-1. **仓级静态纯度与安全门禁（全组必跑）**：
-   ```powershell
-   node scripts/check_repo.mjs
-   ```
-   校验项：`godot/scripts/core/` 零 Godot 节点树/剧本硬编码、`src/engine/` 纯净、`towns-cn.json`（≥2,000 城）、资产体积、零泄露凭证。
-2. **像素资产防伪像素门禁（2D/3D 涉及贴图必跑）**：
-   ```powershell
-   python scripts/check_pixel_art.py
-   ```
-   校验 `godot/assets/pixel/` 下的 PNG 尺寸、体积与透明度/色数合规。
-3. **Godot 4 无头自动化测试（涉及 `godot/` 代码/数据必跑）**：
-   ```powershell
-   & 'D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot res://tests/test_runner.tscn
-   ```
-4. **Godot 4 实机多状态截图验收（涉及 3D 书桌/地图/UI/Shader 必跑）**：
-   ```powershell
-   & 'D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64_console.exe' --path godot -- --capture-preview
-   ```
-   自动输出 3D 书桌态、账本翻开态、精绘像素大地图态、随身机特写态至 `.local-evidence/godot-preview/`，由总控肉眼审图验收。
+1. 静态纯度与安全门禁：`node scripts/check_repo.mjs`
+2. 像素目录防伪像素门禁：`python scripts/check_pixel_art.py`
+3. Godot 4 无头自动化测试：
+   `& 'D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot res://tests/test_runner.tscn`
+4. Godot 4 `Forward+` 1080p 实机 7 态截图验收：
+   `& 'D:\Gamecode\_tools\Godot\Godot_v4.7.2-stable_win64_console.exe' --path godot --borderless --resolution 1920x1080 -- --capture-preview`

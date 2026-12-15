@@ -5,57 +5,59 @@ signal mode_changed(new_mode: GameModeStateMachine.Mode)
 signal era_changed(year: int, era_info: Dictionary)
 signal season_changed(season_idx: int)
 signal state_updated()
+signal town_selected(town_key: String, screen_norm_x: float)
+signal request_travel_visual(from_key: String, to_key: String, days_spent: int)
 
 const ERA_KEYFRAMES: Array = [
 	{
 		"year": 2000,
 		"label": "2000 · 钨丝与绿皮",
-		"lamp_color": Color(1.0, 0.76, 0.45, 1.0),
-		"lamp_energy": 0.95,
-		"ambient_color": Color(0.14, 0.19, 0.24, 1.0),
+		"lamp_color": Color(1.0, 0.78, 0.48, 1.0),
+		"lamp_energy": 1.65,
+		"ambient_color": Color(0.14, 0.20, 0.27, 1.0),
 		"ambient_energy": 0.34,
-		"window_sky": Color(0.11, 0.18, 0.25, 1.0),
+		"window_sky": Color(0.08, 0.14, 0.22, 1.0),
 		"era_tint": Color(1.02, 0.98, 0.91, 1.0),
-		"shade_color": Color(0.16, 0.36, 0.29, 1.0),
+		"shade_color": Color(0.08, 0.34, 0.22, 1.0),
 		"phone_label": "移动梦网 · 2000.01",
 		"phone_sms": "强哥: 义乌老摊位压了一批小百货，价钱松动，过路来车站门口找我。",
 	},
 	{
 		"year": 2008,
 		"label": "2008 · 烈日与脚手架",
-		"lamp_color": Color(1.0, 0.87, 0.66, 1.0),
-		"lamp_energy": 0.90,
-		"ambient_color": Color(0.24, 0.23, 0.20, 1.0),
-		"ambient_energy": 0.46,
-		"window_sky": Color(0.42, 0.46, 0.48, 1.0),
+		"lamp_color": Color(1.0, 0.89, 0.70, 1.0),
+		"lamp_energy": 1.55,
+		"ambient_color": Color(0.28, 0.26, 0.22, 1.0),
+		"ambient_energy": 0.48,
+		"window_sky": Color(0.36, 0.42, 0.46, 1.0),
 		"era_tint": Color(1.04, 1.00, 0.94, 1.0),
-		"shade_color": Color(0.22, 0.38, 0.52, 1.0),
+		"shade_color": Color(0.16, 0.36, 0.50, 1.0),
 		"phone_label": "彩屏塞班 · 2008.07",
 		"phone_sms": "苏晓岚: 省道扩建绕行了，去景德镇改走新高速，早晚温差大别贪黑。",
 	},
 	{
 		"year": 2013,
 		"label": "2013 · 晚霞与初提速",
-		"lamp_color": Color(0.95, 0.90, 0.84, 1.0),
-		"lamp_energy": 0.88,
-		"ambient_color": Color(0.19, 0.21, 0.25, 1.0),
-		"ambient_energy": 0.42,
-		"window_sky": Color(0.38, 0.25, 0.26, 1.0),
+		"lamp_color": Color(0.96, 0.89, 0.80, 1.0),
+		"lamp_energy": 1.50,
+		"ambient_color": Color(0.22, 0.20, 0.25, 1.0),
+		"ambient_energy": 0.44,
+		"window_sky": Color(0.34, 0.20, 0.23, 1.0),
 		"era_tint": Color(0.98, 0.99, 1.02, 1.0),
-		"shade_color": Color(0.20, 0.40, 0.42, 1.0),
+		"shade_color": Color(0.18, 0.38, 0.40, 1.0),
 		"phone_label": "3G 触屏 · 2013.10",
 		"phone_sms": "阿凯: 杭长线快通了，以前跑两天的瓷器，明年半天就能到省城。",
 	},
 	{
 		"year": 2018,
 		"label": "2018 · 灰白玻璃与回望",
-		"lamp_color": Color(0.82, 0.91, 1.0, 1.0),
-		"lamp_energy": 0.88,
-		"ambient_color": Color(0.14, 0.19, 0.25, 1.0),
-		"ambient_energy": 0.40,
-		"window_sky": Color(0.12, 0.17, 0.24, 1.0),
+		"lamp_color": Color(0.80, 0.90, 1.0, 1.0),
+		"lamp_energy": 1.55,
+		"ambient_color": Color(0.12, 0.18, 0.26, 1.0),
+		"ambient_energy": 0.38,
+		"window_sky": Color(0.08, 0.13, 0.22, 1.0),
 		"era_tint": Color(0.93, 0.97, 1.03, 1.0),
-		"shade_color": Color(0.24, 0.28, 0.34, 1.0),
+		"shade_color": Color(0.24, 0.29, 0.36, 1.0),
 		"phone_label": "4G 全屏 · 2018.11",
 		"phone_sms": "强哥: 老汽车站上个月拆了。那本蓝皮账本你还留着吗？",
 	},
@@ -119,6 +121,41 @@ var ledger_entries: Array = [
 	"正月十二 · 强哥传话：雨夜客站门口留了半车拼货位。",
 	"未访城镇牌价按规矩不提前透底，跑到了才算真数。",
 ]
+
+var _serif_font_cache: Font
+var _sans_font_cache: Font
+
+
+func get_serif_font() -> Font:
+	if _serif_font_cache != null:
+		return _serif_font_cache
+	var sf: SystemFont = SystemFont.new()
+	sf.font_names = PackedStringArray(["Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", "FangSong", "Microsoft YaHei"])
+	sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	sf.oversampling = 2.0
+	_serif_font_cache = sf
+	return _serif_font_cache
+
+
+func get_sans_font() -> Font:
+	if _sans_font_cache != null:
+		return _sans_font_cache
+	var sf: SystemFont = SystemFont.new()
+	sf.font_names = PackedStringArray(["Noto Sans SC", "Microsoft YaHei", "DengXian", "SimHei"])
+	sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	sf.oversampling = 2.0
+	_sans_font_cache = sf
+	return _sans_font_cache
+
+
+func select_town(town_key: String, screen_norm_x: float = 0.5) -> void:
+	town_selected.emit(town_key, screen_norm_x)
+
+
+func start_travel(target_key: String, days_spent: int) -> void:
+	request_travel_visual.emit(current_town_key, target_key, days_spent)
 
 
 func _ready() -> void:

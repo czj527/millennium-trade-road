@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-14｜v4.0 影视级 `Forward+` 3D 书桌、一镜到底 2K 纸面地图、零白边 A/B 试片与派单中心（待你验收）
+- **对应任务**：`TASK-20261214-01`（继续线性堆叠于 `feat/godot4-pixel3d-foundation`，未合入 `dev`，未推送；原 Web `src/engine/` 与 `src/types/` 仍零改动）；同步备齐 `TASK-20261214-02`（v2.0 GPT 3D 书桌）、`TASK-20261214-04`（GPT 人物同题盲选）与 `TASK-20261214-03`（DeepSeek 引擎平移）三张外部派单。
+- **主要变化**：响应制作人实机试玩反馈，彻底废弃粗颗粒 `640×360` 强制像素化与白底硬抠图，升级 Godot 4.7.2 为原生 **`1920×1080 Forward+`（Vulkan 1.4 · 4×MSAA · ACES Filmic · SSAO/SSIL · 思源宋体）**；重做 2K 胡桃木 PBR 纹理与可挂载 `.glb` 槽位的 3D 书桌，实现「点击案头折图 → 镜头一镜到底滑入桌面上展开的 2K 物理折痕大地图（实景活页账本/茶杯/绿屏机环伺边缘，保留迷雾与零套利货单）」；在 1080p 雨夜车站驻城舞台内建成可按 `Tab` 实时切换的 **零白边 A/B 人物试片对照**（方案 A 洋红键控净边 HD-2D 现代高精像素 vs 方案 B 深胡桃木铜框厚涂油画肖像）；将 `AGENTS.md` / `ART_BIBLE.md` / `ARCH-002` 全面升级为 v3.1 / v4.0 / v2.0，并在 [docs/ledger.html](./ledger.html) 新增统一 **「派单中心」** 页签供制作人一键复制三张外部 Agent 工单与切分支命令。
+- **门禁与状态**：`check_repo` PASS、`check_pixel_art` PASS、Godot 4.7.2 无头测试 **27/27 全绿**、RTX 4060 `Forward+` 实机 `--capture-preview` 输出 7 张 1080p 渲染图并完成二次曝光/构图校准、`pnpm run check` **129/129 全绿**、看板与派单中心经浏览器实测通过；归入 **`待你验收`**，待制作人实机试玩拍板 A/B 画风并派发外部工单。
+
+---
+
 ## 2026-12-14｜Godot 4 像素低模 3D 底座与五组规范落地（可实机运行 · 待你验收）
 - **对应任务**：`TASK-20261214-01`（分支 `feat/godot4-pixel3d-foundation`，基于 `feat/literary-shell-v2 @ f774075` 线性切出；未合入 `dev`，未推送；原 Web `src/engine/` 与 `src/types/` 零改动留作对照正本）。
 - **主要变化**：按制作人拍板正式切换原生 **Godot 4.7.2（严格强类型 GDScript）+ Low-Poly 像素贴图 3D 时代书桌 + `640×360` 精绘像素大地图 + `Fusion Pixel 12px` 中文点阵字体**；升级 `AGENTS.md`（v3.0 五组专业分工）、新增 `ARCH-002-Godot4架构与5组接口契约.md`（含 `3D_ASSET_SPEC v1.0` 与 12 模块平移表）与 `ART_BIBLE.md`（v3.0 像素去伪像素管线）；备齐 **3D 组（GPT 6.3 Astra）`TASK-20261214-02`** 与 **引擎组（DeepSeek）`TASK-20261214-03`** 两张首单 `BRIEF.md` 及派单模板；交付完整可双击运行的 `godot/` 垂直原型（2000–2018 3D 书桌、3D 展图/翻活页账本/拿绿屏机、浙皖赣 10 真城四季像素大地图与像素面包车、全屏雨夜车站像素 VN 舞台）与 `check_pixel_art.py`。

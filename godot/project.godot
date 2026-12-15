@@ -11,9 +11,9 @@ config_version=5
 [application]
 
 config/name="千禧之梦（暂定）"
-config/description="以经商奔波为驱动的 2000-2020 文学性年代群像独立游戏（Godot 4 低模像素3D + 精绘像素大地图）"
+config/description="以经商奔波为驱动的 2000-2020 文学性年代群像独立游戏（Godot 4 Forward+ 影视级 3D 时代案头 × 一镜到底高清纸面舆图）"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
 
@@ -21,23 +21,19 @@ GameSession="*res://scripts/autoload/game_session.gd"
 
 [display]
 
-window/size/viewport_width=640
-window/size/viewport_height=360
+window/size/viewport_width=1920
+window/size/viewport_height=1080
 window/size/window_width_override=1280
 window/size/window_height_override=720
-window/stretch/mode="viewport"
-window/stretch/aspect="keep"
-window/stretch/scale_mode="integer"
-
-[gui]
-
-theme/custom_font="res://assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_2d=0
-anti_aliasing/quality/msaa_3d=0
-environment/defaults/default_clear_color=Color(0.086, 0.082, 0.098, 1)
+textures/canvas_textures/default_texture_filter=1
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="forward_plus"
+anti_aliasing/quality/msaa_2d=1
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/screen_space_aa=1
+environment/defaults/default_clear_color=Color(0.055, 0.058, 0.068, 1)

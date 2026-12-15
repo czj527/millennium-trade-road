@@ -484,14 +484,14 @@
       color: #faf9f5;
     }
 
-    .btn-primary:hover { filter: brightness(1.08); background-color: var(--railway); }
+    .btn-primary:not([data-copied]):not([data-failed]):hover { filter: brightness(1.08); background-color: var(--railway); }
 
-    :root:has(> head > meta[name="color-scheme"][content="dark"]) .btn-primary {
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .btn-primary:not([data-copied]):not([data-failed]) {
       color: #101614;
     }
 
     @media (prefers-color-scheme: dark) {
-      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .btn-primary {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .btn-primary:not([data-copied]):not([data-failed]) {
         color: #101614;
       }
     }
@@ -1384,11 +1384,207 @@
       }
     }
 
+    /* 派单中心（多 Agent 统一复制工单） */
+    .dispatch-intro {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      margin-block-end: 1.15rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .dispatch-intro strong { color: var(--text); }
+
+    .dispatch-stack {
+      display: grid;
+      gap: 1.2rem;
+    }
+
+    .dispatch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.35rem;
+      display: grid;
+      gap: 0.9rem;
+    }
+
+    .dispatch-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.85rem;
+    }
+
+    .dispatch-card h2 {
+      margin: 0.3rem 0 0.25rem;
+      font-size: 1.12rem;
+      line-height: 1.35;
+    }
+
+    .dispatch-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .agent-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.16rem 0.55rem;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: var(--highway-bg);
+      color: var(--highway);
+      border: 1px solid var(--border);
+    }
+
+    .agent-pill.is-gpt {
+      background: var(--railway-bg);
+      color: var(--railway);
+    }
+
+    .agent-pill.is-deepseek {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    .dispatch-summary {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .dispatch-rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .dispatch-rule-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.7rem 0.9rem;
+      font-size: 0.83rem;
+      line-height: 1.5;
+    }
+
+    .dispatch-rule-box h3 {
+      margin: 0 0 0.3rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .dispatch-rule-box code {
+      font-size: 0.8rem;
+      word-break: break-all;
+    }
+
+    .dispatch-block {
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .dispatch-block-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .dispatch-pre {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+      font-size: 0.82rem;
+      line-height: 1.62;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-block-size: 19rem;
+      overflow: auto;
+    }
+
+    .dispatch-pre.is-cmd {
+      max-block-size: 6rem;
+      padding: 0.65rem 0.9rem;
+    }
+
+    /* Declarative copy-button + sibling live-region status bubble */
+    .copy-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .copy-button {
+      min-inline-size: 24px;
+      min-block-size: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .copy-button .copy-icon-done { display: none; }
+    .copy-button[data-copied] .copy-icon-idle { display: none; }
+    .copy-button[data-copied] .copy-icon-done { display: inline; }
+    .copy-button[data-copied] {
+      border-color: var(--railway);
+      color: var(--railway);
+      background: var(--railway-bg);
+    }
+    .copy-button[data-failed] {
+      border-color: var(--brick);
+      color: var(--brick);
+      background: var(--brick-bg);
+    }
+
+    .copy-tip {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--railway);
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      pointer-events: none;
+    }
+
+    .copy-button[data-copied] + .copy-tip { opacity: 1; color: var(--railway); }
+    .copy-button[data-failed] + .copy-tip { opacity: 1; color: var(--brick); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .copy-tip { transition: none; }
+    }
+
     /* 响应式 */
     @media (max-width: 1120px) {
       .kanban-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .reminder-grid { grid-template-columns: 1fr; }
+      .dispatch-rules-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 820px) {
@@ -1453,6 +1649,10 @@
             <span>待你验收</span>
             <span class="tab-count" id="countInbox">0</span>
           </button>
+          <button type="button" role="tab" id="tab-dispatch" aria-selected="false">
+            <span>派单中心</span>
+            <span class="tab-count" id="countDispatch">0</span>
+          </button>
           <button type="button" role="tab" id="tab-board" aria-selected="false">
             <span>滚动看板</span>
             <span class="tab-count" id="countBoard">0</span>
@@ -1495,6 +1695,18 @@
             <p>现在无需为了它们停下脚步，记在这里防止后期遗忘。</p>
             <ul class="reminder-grid" id="reminderGrid"></ul>
           </section>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-dispatch" aria-labelledby="tab-dispatch" hidden="until-found">
+        <div class="tabpanel-inner">
+          <div class="dispatch-intro">
+            <div>
+              <strong>多 Agent 统一派单中心：</strong>所有给外部专业组（<strong>GPT 6.3 Astra</strong> 3D/美术盲选、<strong>Zcode / DeepSeek</strong> 引擎平移）的工单都集中在这里。先在本地终端切出对应分支，再点对应卡片上的<strong>「一键复制完整派单指令」</strong>直接发给目标 Agent 即可。
+            </div>
+            <span class="chip">本机启动 Godot 4.7.2 原型：<code>Godot_v4.7.2-stable_win64.exe --path D:\millennium-trade-road\godot</code></span>
+          </div>
+          <div class="dispatch-stack" id="dispatchStack"></div>
         </div>
       </div>
 
@@ -1640,18 +1852,68 @@
   -->
   <script id="task-ledger-data" type="application/json">
   {
-    "updatedAt": "2026-12-14 17:06 +08:00",
+    "updatedAt": "2026-12-14 22:55 +08:00",
     "project": {
       "title": "《千禧之梦》制作人总控看板",
       "codename": "暂定名 · 仓名 millennium-trade-road",
       "mainRef": "v0.1.0-docs (50f1cbf)",
-      "devRef": "dev (6ecc605) · 当前分支 feat/godot4-pixel3d-foundation（Godot 4 像素 3D）"
+      "devRef": "dev (6ecc605) · 当前分支 feat/godot4-pixel3d-foundation（Godot 4 Forward+ 1080p 影视级底座）"
     },
     "phases": [
-      { "code": "PHASE 01", "name": "Godot 4 像素 3D 底座与五组规范", "note": "当前专注：3D 时代书桌、精绘像素大地图、驻城舞台与五组契约", "state": "current" },
+      { "code": "PHASE 01", "name": "Godot 4 Forward+ 1080p 影视级底座与派单中心", "note": "当前专注：影视级 PBR 3D 书桌、一镜到底 2K 纸面大地图、A/B 零白边人物定调与多 Agent 并行派单", "state": "current" },
       { "code": "PHASE 02", "name": "极致小切片（验灵魂）", "note": "2000 年约 8–10 座真城 × 2 位立体人物 × 四季与过年", "state": "later" },
       { "code": "PHASE 03", "name": "第一幕与时代年表填充", "note": "2000–2005 完整内容、文化风潮与风物志", "state": "later" },
-      { "code": "PHASE 04", "name": "跨二十年扩展与打磨", "note": "2006–2020 三幕滤镜、时代巨变与长线抛光", "state": "later" }
+      { "code": "PHASE 04", "name": "跨二十年扩展与打磨", "note": "2006–2020 三幕光影、时代巨变与长线抛光", "state": "later" }
+    ],
+    "dispatchBriefs": [
+      {
+        "id": "TASK-20261214-02",
+        "orderNo": "工单 01",
+        "title": "2000 年影视级 PBR 3D 时代书桌 .glb + 一镜到底展开大地图骨架（v2.0）",
+        "agent": "GPT 6.3 Astra",
+        "agentKind": "gpt",
+        "group": "2. 3D 场景与着色器组",
+        "priority": "最高优先级 · 核心视觉升级",
+        "branch": "feat/godot4-3d-desk-2000",
+        "briefPath": "docs/tasks/TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md",
+        "summary": "废止旧版低模像素 3D 方案，升级为面向 1920×1080 Godot 4 Forward+（ACES Filmic + SSAO/SSIL）的影视级高精度 PBR 书桌（25k–80k tris、真实倒角与光滑细分、1K/2K PBR 贴图集、带 3×2 骨骼折痕展开至 0.92m×0.5175m 承接一镜到底俯拍的大地图、带弧形软页翻动骨骼的蓝布线装账本与立体按键 2000 直板机）。desk_hub.gd 已预置零代码自动挂载槽。",
+        "deliverables": "scripts/blender/build_desk_2000.py（可一键复现 Blender 4.x bpy 脚本） + godot/assets/models/desk_2000/desk_2000.glb（含打包 PBR 贴图，放入即自动接管占位桌） + REPORT.md",
+        "redlines": "严禁输出粗糙低模方块或光滑塑料 PBR；纸面反照率压在 0.72–0.80 防过曝；节点名/相机锚点/动画名/4 个 SubViewport 材质槽必须与 ARCH-002 v2.0 一字不差；严禁触碰 godot/scripts/core/、godot/data/、src/ 与文案；严禁 merge dev/main 或 git push。",
+        "branchCmd": "git -C D:/millennium-trade-road switch -c feat/godot4-3d-desk-2000 feat/godot4-pixel3d-foundation",
+        "prompt": "请先阅读根目录 AGENTS.md（v3.1）、docs/architecture/ARCH-002-Godot4架构与5组接口契约.md（v2.0，重点 §3 3D_ASSET_SPEC v2.0）与 docs/architecture/ART_BIBLE.md（v4.0），再严格按 docs/tasks/TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md 在分支 feat/godot4-3d-desk-2000 上实施。\n\n【核心视觉标准（已废止旧版低模像素 3D）】\n1. 目标是 1920×1080 Godot 4.7.2 Forward+（Vulkan · ACES Filmic · SSAO/SSIL）影视级 PBR 3D 时代书桌（25,000–80,000 tris）：老式胡桃木抽屉桌、暗绿台垫、带关节旋钮与拉绳的绿玻璃罩黄铜银行家台灯、木框雨夜窗、带 3×2 折痕展开骨骼的中国公路图志（展开严格 0.92m × 0.5175m 承接一镜到底俯拍）、带四眼线装与弧形软页骨骼的蓝布《行商手记》、立体按键 2000 炭灰直板天线机、卷边微掉瓷搪瓷缸、英雄绿杆金环钢笔与车票。\n2. 所有硬边必须带真实物理倒角（Bevel）+ 加权平滑法线，曲面 ≥ 32–48 段细分；配 1K/2K PBR 贴图集（Albedo/Normal/Roughness/Metallic/AO），纸面反照率控制在 0.72–0.80 避免过曝，严禁低模像素块感或廉价光滑塑料感。\n3. 严格保留 ARCH-002 v2.0 §3.2 全部节点名（DeskEnvironment / Prop_MapFolded / Prop_LedgerBook / Prop_PhoneHandset / Prop_DeskLamp[含LampBulb] / Prop_EnamelMug[含Anchor_Steam] / EraClutter）、相机锚点（Cam_DeskIdle / Cam_MapFocus / Cam_LedgerFocus / Cam_PhoneFocus）、AnimationPlayer 动画名（unfold_map / fold_map / open_ledger / flip_next / flip_prev / close_ledger / pickup_phone / putdown_phone）以及 4 个动态 SubViewport 材质名（Mat_MapPreview / Mat_LedgerLeftPage / Mat_LedgerRightPage / Mat_PhoneScreen，UV 正向铺满 0..1）。\n4. 双产物交付：完整无头可复现 scripts/blender/build_desk_2000.py + 已打包贴图导出的 godot/assets/models/desk_2000/desk_2000.glb（若你当前环境无 Blender，则写清零外部依赖的一键导出脚本并在 REPORT.md 标明）。\n5. 严禁修改 godot/scripts/core/、godot/data/、godot/scenes/map/、godot/scenes/town/、src/ 与玩家可见文案；遇规格歧义立刻停手写入 REPORT.md 的 BLOCKERS；完成后跑通 node scripts/check_repo.mjs、Godot 4.7.2 无头测试与 --capture-preview 实机截图；严禁合并 dev/main 或 git push。"
+      },
+      {
+        "id": "TASK-20261214-04",
+        "orderNo": "工单 02",
+        "title": "人物美术同题盲选对照：2000 年「强哥」高精现代像素 vs 高精厚涂立绘",
+        "agent": "GPT 6.3 Astra",
+        "agentKind": "gpt",
+        "group": "3. 2D 美术盲选对照",
+        "priority": "高优先级 · 可与工单 01 并行",
+        "branch": "feat/godot4-art-probe-gpt",
+        "briefPath": "docs/tasks/TASK-20261214-04-character-art-probe-gpt/BRIEF.md",
+        "summary": "由 GPT 6.3 Astra 按同一角色设定（「强哥」，2000 年 32 岁浙皖赣小城五金/货运老哥，做旧军绿帆布夹克内搭浅色翻领衫）产出风格 A（HD-2D 现代高精像素透明立绘）与风格 B（去 AI 网红感的高精厚涂油画/精绘肖像），与我方已落地的 1080p A/B 试片同台盲选，谁惊艳用谁。",
+        "deliverables": "godot/assets/hd/portraits/gpt_probe_qiang_2000_hd2d_a.png（220–260px 透明零白边像素 PNG） + godot/assets/hd/portraits/gpt_probe_qiang_2000_style_b.png（768×768 或 1024×1024 无边框精绘 PNG） + REPORT.md",
+        "redlines": "严禁拿普通高分插画直接缩小假装像素画；严禁边缘残留白边/灰边/紫边；严禁生成任何文字、水印或假 UI 边框；严禁改动任何脚本、场景与文案；严禁 merge dev/main 或 git push。",
+        "branchCmd": "git -C D:/millennium-trade-road switch -c feat/godot4-art-probe-gpt feat/godot4-pixel3d-foundation",
+        "prompt": "请先阅读 docs/architecture/ART_BIBLE.md（v4.0）与 docs/tasks/TASK-20261214-04-character-art-probe-gpt/BRIEF.md，在分支 feat/godot4-art-probe-gpt 上为 2000 年核心故人「强哥」（32 岁左右、常跑浙皖赣县乡公路的朴实老货运人，短黑碎发、眼角带笑纹与浅胡茬、穿做旧军绿帆布工装夹克内搭褪色浅色翻领衫）产出两张同题盲选人物试片：\n\n1. 风格 A（HD-2D 现代高精像素透明立绘）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_hd2d_a.png：\n   - 参考《Coffee Talk》《风来之国》《沉没意志》《VA-11 Hall-A》的现代高精像素水准，尺寸约 220–260px 宽/高无损透明 PNG；\n   - 要求真像素逐格锐利集群、1px 深墨褐外轮廓、克制阶梯阴影，严禁拿普通插画缩小套滤镜、严禁软笔刷外发光、严禁四周出现任何白边/灰边/杂色晕边。\n2. 风格 B（去 AI 网红感的高精厚涂油画/精绘肖像）→ 保存至 godot/assets/hd/portraits/gpt_probe_qiang_2000_style_b.png：\n   - 参考《极乐迪斯科》强笔触纪实肖像或高辨识度水粉厚涂，768×768 或 1024×1024 无损 PNG，雨夜暖钨丝侧逆光 + 深灰蓝暗调背景，满画幅自然构图、无内置边框、无塑料磨皮 AI 味、无文字与水印。\n\n自检要求：将风格 A 透明图叠放于纯暗背景 #101216 与 godot/assets/hd/towns/station_2000_rain_hd.png 放大 3× 确认 0% 白边与 0% 伪像素；跑通 node scripts/check_repo.mjs 并填写 REPORT.md。严禁改动任何脚本/场景/文案，严禁合并 dev/main 或 git push。"
+      },
+      {
+        "id": "TASK-20261214-03",
+        "orderNo": "工单 03",
+        "title": "纯无头经济与人生仿真引擎平移（12 模块 + 20 种子 Bot 压测）",
+        "agent": "Zcode · DeepSeek-V4.1-Flash",
+        "agentKind": "deepseek",
+        "group": "5. 引擎与集成开发组",
+        "priority": "中优先级 · 与 3D/美术完全零冲突并行",
+        "branch": "feat/godot4-core-engine-port",
+        "briefPath": "docs/tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md",
+        "summary": "将经过 129 条用例验证的 src/engine/ 12 个纯 TypeScript 模块 1-to-1 无损平移至 godot/scripts/core/（100% extends RefCounted，零 Node / 零场景耦合 / 零剧本硬编码），并将现有 _seed-minimal 原样直译为 godot/data/scenarios/_seed_minimal.json，补全 20 种子无头 Bot 压测与全部不变量单测。",
+        "deliverables": "godot/scripts/core/{dsl_runner,calendar,weather,market,travel,npc_contacts,life,chronicle,storage,bot_runner,game_engine}.gd + godot/data/scenarios/_seed_minimal.json + godot/tests/run_tests.gd 扩展用例 + REPORT.md",
+        "redlines": "绝对红线：严禁 DeepSeek 撰写、扩写或改写任何玩家可见的剧情/对话/风物/短信文案（_seed_minimal.json 必须逐字直译既有正本）；godot/scripts/core/ 严禁继承 Node 或引用 SceneTree/UI/音频；保留未访迷雾隐价、零同城套利、SAVE_VERSION=4 与零强制 lifeTracks；严禁 merge dev/main 或 git push。",
+        "branchCmd": "git -C D:/millennium-trade-road switch -c feat/godot4-core-engine-port feat/godot4-pixel3d-foundation",
+        "prompt": "请先阅读根目录 AGENTS.md（v3.1）与 docs/architecture/ARCH-002-Godot4架构与5组接口契约.md（v2.0 §4），再严格按 docs/tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md 在分支 feat/godot4-core-engine-port 上实施。\n\n【核心要求与红线】\n1. 改动严格限于 BRIEF 授权白名单（godot/scripts/core/、godot/data/scenarios/_seed_minimal.json、godot/tests/、REPORT.md），严禁触碰任何 3D/2D 场景、着色器、美术资产与 src/ 目录。\n2. godot/scripts/core/ 下所有脚本必须严格强类型且 extends RefCounted，严禁继承 Node/Node2D/Node3D/Control、严禁调用 get_tree()/DisplayServer/Input/Time.get_unix_time 或未播种全局 randf()、严禁硬编码剧本 ID 或年份。\n3. 【文案绝对红线】严禁直接撰写、扩写或改写任何玩家可见的剧情、对话、风物志或拜年短信文案；_seed_minimal.json 仅允许把现有 src/content/scenarios/_seed-minimal/ 定稿数据逐字原样转为 JSON。\n4. 严格维持 5 条经济与隐私不变量：未访（fog）城镇对外查询绝不泄价、通讯录零 trustScore 数值透出、零同城套利、lifeTracks 100% 可选零强制（20 组种子 Bot 全程不碰 lifeTracks 仍稳定跑完 2000→2005）、SAVE_VERSION=4 坏档兜底与终点收口不重复月结。\n5. 遇任何公式或字段歧义立刻停手写入 docs/tasks/TASK-20261214-03-godot-core-port-deepseek/REPORT.md 的 BLOCKERS。\n6. 完成后必须亲自复跑：node scripts/check_repo.mjs、Godot 4.7.2 无头测试（& 'D:\\Gamecode\\_tools\\Godot\\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot res://tests/test_runner.tscn）与 pnpm run check，将原始输出与 1 分钟人话速览写入 REPORT.md。严禁合并 dev/main，也严禁 git push。"
+      }
     ],
     "reminders": [
       {
@@ -1723,34 +1985,34 @@
     "acceptanceGroups": [
       {
         "taskId": "TASK-20261214-01",
-        "branch": "feat/godot4-pixel3d-foundation（未合入 dev，未推送）",
-        "intro": "正式切换原生 Godot 4.7.2（严格强类型 GDScript）+ Low-Poly 像素贴图 3D 时代书桌 + 640×360 精绘像素大地图 + Fusion Pixel 12px 中文点阵字体，升级 AGENTS v3.0 五组专业分工与 ARCH-002 契约，并交付可直接双击运行的实机验证原型（27/27 无头测试全绿 + 6 张实机渲染图核验）。",
+        "branch": "feat/godot4-pixel3d-foundation（Forward+ 1080p 升级版 · 未合入 dev，未推送）",
+        "intro": "已按制作人实机验收意见全面纠偏升级：彻底移除 640×360 低分马赛克与旧图硬抠白边，切入 Godot 4.7.2 原生 1920×1080 Forward+（Vulkan · ACES Filmic · 4×MSAA · SSAO/SSIL）影视级渲染；落地「3D 胡桃木书桌 ⇄ 桌面上物理展开 2K 纸面浙皖赣大地图」一镜到底运镜、高分思源宋体活页账本、以及 1080p 雨夜车站「方案 A 零白边 HD-2D 高精现代像素 vs 方案 B 厚涂油画肖像框」实时 Tab 对比舞台；同时在「派单中心」备齐 3 张外部 Agent 一键复制工单。",
         "previews": [
-          { "src": "../.local-evidence/godot-preview/01-desk-2000-idle.png", "title": "2000 · 3D 像素低模时代书桌", "sub": "绿罩钨丝灯 + 雨夜窗景 + 账本/折叠地图/绿屏随身机" },
-          { "src": "../.local-evidence/godot-preview/02-desk-2000-ledger-open.png", "title": "3D 翻开蓝皮账本（双页活字）", "sub": "SubViewport 实时中文点阵渲染 + 红泥梦字印章" },
-          { "src": "../.local-evidence/godot-preview/04-grand-map-winter.png", "title": "精绘像素大地图（浙皖赣 10 真城）", "sub": "冬季飘雪着色器 + 像素面包车 + 实体货单 24×24 图标" },
-          { "src": "../.local-evidence/godot-preview/05-town-stage-vn.png", "title": "全屏像素驻城视觉小说舞台", "sub": "雨夜长途站像素量化 + 透明半身像素立绘 + 底部对白栏" }
+          { "src": "../.local-evidence/godot-preview/01-desk-2000-idle.png", "title": "2000 · Forward+ 1080p 影视级 PBR 书桌", "sub": "油润胡桃木法线/粗糙度 + 蓝布线装账本 + 实景地图封面 + 暖茶微烟" },
+          { "src": "../.local-evidence/godot-preview/04-desk-map-one-take.png", "title": "一镜到底 · 桌面物理展开 2K 纸面大地图", "sub": "3×2 纸面折痕法线受光 + 账本/茶杯/手机作自然画框 + 实体棉纸货单" },
+          { "src": "../.local-evidence/godot-preview/05a-town-stage-hd2d-pixel.png", "title": "人物对照方案 A · HD-2D 现代高精像素", "sub": "1080p 电影级雨夜车站 + 3× 锐利真像素强哥（0% 白边 / 0% 紫边）" },
+          { "src": "../.local-evidence/godot-preview/05b-town-stage-impasto-frame.png", "title": "人物对照方案 B · 高清厚涂油画肖像框", "sub": "1080p 电影级雨夜车站 + 暗木铜框厚涂强哥（装帧融合，零抠图白边）" }
         ],
         "items": [
           {
             "id": "g01-desk-feel",
-            "title": "用本机 Godot 4.7.2 打开 godot/project.godot 按 F5 实玩，确认第一人称 3D 像素书桌氛围已彻底摆脱网页感",
-            "hint": "依次点击左「蓝皮账本」翻书翻页、右「随身机」抬起、按键盘 1–4 实时感受 2000→2018 桌面光影变化。"
+            "title": "本机运行 Godot 4.7.2（1080p Forward+），确认书桌光影、思源宋体排版与翻账本/拿手机过渡的精致度大幅提升",
+            "hint": "Win+R 运行 <code>\"D:\\Gamecode\\_tools\\Godot\\Godot_v4.7.2-stable_win64.exe\" --path \"D:\\millennium-trade-road\\godot\"</code>；按 1–4 切 2000→2018 光影。注：精细倒角与骨骼翻页将由「派单中心」工单 01 交 GPT 6.3 Astra 制作 .glb 无缝替换。"
           },
           {
             "id": "g01-map-unfold",
-            "title": "点击桌面「折叠公路图」体验 3D 展图过渡进入 640×360 像素大地图，试切「春/夏/秋/冬」四季天气并开一次面包车跨城",
-            "hint": "点未访城镇（如景德镇）确认迷雾隐价，点义乌体验进出货与左下/右下精简器物按钮。"
+            "title": "点击桌面「中国分省公路图志」体验一镜到底俯冲展图，在 3D 桌面 2K 纸面大地图上直接点城、切四季、查迷雾与驱车行进",
+            "hint": "点未访城（如景德镇）确认迷雾隐价，点「折回案头」或 Esc 确认一镜到底折回书桌。"
           },
           {
-            "id": "g01-town-vn",
-            "title": "在义乌货单点「入城照面 · 强哥」，确认全屏雨夜像素车站 + 透明像素半身立绘 + 中文点阵字体的阅读手感",
-            "hint": "评估像素风去 AI 味效果与 12px 中文点阵阅读舒适度。"
+            "id": "g01-ab-character-pick",
+            "title": "在义乌点「入城照面 · A/B 试片对比」，按 Tab 反复切换「方案 A（HD-2D 高精现代像素）」与「方案 B（厚涂油画肖像框）」，选出心仪方向",
+            "hint": "两版均已彻底根治白边与旧图糊化；请在备注写下你更偏向 A、B 还是等 GPT 6.3 Astra 工单 02 盲选回稿后再定。"
           },
           {
-            "id": "g01-five-groups",
-            "title": "确认 AGENTS v3.0 与 ARCH-002 的 5 组专业分工契约（总控 / 3D 组 GPT 6.3 Astra / 2D 像素组 / 剧情组 Gemini / 引擎组 DeepSeek）",
-            "hint": "确认后即可拍板同时派发 TASK-20261214-02（3D 精细书桌 .glb）与 TASK-20261214-03（12 模块引擎平移）。"
+            "id": "g01-dispatch-hub",
+            "title": "切到本页上方「派单中心」页签，检查 3 张外部 Agent 工单（GPT 3D 影视书桌 / GPT 人物盲选 / DeepSeek 引擎平移）并试一次一键复制",
+            "hint": "每张卡片均含建分支命令与完整派单提示词，可直接复制交给对应 Agent 开干。"
           },
           {
             "id": "g01-web-archive",
@@ -1871,49 +2133,51 @@
     "tasks": [
       {
         "id": "TASK-20261214-01",
-        "title": "Godot 4 + 低模像素 3D 时代书桌底座、五组规范与可运行原型",
-        "reqCode": "Godot 4 Pivot & Vertical Prototype",
+        "title": "Godot 4 Forward+ 1080p 影视级书桌底座、一镜到底 2K 纸面地图与 A/B 试片台",
+        "reqCode": "Godot 4 Forward+ Cinema & A/B Probe",
         "date": "2026-12-14",
         "dateLabel": "2026-12-14",
         "level": "L",
         "category": "引擎底座与游戏化重塑",
-        "status": "待你验收（可双击 Godot 4.7.2 实玩）",
+        "status": "待你验收（1080p Forward+ 已升级，含派单中心）",
         "statusGroup": "待你验收",
-        "worktree": "feat/godot4-pixel3d-foundation（基于 feat/literary-shell-v2 f774075，未合入 dev，未推送）",
+        "worktree": "feat/godot4-pixel3d-foundation（未合入 dev，未推送）",
         "modules": ["engine", "ui", "map", "geo/art", "workflow/ci"],
-        "summary": "按制作人拍板正式切换至原生 Godot 4（本机 4.7.2-stable，严格强类型 GDScript）与「Low-Poly 像素贴图 3D 案头 × 640×360 高精像素大地图 × 按需全屏驻城舞台」三层游戏架构：升级 AGENTS v3.0 五组专业分工、落盘 ARCH-002 与 ART_BIBLE v3.0、备齐 3D 组（GPT 6.3 Astra）与引擎组（DeepSeek）首单 BRIEF 及派单模板；新增 scripts/check_pixel_art.py 像素质检与 scripts/build_prototype_pixels.py 量化管线，并交付完整可运行 Godot 4.7.2 垂直原型（2000→2018 3D 书桌、3D 展图/翻活页账本/拿绿屏机、浙皖赣 10 真城四季像素地图与移动面包车、全屏雨夜车站像素 VN 舞台）。",
-        "verification": "全量自动化门禁 exit 0：node scripts/check_repo.mjs PASS（ts-engine=12 pure / gd-core=4 pure / towns-cn=2030 / zero jpg in pixel）；python scripts/check_pixel_art.py PASS（9 png / 0 warnings / 0 errors）；Godot 4.7.2 无头测试 27/27 全绿；RTX 4060 实机 --capture-preview 输出 6 张 1280×720 渲染图并经肉眼审图修完着色器除法、台灯阴影曝光、同名县市误配与货单避让后复跑全绿；pnpm run check 129/129 全绿零破坏。未验项：人工鼠标实玩手感、音频与 Windows 导出包。",
-        "opsNote": "本机已核验预装 Godot 4.7.2 与 SIL OFL 开源 Fusion Pixel 12px 中文字体；直接用 Godot 打开 godot/project.godot 按 F5 即可实玩。精细 3D 书桌 .glb 与完整 12 模块引擎平移已拆为 TASK-20261214-02 / 03 待派单。",
+        "summary": "响应制作人实机视觉复盘，彻底移除 640×360 低分马赛克与旧图硬抠白边，升级至 Godot 4.7.2 原生 1920×1080 Forward+（Vulkan · ACES Filmic · 4×MSAA · SSAO/SSIL）+ 开源思源宋体高清排版：实现「3D 胡桃木书桌 ⇄ 桌面上物理展开 2K 纸面浙皖赣大地图（带 3×2 折痕法线受光）」一镜到底交互、1080p 雨夜车站「方案 A 零白边 HD-2D 高精现代像素 vs 方案 B 厚涂油画肖像框」实时 Tab 对比舞台、零代码 desk_2000.glb 外部挂载槽，并在本页新增「派单中心」集中管理 GPT 6.3 Astra 与 DeepSeek 一键复制工单。",
+        "verification": "全量自动化门禁 exit 0：Godot 4.7.2 无头测试 27/27 PASS；RTX 4060 Vulkan 1.4 Forward+ --capture-preview 输出 7 张 1920×1055 实机渲染图并逐张肉眼审图校准纸面曝光、茶杯茶面、账本取景与方案 B 肖像画框；node scripts/check_repo.mjs PASS；python scripts/check_pixel_art.py PASS；pnpm run check 129/129 全绿。",
+        "opsNote": "已废止旧版低模像素 3D 规范，更新 AGENTS v3.1、ARCH-002 v2.0、ART_BIBLE v4.0 与 3 张外部派单 BRIEF（统一收录在「派单中心」一键复制）。",
         "commits": [
-          { "branch": "feat/godot4-pixel3d-foundation", "shas": ["8999aa6"], "note": "Godot 4 像素 3D 底座、五组契约与实机原型（未合入 dev，未推送）" }
+          { "branch": "feat/godot4-pixel3d-foundation", "shas": ["8999aa6", "a5979c6"], "note": "含 Forward+ 1080p 影视级底座与派单中心升级（未合入 dev，未推送）" }
         ],
         "docs": [
-          { "label": "执行回执 REPORT.md", "href": "./tasks/TASK-20261214-01-godot4-pixel3d-foundation/REPORT.md" },
-          { "label": "ARCH-002 Godot 4 契约", "href": "./architecture/ARCH-002-Godot4架构与5组接口契约.md" },
-          { "label": "ART_BIBLE v3.0 像素 3D", "href": "./architecture/ART_BIBLE.md" },
-          { "label": "3D 书桌实机截图", "href": "../.local-evidence/godot-preview/01-desk-2000-idle.png" }
+          { "label": "ARCH-002 v2.0 影视级契约", "href": "./architecture/ARCH-002-Godot4架构与5组接口契约.md" },
+          { "label": "ART_BIBLE v4.0 美术圣经", "href": "./architecture/ART_BIBLE.md" },
+          { "label": "一镜到底桌面地图实拍", "href": "../.local-evidence/godot-preview/04-desk-map-one-take.png" },
+          { "label": "方案 A HD-2D 试片", "href": "../.local-evidence/godot-preview/05a-town-stage-hd2d-pixel.png" },
+          { "label": "方案 B 厚涂肖像框试片", "href": "../.local-evidence/godot-preview/05b-town-stage-impasto-frame.png" }
         ]
       },
       {
         "id": "TASK-20261214-02",
-        "title": "3D 组首单（GPT 6.3 Astra）：2000 年精细像素低模书桌 .glb 与骨骼翻页动画",
-        "reqCode": "3D Desk Asset Pack",
+        "title": "3D 组首单 v2.0（GPT 6.3 Astra）：2000 年影视级 PBR 3D 书桌 .glb 与一镜到底展图骨架",
+        "reqCode": "Cinematic PBR 3D Desk Asset Pack",
         "date": "2026-12-14",
-        "dateLabel": "待拍板派单",
-        "level": "M",
+        "dateLabel": "已上架派单中心",
+        "level": "L",
         "category": "3D 场景与着色器组",
-        "status": "已备齐 BRIEF 与派单模板，待你确认派发",
+        "status": "工单已升级至影视级 PBR 标准，可在「派单中心」一键复制派发",
         "statusGroup": "下一步",
         "worktree": "feat/godot4-3d-desk-2000（待切）",
         "modules": ["geo/art", "ui"],
-        "summary": "由外部 3D 场景组（GPT 6.3 Astra）按 ARCH-002 §3 3D_ASSET_SPEC 产出 Blender 4.x bpy 可复现脚本与 desk_2000.glb，将原型程序化方块升级为手工倒角低模书桌、绿罩折臂台灯、带骨骼折痕动画的折叠公路图、带弧形翻页骨架的蓝皮线装账本与 2000 直板随身机，严守 64–128 px/m 像素贴图与 3 个 SubViewport 材质槽。",
-        "verification": "未开工（待制作人验完原型后拍板派发，可与引擎组 TASK-20261214-03 并行）。",
-        "opsNote": "复制即用派单提示词已收录于 docs/tasks/00-QUEUE.md §1。",
+        "summary": "由外部 3D 组（GPT 6.3 Astra）按 ARCH-002 v2.0 产出可复现 Blender 4.x bpy 脚本与 25k–80k tris 影视级 PBR desk_2000.glb，实现真实倒角胡桃木桌、绿玻璃罩黄铜台灯、带 3×2 折痕骨骼展开至 0.92m×0.5175m 承接一镜到底俯拍的纸质地图、弧形软页翻动账本与立体按键 2000 手机，放入指定路径即由 desk_hub.gd 自动挂载。",
+        "verification": "待派发（可直接切到上方「派单中心」复制完整指令与建分支命令，可与工单 02 人物盲选、工单 03 引擎平移并行）。",
+        "opsNote": "已同步升级 BRIEF v2.0，彻底废止旧版低模像素 3D 口径。",
         "commits": [],
         "docs": [
-          { "label": "3D 组 BRIEF.md", "href": "./tasks/TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md" },
-          { "label": "引擎组并行 BRIEF.md", "href": "./tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md" },
-          { "label": "多组派单模板 00-QUEUE.md", "href": "./tasks/00-QUEUE.md" }
+          { "label": "3D 组 BRIEF.md (v2.0)", "href": "./tasks/TASK-20261214-02-3d-desk-assets-gpt/BRIEF.md" },
+          { "label": "GPT 人物盲选 BRIEF.md", "href": "./tasks/TASK-20261214-04-character-art-probe-gpt/BRIEF.md" },
+          { "label": "DeepSeek 引擎组 BRIEF.md", "href": "./tasks/TASK-20261214-03-godot-core-port-deepseek/BRIEF.md" },
+          { "label": "多组派单队列 00-QUEUE.md", "href": "./tasks/00-QUEUE.md" }
         ]
       },
       {
@@ -2126,6 +2390,7 @@
       const reminders = Array.isArray(data.reminders) ? data.reminders : [];
       const seedIdeas = Array.isArray(data.ideas) ? data.ideas : [];
       const acceptanceGroups = Array.isArray(data.acceptanceGroups) ? data.acceptanceGroups : [];
+      const dispatchBriefs = Array.isArray(data.dispatchBriefs) ? data.dispatchBriefs : [];
       const taskById = new Map(tasks.map((t) => [t.id, t]));
 
       const LEVEL_RANK = { 'L': 5, 'M': 4, 'S': 3, '梳理': 2, '规范': 1 };
@@ -2317,6 +2582,7 @@
         const totalIdeas = seedIdeas.length + draft.customIdeas.length;
 
         document.getElementById('countInbox').textContent = String(remainItems);
+        document.getElementById('countDispatch').textContent = String(dispatchBriefs.length);
         document.getElementById('countBoard').textContent = String(tasks.length + totalIdeas);
         document.getElementById('countArchive').textContent = String(tasks.length);
 
@@ -2457,7 +2723,7 @@
             gallery = el('div', { className: 'gallery-strip' }, [
               el('p', { className: 'gallery-strip-title' }, [
                 el('span', { text: '视觉定调样片（点击放大全屏对照）' }),
-                el('span', { text: '位于本地忽略目录 .local-evidence/art-direction/' })
+                el('span', { text: '位于本地忽略目录 .local-evidence/' })
               ]),
               el('div', { className: 'gallery-grid' }, thumbs)
             ]);
@@ -2966,7 +3232,147 @@
         setTimeout(() => { copyStatus.textContent = ''; }, 2500);
       });
 
+      // ===== Tab 2：派单中心（遵循 copy-button：Invoker Commands + 单路径降级 + 外部 role="status" + opacity 反馈） =====
+      const dispatchStack = document.getElementById('dispatchStack');
+      const copyTimers = new WeakMap();
+      let lastCopyAnnouncement = '';
+
+      function legacyCopyText(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement('textarea'), { value: text });
+        field.setAttribute('readonly', '');
+        field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand('copy');
+        } catch {
+          return false;
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      function reportCopyState(button, ok) {
+        const tip = button.nextElementSibling;
+        clearTimeout(copyTimers.get(button));
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        let message = ok ? '已复制' : '复制失败';
+        if (message === lastCopyAnnouncement) message += '\u00A0';
+        lastCopyAnnouncement = message;
+        if (tip) tip.textContent = '';
+        void button.offsetWidth;
+        button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+        requestAnimationFrame(() => { if (tip) tip.textContent = message; });
+        copyTimers.set(button, setTimeout(() => {
+          button.removeAttribute('data-copied');
+          button.removeAttribute('data-failed');
+          if (tip) tip.textContent = '';
+        }, 2200));
+      }
+
+      async function handleCopyCommand(button, target) {
+        const text = target.matches('input, textarea') ? target.value : target.innerText.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          if (!legacyCopyText(text)) {
+            reportCopyState(button, false);
+            return;
+          }
+        }
+        reportCopyState(button, true);
+      }
+
+      if ('CommandEvent' in window) {
+        document.addEventListener('command', (event) => {
+          if (event.command === '--copy' && event.source && event.target) {
+            handleCopyCommand(event.source, event.target);
+          }
+        }, true);
+      } else {
+        document.addEventListener('click', (event) => {
+          if (event.defaultPrevented) return;
+          const button = event.target.closest('button[command="--copy"]');
+          if (!button) return;
+          const target = document.getElementById(button.getAttribute('commandfor'));
+          if (target) handleCopyCommand(button, target);
+        });
+      }
+
+      function makeCopyControl(targetId, labelText, isPrimary) {
+        const btn = el('button', {
+          type: 'button',
+          className: `btn ${isPrimary ? 'btn-primary' : 'btn-sm'} copy-button`,
+          command: '--copy',
+          commandfor: targetId
+        }, [
+          el('span', { className: 'copy-icon-idle', 'aria-hidden': 'true', text: '⧉' }),
+          el('span', { className: 'copy-icon-done', 'aria-hidden': 'true', text: '✓' }),
+          el('span', { text: labelText })
+        ]);
+        const tip = el('span', { className: 'copy-tip', role: 'status' });
+        return el('span', { className: 'copy-wrap' }, [btn, tip]);
+      }
+
+      function renderDispatchHub() {
+        if (!dispatchStack) return;
+        dispatchStack.replaceChildren(...dispatchBriefs.map((item) => {
+          const promptId = `dispatch-prompt-${item.id}`;
+          const cmdId = `dispatch-cmd-${item.id}`;
+          const agentCls = item.agentKind === 'gpt' ? 'agent-pill is-gpt' : item.agentKind === 'deepseek' ? 'agent-pill is-deepseek' : 'agent-pill';
+
+          return el('article', { className: 'dispatch-card' }, [
+            el('div', { className: 'dispatch-card-head' }, [
+              el('div', {}, [
+                el('div', { className: 'dispatch-meta-row' }, [
+                  el('span', { className: agentCls, text: item.agent }),
+                  el('span', { className: 'badge st-next', text: item.orderNo }),
+                  el('span', { className: 'chip', text: item.id }),
+                  el('span', { text: `${item.group} · ${item.priority}` })
+                ]),
+                el('h2', { text: item.title }),
+                el('p', { className: 'dispatch-summary', text: item.summary })
+              ]),
+              makeCopyControl(promptId, '一键复制完整派单指令', true)
+            ]),
+            el('div', { className: 'dispatch-rules-grid' }, [
+              el('div', { className: 'dispatch-rule-box' }, [
+                el('h3', { text: '预期交付产物' }),
+                el('div', { text: item.deliverables })
+              ]),
+              el('div', { className: 'dispatch-rule-box' }, [
+                el('h3', { text: '不可触碰红线' }),
+                el('div', { text: item.redlines })
+              ])
+            ]),
+            el('div', { className: 'dispatch-block' }, [
+              el('div', { className: 'dispatch-block-bar' }, [
+                el('span', { text: `① 先在本地终端切出任务分支（推荐：${item.branch}）` }),
+                makeCopyControl(cmdId, '复制建分支命令', false)
+              ]),
+              el('pre', { className: 'dispatch-pre is-cmd', tabindex: '0' }, [
+                el('code', { id: cmdId, text: item.branchCmd })
+              ])
+            ]),
+            el('div', { className: 'dispatch-block' }, [
+              el('div', { className: 'dispatch-block-bar' }, [
+                el('span', { text: `② 完整派单指令（正本 BRIEF：${item.briefPath}）` }),
+                el('a', { className: 'btn btn-ghost btn-sm', href: `./${item.briefPath.replace(/^docs\//, '')}`, text: '打开 BRIEF 原文' })
+              ]),
+              el('pre', { className: 'dispatch-pre', tabindex: '0' }, [
+                el('code', { id: promptId, text: item.prompt })
+              ])
+            ])
+          ]);
+        }));
+      }
+
       renderInbox();
+      renderDispatchHub();
       renderKanban();
       renderSummary();
       buildTableOnce();
