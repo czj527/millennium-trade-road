@@ -46,6 +46,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					GameSession.set_era_year(2013)
 				KEY_4:
 					GameSession.set_era_year(2018)
+				KEY_F5:
+					var saved: Dictionary = GameSession.save_game()
+					print("SAVE_GAME status=%s path=%s" % [str(saved.get("status", "")), str(saved.get("path", ""))])
+				KEY_F9:
+					var loaded: Dictionary = GameSession.load_game()
+					print("LOAD_GAME status=%s" % str(loaded.get("status", "")))
 
 
 func _build_root_layers() -> void:
@@ -189,7 +195,10 @@ func _on_back_to_desk(focus_target: String) -> void:
 	_show_desk(focus_target, false)
 
 
-func _on_enter_town_stage(_town_key: String) -> void:
+func _on_enter_town_stage(town_key: String) -> void:
+	var key: String = town_key if town_key != "" else GameSession.current_town_key
+	if _town_stage.has_method("open_context"):
+		_town_stage.call("open_context", GameSession.get_town_stage_context(key))
 	GameSession.set_mode(GameModeStateMachine.Mode.TOWN_STAGE)
 	if _capture_mode:
 		_desk_overlay.visible = false
@@ -283,26 +292,15 @@ func _run_capture_preview_sequence() -> void:
 
 	# 4. ONE-TAKE Unfolded 2K Physical Paper Zhe-Wan-Gan Atlas on 3D Walnut Desk + Cargo Slip
 	_show_desk("map", true)
-	GameSession.set_season(3)
 	_desk_hub.call("select_town_on_map", "yiwu")
 	await _wait_frames(12)
 	_save_frame(out_dir.path_join("04-desk-map-one-take.png"))
 
-	# 5A. Probe 1: 1080p Rainy 2000 Coach Station + Lianhuanhua Dip-Pen Wash Sketch Card
+	# 5. Probe: 1080p Rainy 2000 Town Stage + Paper Card Portrait (no player-path probe tabs)
 	_on_enter_town_stage("yiwu")
-	_town_stage.call("set_art_probe_mode", "ink_card_1")
+	_town_stage.call("fast_forward_dialogue")
 	await _wait_frames(10)
-	_save_frame(out_dir.path_join("05a-town-stage-ink-card.png"))
-
-	# 5B. Probe 2: 1080p Rainy 2000 Coach Station + Ligne Claire Flat-Color Zero-Fringe Cutout
-	_town_stage.call("set_art_probe_mode", "ink_cutout_2")
-	await _wait_frames(10)
-	_save_frame(out_dir.path_join("05b-town-stage-ink-cutout.png"))
-
-	# 5C. Probe 3: 1080p Rainy 2000 Coach Station + Editorial Dry-Pen 2-Tone Sketch Card
-	_town_stage.call("set_art_probe_mode", "ink_sketch_3")
-	await _wait_frames(10)
-	_save_frame(out_dir.path_join("05c-town-stage-ink-sketch.png"))
+	_save_frame(out_dir.path_join("05-town-stage-paper-card.png"))
 
 	# 6. 2018 Era Shift on Forward+ 3D Desk (Cool steel night lighting contrast)
 	GameSession.set_era_year(2018)

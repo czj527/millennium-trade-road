@@ -1,0 +1,821 @@
+{
+  "id": "cn-2000",
+  "version": "0.2",
+  "titleZh": "2000–2001 年初极小试玩切片策划与文学样章",
+  "titleEn": "SLICE-2000",
+  "belts": [
+    {
+      "id": "yangtze-delta",
+      "nameZh": "浙皖赣走廊",
+      "nameEn": "Zhe-Wan-Gan Corridor",
+      "defaultClimateZone": "jiangnan"
+    },
+    {
+      "id": "fujian-craft",
+      "nameZh": "跨省窑口",
+      "nameEn": "Cross-Province Kiln",
+      "defaultClimateZone": "jiangnan"
+    }
+  ],
+  "validIconSvgIds": [
+    "yiwu_sundries",
+    "jingdezhen_porcelain",
+    "spring_tea",
+    "county_peach",
+    "veh_pack_icon",
+    "veh_bike_icon",
+    "veh_van_icon",
+    "icon_portrait_qiang",
+    "icon_portrait_xiaolan",
+    "icon_portrait_guest"
+  ],
+  "economy": {
+    "currencySymbol": "¥",
+    "startingCash": 600,
+    "startingVehicleId": "veh_pack",
+    "defaultStartTownId": 1805528,
+    "initialRevealRadiusKm": 120,
+    "initialMinRevealedCount": 3,
+    "sellSpreadRatio": 0.9,
+    "productionBeltMult": 0.72,
+    "demandBeltMult": 1.45,
+    "specialtyPriceMult": 1.12,
+    "baseStockByTier": {
+      "1": 60,
+      "2": 42,
+      "3": 26
+    },
+    "maxInvolutionPenalty": 0.55,
+    "heatDecayPerMonth": 0.3,
+    "minPriceRatio": 0.5,
+    "maxPriceRatio": 2.2,
+    "friendLoanTriggerCash": 40,
+    "friendLoanAmount": 150,
+    "travelHoursPerDay": 10,
+    "minTripDays": 5,
+    "maxTripDays": 16,
+    "hotSeasonId": "summer",
+    "hotSeasonPerishableMult": 1.6,
+    "newYearMonths": [1],
+    "trustThresholds": {
+      "acquaintance": 20,
+      "trusted": 45,
+      "sworn": 75
+    },
+    "ownedHousingFareMult": 0.9
+  },
+  "eraTimeline": {
+    "startYear": 2000,
+    "startMonth": 3,
+    "endYear": 2001,
+    "endMonth": 4,
+    "daysPerMonth": 30,
+    "acts": [
+      {
+        "id": "act_1",
+        "startYear": 2000,
+        "endYear": 2001,
+        "titleZh": "第一幕 · 县乡公路上的第一桶金",
+        "uiThemeToken": "ledger_paper",
+        "phoneDevice": "pager_bw",
+        "macroHeadlineZh": [
+          "县县通公路的号角吹响",
+          "南下打工潮与返乡创业并存",
+          "小城消费市场悄然抬头"
+        ],
+        "summaryReviewPromptZh": "这五年，你从哪一趟货里赚到了第一笔像样的钱？"
+      }
+    ],
+    "infraMilestones": []
+  },
+  "townsGeo": [
+    {
+      "id": 1805528,
+      "nameEn": "Jinhua",
+      "nameZh": "金华",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 119.6442,
+      "lat": 29.1068,
+      "population": 1463990,
+      "tier": 3,
+      "arch": 3,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1814870,
+      "nameEn": "Yiwu",
+      "nameZh": "义乌",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 120.0768,
+      "lat": 29.3151,
+      "population": 1481384,
+      "tier": 2,
+      "arch": 2,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1783940,
+      "nameEn": "Zhuji",
+      "nameZh": "诸暨",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 120.2423,
+      "lat": 29.7188,
+      "population": 110721,
+      "tier": 3,
+      "arch": 0,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1795855,
+      "nameEn": "Shaoxing",
+      "nameZh": "绍兴",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 120.5786,
+      "lat": 30.0024,
+      "population": 2300000,
+      "tier": 2,
+      "arch": 1,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1808926,
+      "nameEn": "Hangzhou",
+      "nameZh": "杭州",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 120.1614,
+      "lat": 30.2936,
+      "population": 11936010,
+      "tier": 1,
+      "arch": 3,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1797264,
+      "nameEn": "Quzhou",
+      "nameZh": "衢州",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 118.8686,
+      "lat": 28.9594,
+      "population": 902767,
+      "tier": 3,
+      "arch": 2,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1792359,
+      "nameEn": "Huangshan",
+      "nameZh": "屯溪",
+      "countryCode": "CN",
+      "adminRegion": "Anhui",
+      "lon": 118.3125,
+      "lat": 29.7114,
+      "population": 460786,
+      "tier": 3,
+      "arch": 2,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1805680,
+      "nameEn": "Jingdezhen",
+      "nameZh": "景德镇",
+      "countryCode": "CN",
+      "adminRegion": "Jiangxi",
+      "lon": 117.2079,
+      "lat": 29.2947,
+      "population": 473561,
+      "tier": 2,
+      "arch": 1,
+      "belt": "fujian-craft",
+      "legacySpecId": null
+    },
+    {
+      "id": 1803245,
+      "nameEn": "Lishui",
+      "nameZh": "丽水",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 119.9103,
+      "lat": 28.4604,
+      "population": 451418,
+      "tier": 3,
+      "arch": 3,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    },
+    {
+      "id": 1791388,
+      "nameEn": "Wenzhou",
+      "nameZh": "温州",
+      "countryCode": "CN",
+      "adminRegion": "Zhejiang",
+      "lon": 120.6668,
+      "lat": 27.9994,
+      "population": 2650000,
+      "tier": 2,
+      "arch": 2,
+      "belt": "yangtze-delta",
+      "legacySpecId": null
+    }
+  ],
+  "townsLore": [
+    {
+      "townId": 1805528,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "",
+      "localSpecialtyNameZh": "金华火腿腌货（时令/耐储）",
+      "loreBlurbZh": "默认起家点（邻：义乌 48km / 丽水 76km / 衢州 77km）",
+      "eraTags": ["slice_start", "jinhua_home"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1814870,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "sundries_pack",
+      "localSpecialtyNameZh": "篁园小百货（发卡/打火机/纽扣）",
+      "loreBlurbZh": "小商品集散 · 强哥常驻地（邻：金华 48km / 诸暨 48km / 绍兴 91km）",
+      "eraTags": ["yiwu_wholesale", "qiang_home"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1783940,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "cotton_apparel",
+      "localSpecialtyNameZh": "大唐棉袜",
+      "loreBlurbZh": "县镇针织源头（邻：绍兴 45km / 义乌 48km / 杭州 64km）",
+      "eraTags": ["textile_hub"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1795855,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "daily_porcelain",
+      "localSpecialtyNameZh": "鉴湖坛装黄酒",
+      "loreBlurbZh": "黄酒与轻纺老城（邻：诸暨 45km / 杭州 52km / 义乌 91km）",
+      "eraTags": ["yellow_wine"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1808926,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "mountain_tea",
+      "localSpecialtyNameZh": "龙井炒青 / 四季青成衣需求",
+      "loreBlurbZh": "省会消费大码头（邻：绍兴 52km / 诸暨 64km / 义乌 109km）",
+      "eraTags": ["provincial_capital"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1797264,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "citrus_fruit",
+      "localSpecialtyNameZh": "常山胡柚 / 椪柑（易腐时令）",
+      "loreBlurbZh": "三省交界山路驿口（邻：金华 77km / 屯溪 99km / 丽水 116km）",
+      "eraTags": ["mountain_pass"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1792359,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "mountain_tea",
+      "localSpecialtyNameZh": "屯绿毛峰",
+      "loreBlurbZh": "徽南山城 · 进赣咽喉（邻：衢州 99km / 景德镇 117km / 金华 145km）",
+      "eraTags": ["huizhou_tea", "gan_gateway"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1805680,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "daily_porcelain",
+      "localSpecialtyNameZh": "厂区尾单日用青花瓷（易碎）",
+      "loreBlurbZh": "跨省窑口 · 苏晓岚常驻地（邻：屯溪 117km / 衢州 166km / 金华 237km）",
+      "eraTags": ["jingdezhen_kiln", "xiaolan_home"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1803245,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "mountain_tea",
+      "localSpecialtyNameZh": "庆元干香菇",
+      "loreBlurbZh": "浙南湿冷山城（邻：金华 76km / 温州 90km / 义乌 96km）",
+      "eraTags": ["lishui_mountain"],
+      "confidence": "verified"
+    },
+    {
+      "townId": 1791388,
+      "climateZone": "jiangnan",
+      "specialtyCommodityId": "",
+      "localSpecialtyNameZh": "鹿城牛皮工装鞋",
+      "loreBlurbZh": "东南皮鞋打火机重镇（邻：丽水 90km / 义乌 157km / 金华 159km）",
+      "eraTags": ["wenzhou_shoes"],
+      "confidence": "verified"
+    }
+  ],
+  "commodities": [
+    {
+      "id": "sundries_pack",
+      "tier": 1,
+      "basePrice": 24,
+      "weightKg": 4,
+      "trait": "durable",
+      "productionBelts": ["yangtze-delta"],
+      "demandBelts": ["fujian-craft"],
+      "seasonalBias": { "spring": 0.1 },
+      "involutionRate": 0.35,
+      "lifecycle": { "introYear": 2000, "peakYears": [2000, 2001] },
+      "iconSvgId": "yiwu_sundries",
+      "nameZh": "日用小百货",
+      "nameEn": "Sundries Pack",
+      "tipZh": "义乌/温州低，山城/景德镇高，开年返工微涨"
+    },
+    {
+      "id": "cotton_apparel",
+      "tier": 1,
+      "basePrice": 36,
+      "weightKg": 3,
+      "trait": "durable",
+      "productionBelts": ["yangtze-delta"],
+      "demandBelts": ["fujian-craft"],
+      "seasonalBias": { "autumn": 0.18, "winter": 0.15 },
+      "involutionRate": 0.3,
+      "lifecycle": { "introYear": 2000, "peakYears": [2000, 2001] },
+      "iconSvgId": "yiwu_sundries",
+      "nameZh": "针织棉袜/成衣",
+      "nameEn": "Cotton Apparel",
+      "tipZh": "诸暨/义乌低，杭州/屯溪高，秋冬看涨"
+    },
+    {
+      "id": "citrus_fruit",
+      "tier": 1,
+      "basePrice": 18,
+      "weightKg": 6,
+      "trait": "perishable",
+      "spoilagePer10Days": 0.08,
+      "productionBelts": ["yangtze-delta"],
+      "demandBelts": ["fujian-craft"],
+      "seasonalBias": { "winter": 0.18 },
+      "involutionRate": 0.35,
+      "lifecycle": { "introYear": 2000, "peakYears": [2000, 2001] },
+      "iconSvgId": "county_peach",
+      "nameZh": "时令山果/椪柑",
+      "nameEn": "Seasonal Citrus",
+      "tipZh": "衢州/丽水低，杭州/绍兴高，夏季折损加速、冬季年货紧俏"
+    },
+    {
+      "id": "mountain_tea",
+      "tier": 2,
+      "basePrice": 78,
+      "weightKg": 2,
+      "trait": "durable",
+      "productionBelts": ["yangtze-delta"],
+      "demandBelts": ["fujian-craft"],
+      "seasonalBias": { "spring": -0.12, "winter": 0.05 },
+      "involutionRate": 0.4,
+      "lifecycle": { "introYear": 2000, "peakYears": [2000, 2001] },
+      "iconSvgId": "spring_tea",
+      "nameZh": "早春炒青/山货",
+      "nameEn": "Mountain Tea",
+      "tipZh": "屯溪/杭州/丽水各有风物皮肤，春低冬稳"
+    },
+    {
+      "id": "daily_porcelain",
+      "tier": 1,
+      "basePrice": 52,
+      "weightKg": 5,
+      "trait": "fragile",
+      "fragileBreakRisk": 0.12,
+      "productionBelts": ["fujian-craft"],
+      "demandBelts": ["yangtze-delta"],
+      "seasonalBias": {},
+      "involutionRate": 0.3,
+      "lifecycle": { "introYear": 2000, "peakYears": [2000, 2001] },
+      "iconSvgId": "jingdezhen_porcelain",
+      "nameZh": "日用陶瓷/坛酒容器",
+      "nameEn": "Daily Porcelain",
+      "tipZh": "景德镇跨带底价，走省道易磕碰、干线稳健、返销杭州/温州利润肥厚"
+    }
+  ],
+  "vehicles": [
+    {
+      "rank": 1,
+      "id": "veh_pack",
+      "unlockYear": 2000,
+      "cost": 0,
+      "capacityKg": 30,
+      "maxRangeKm": 130,
+      "speedKmh": 26,
+      "fixedDispatchCost": 3,
+      "farePerKm": 0.35,
+      "monthlyUpkeep": 5,
+      "maxCommodityTier": 1,
+      "bulkAccessLevel": 1,
+      "iconSvgId": "veh_pack_icon",
+      "nameZh": "帆布蛇皮袋",
+      "descZh": "起步，130 km"
+    },
+    {
+      "rank": 2,
+      "id": "veh_bike",
+      "unlockYear": 2000,
+      "cost": 300,
+      "capacityKg": 60,
+      "maxRangeKm": 180,
+      "speedKmh": 34,
+      "fixedDispatchCost": 5,
+      "farePerKm": 0.42,
+      "monthlyUpkeep": 9,
+      "maxCommodityTier": 2,
+      "bulkAccessLevel": 2,
+      "iconSvgId": "veh_bike_icon",
+      "nameZh": "二手二八大杠/班车搭货证",
+      "descZh": "约玩 3 分钟可换，180 km"
+    },
+    {
+      "rank": 3,
+      "id": "veh_van",
+      "unlockYear": 2000,
+      "cost": 800,
+      "capacityKg": 120,
+      "maxRangeKm": 360,
+      "speedKmh": 48,
+      "fixedDispatchCost": 8,
+      "farePerKm": 0.55,
+      "monthlyUpkeep": 14,
+      "maxCommodityTier": 2,
+      "bulkAccessLevel": 2,
+      "iconSvgId": "veh_van_icon",
+      "nameZh": "二手五菱微面",
+      "descZh": "切片中后段里程碑，360 km，解锁直跨衢州—景德镇与丽水—义乌大环线"
+    }
+  ],
+  "routeStrategies": [
+    {
+      "id": "provincial",
+      "nameZh": "省道慢行",
+      "timeMult": 1.25,
+      "fareMult": 0.8,
+      "spoilageMult": 1.1,
+      "fragileRiskMult": 1.0,
+      "eventChance": 0.22,
+      "weatherRiskMult": 0.8
+    },
+    {
+      "id": "highway",
+      "nameZh": "干线直达",
+      "timeMult": 1.0,
+      "fareMult": 1.0,
+      "spoilageMult": 0.95,
+      "fragileRiskMult": 1.05,
+      "eventChance": 0.28,
+      "weatherRiskMult": 1.0
+    },
+    {
+      "id": "overnight",
+      "nameZh": "连夜抢跑",
+      "timeMult": 0.8,
+      "fareMult": 1.15,
+      "spoilageMult": 1.15,
+      "fragileRiskMult": 1.35,
+      "eventChance": 0.34,
+      "weatherRiskMult": 1.4
+    }
+  ],
+  "weather": {
+    "defaultWeatherId": "clear",
+    "weathers": [
+      {
+        "id": "clear",
+        "nameZh": "晴好",
+        "mapOverlayStyle": "clear",
+        "travelTimeMult": 1.0,
+        "provincialRoadRisk": 0,
+        "spoilageMult": 1.0,
+        "surgeCommodityIds": [],
+        "surgePriceMult": 1.0
+      },
+      {
+        "id": "storm",
+        "nameZh": "暴雨",
+        "mapOverlayStyle": "storm",
+        "travelTimeMult": 1.4,
+        "provincialRoadRisk": 0.25,
+        "spoilageMult": 1.2,
+        "surgeCommodityIds": ["citrus_fruit"],
+        "surgePriceMult": 1.35
+      }
+    ],
+    "climateSeasonMatrix": [
+      { "climateZone": "south_coast", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "south_coast", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "south_coast", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "south_coast", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } },
+      { "climateZone": "jiangnan", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "jiangnan", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "jiangnan", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "jiangnan", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } },
+      { "climateZone": "north_plain", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "north_plain", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "north_plain", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "north_plain", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } },
+      { "climateZone": "northeast", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "northeast", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "northeast", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "northeast", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } },
+      { "climateZone": "southwest", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "southwest", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "southwest", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "southwest", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } },
+      { "climateZone": "northwest", "season": "spring", "weights": { "clear": 0.85, "storm": 0.15 } },
+      { "climateZone": "northwest", "season": "summer", "weights": { "clear": 0.7, "storm": 0.3 } },
+      { "climateZone": "northwest", "season": "autumn", "weights": { "clear": 0.9, "storm": 0.1 } },
+      { "climateZone": "northwest", "season": "winter", "weights": { "clear": 0.95, "storm": 0.05 } }
+    ]
+  },
+  "npcs": [
+    {
+      "id": "npc_qiang",
+      "nameZh": "强哥",
+      "introYear": 2000,
+      "homeBelt": "yangtze-delta",
+      "archetypeLabelZh": "义乌篁园市场二楼边角档口",
+      "portraitByEra": {
+        "act_1": "res://assets/hd/portraits/qiang_2000_ink_base.png"
+      },
+      "favorSkill": {
+        "id": "favor_reveal_nearby",
+        "nameZh": "问清起批量",
+        "descZh": "记性极毒，谁家尾货压了两个月、哪路长途车司机肯捎私件，脑子里比黄页清楚。",
+        "minTrustTier": "acquaintance",
+        "cooldownDays": 20,
+        "effect": { "kind": "reveal_nearby", "count": 2 }
+      },
+      "arcNodes": [
+        {
+          "id": "qiang_first_meet",
+          "condition": { "eraTags": ["qiang_home"] },
+          "dialogueZh": "过道窄得两个编织袋错不过身。楼梯口最里头那间半敞着，一个穿灰夹克的男人把中华铅笔别在耳后，正拿着复写联单跟电话那头扯嗓门：“我说老许，潮了三盒算我的，剩下四十七盒你扣我尾款就不像话了。”\n\n挂掉座机，他才扫了你脚边瘪下去一半的蛇皮袋一眼，顺手把一把铁皮钥匙往账本上一磕：“第一次来？别在楼下显眼摊拿货，看你肩带勒的印子就知道本钱没过两千。后排靠厕所那家压了批去年的棉袜，颜色土了点，拉回山区县城照样三双十块。”",
+          "choices": [
+            {
+              "labelZh": "跟去后排看看成色",
+              "replyZh": "（顺手递根烟或问清起批量；埋下熟悉感，进货前先验货）",
+              "effects": [
+                { "type": "npcTrust", "npcId": "npc_qiang", "delta": 12 }
+              ]
+            },
+            {
+              "labelZh": "谢过，自己再转一圈比价",
+              "replyZh": "行，逛完觉得我没坑你再来。",
+              "effects": [
+                { "type": "npcTrust", "npcId": "npc_qiang", "delta": 2 }
+              ]
+            },
+            {
+              "labelZh": "反问他为什么白指这条路",
+              "replyZh": "那老板欠我四百块货款，他货动了，我好要账。",
+              "effects": [
+                { "type": "npcTrust", "npcId": "npc_qiang", "delta": 8 }
+              ]
+            }
+          ]
+        }
+      ],
+      "chronicleByAct": [
+        {
+          "actId": "act_1",
+          "byTrustTier": {
+            "stranger": "义乌篁园市场二楼边角档口",
+            "acquaintance": "记性极毒，谁家尾货压了两个月、哪路长途车司机肯捎私件，脑子里比黄页清楚。",
+            "trusted": "短句、爱用算账动词（“刨掉、压死、折现、匀”），反问多于感叹；偶尔冒一个“听我的准没错”——说完自己又补一句免责的“亏了别找我哭”。绝不说文艺比喻和大道理。",
+            "sworn": "前年替连襟担保进过一批受潮电子表，至今悄悄还着信用社尾款；女儿刚上小学，他总怕自己被人看成“街头倒爷”，却又拉不下脸穿西装。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "npc_xiaolan",
+      "nameZh": "苏晓岚",
+      "introYear": 2000,
+      "homeBelt": "fujian-craft",
+      "archetypeLabelZh": "景德镇与徽南茶山之间的年轻收购员",
+      "portraitByEra": {
+        "act_1": "res://assets/hd/portraits/xiaolan_2000_ink_base.png"
+      },
+      "favorSkill": {
+        "id": "favor_protect_cargo",
+        "nameZh": "十字捆法",
+        "descZh": "手稳、眼毒，手指关节轻轻叩一下碗沿就能听出暗裂；懂得怎么用稻草和旧报纸交叉捆扎，把土路上的破损压到最低。",
+        "minTrustTier": "acquaintance",
+        "cooldownDays": 20,
+        "effect": { "kind": "protect_cargo_trip", "reductionPct": 0.5 }
+      },
+      "arcNodes": [
+        {
+          "id": "xiaolan_first_meet",
+          "condition": { "eraTags": ["xiaolan_home"] },
+          "dialogueZh": "进站前最后三公里全是坑洼碎石，货袋颠得咔哒响，你心里已经凉了半截。屋檐下蹲着个戴灰蓝袖套的姑娘，正低头把旧报纸揉成团，一个压一个塞进青花碗芯里。听见你袋子里的闷响，她抬眼看过来。\n\n“听声音，顶多裂了两只，没全碎。”她解下挎包里的麻绳往地上放了放，“你把碗叠太死了，中间没垫草绳，上个坡一压就全吃力在底碗上。往屯溪走的话，后山那段昨夜滑了泥，客车要绕两小时。不急着赶十点那班，趁现在摊开重捆一遍，能少亏三十多块。”",
+          "choices": [
+            {
+              "labelZh": "坐下跟着她学十字捆法",
+              "replyZh": "耽误半天行程，省下破损",
+              "effects": [
+                { "type": "setFlag", "flag": "flag_xiaolan_wrap_learned", "value": true },
+                { "type": "delayDays", "days": 1 }
+              ]
+            },
+            {
+              "labelZh": "塞给她五块钱想直接买捆麻绳赶十点班车",
+              "replyZh": "五块能买一斤了。慢点提底部，别单拎袋耳。",
+              "effects": []
+            }
+          ]
+        }
+      ],
+      "chronicleByAct": [
+        {
+          "actId": "act_1",
+          "byTrustTier": {
+            "stranger": "景德镇与徽南茶山之间的年轻收购员",
+            "acquaintance": "手稳、眼毒，手指关节轻轻叩一下碗沿就能听出暗裂；懂得怎么用稻草和旧报纸交叉捆扎，把土路上的破损压到最低。",
+            "trusted": "语速缓、有条理，句子比强哥稍长但从不堆华丽词藻；习惯先讲坏消息再讲办法；称呼陌生同行一律叫“你”或带姓氏，混熟了也只是直呼名字，很少套近乎。绝不发嗲、绝不念“守护非遗匠心”这类当代口号。",
+            "sworn": "留着一箱父亲退休前烧坏了釉色的残次茶碗，舍不得扔也没地方摆；她心里清楚老手艺日用瓷迟早拼不过广东机制白瓷，只是还没想好转弯往哪拐。"
+          }
+        }
+      ]
+    }
+  ],
+  "cameos": [
+    {
+      "id": "cameo_guest",
+      "nameZh": "阿凯",
+      "activeYears": [2000, 2001],
+      "avatarSvgOrPath": "icon_portrait_guest",
+      "catchphrasesZh": ["网上买东西真不会把钱寄丢吗"]
+    }
+  ],
+  "events": [
+    {
+      "id": "evt_storm_road",
+      "category": "weather",
+      "repeatable": false,
+      "weight": 8,
+      "condition": { "weatherIds": ["storm"] },
+      "titleZh": "暴雨冲断了前头的土路",
+      "bodyZh": "雨下了一整夜，前方的土路塌了半边。几个司机蹲在路边抽烟，有人说能绕，有人说干脆等。",
+      "choices": [
+        {
+          "labelZh": "赌一把，跟着前车硬闯",
+          "costHintZh": "可能省下一天，也可能赔钱误工",
+          "riskOutcome": {
+            "winChance": 0.55,
+            "winTextZh": "前车压出了一道硬辙，你跟着冲了过去，还顺手帮人带了段货。",
+            "winEffects": [{ "type": "cash", "delta": 40 }],
+            "loseTextZh": "车轮陷进泥里，货磕坏了一角，修车又搭进去不少。",
+            "loseEffects": [
+              { "type": "cash", "delta": -35 },
+              { "type": "delayDays", "days": 1 }
+            ]
+          }
+        },
+        {
+          "labelZh": "掉头绕远路",
+          "safeTextZh": "多烧了油，倒也平平安安把货送到了。",
+          "safeEffects": [
+            { "type": "cash", "delta": -10 },
+            { "type": "delayDays", "days": 1 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evt_market_gossip",
+      "category": "market",
+      "speakerId": "cameo_guest",
+      "repeatable": false,
+      "weight": 10,
+      "condition": { "yearMin": 2001 },
+      "titleZh": "茶摊上听来的行情",
+      "bodyZh": "茶摊边有人说，邻县最近缺好货，出手价比往常高出一截，就是路不太好走。",
+      "choices": [
+        {
+          "labelZh": "仔细打听清楚",
+          "safeTextZh": "你把零碎的话拼在一起，心里有了数。",
+          "safeEffects": [{ "type": "cash", "delta": 12 }]
+        },
+        {
+          "labelZh": "请小贩帮忙留意",
+          "safeTextZh": "小贩答应赶集时替你多看两眼。",
+          "safeEffects": [{ "type": "npcTrust", "npcId": "npc_qiang", "delta": 3 }]
+        }
+      ]
+    }
+  ],
+  "phoneFeed": [
+    {
+      "id": "msg_arrival_yiwu_note",
+      "channel": "friend_dm",
+      "senderId": "system_press",
+      "condition": { "yearMin": 2000, "yearMax": 2000, "months": [3], "eraTags": ["qiang_home"] },
+      "titleZh": "抵达短笺",
+      "bodyZh": "班车停在篁园路外头一百米，司机摆手说里头三轮堵死了，自己走进去。地上积着昨夜的泥水，漂着几截泡白的胶带芯。才七点出头，铁皮棚顶的雨声就被卷帘门拉起的哐当声盖了过去。左边一家门脸刚码出半人高的打火机纸箱，老板娘蹲在板凳上扒拉猪油拌粉，头也不抬地喊：“整件拿一块一，拆箱别摸。”"
+    },
+    {
+      "id": "msg_new_year_qiang_c_van",
+      "channel": "new_year",
+      "senderId": "npc_qiang",
+      "condition": { "yearMin": 2001, "months": [1], "minVehicleRank": 3 },
+      "bodyZh": "听老许说你鸟枪换炮了 开春省道查超载严 少塞两件 除夕早点歇 强"
+    },
+    {
+      "id": "msg_new_year_qiang_c_rich",
+      "channel": "new_year",
+      "senderId": "npc_qiang",
+      "condition": { "yearMin": 2001, "months": [1], "minNetWorth": 1200 },
+      "bodyZh": "听老许说你鸟枪换炮了 开春省道查超载严 少塞两件 除夕早点歇 强"
+    },
+    {
+      "id": "msg_new_year_qiang_b",
+      "channel": "new_year",
+      "senderId": "npc_qiang",
+      "condition": { "yearMin": 2001, "months": [1], "minVehicleRank": 1 },
+      "bodyZh": "第一年都这样 留够来回车票 初六过来有批尾货先欠着卖 强"
+    },
+    {
+      "id": "msg_new_year_qiang_a",
+      "channel": "new_year",
+      "senderId": "npc_qiang",
+      "condition": { "yearMin": 2001, "months": [1] },
+      "bodyZh": "新年好 生意顺 初六档口开门 强"
+    },
+    {
+      "id": "msg_new_year_xiaolan_b",
+      "channel": "new_year",
+      "senderId": "npc_xiaolan",
+      "condition": { "yearMin": 2001, "months": [1], "requiredFlags": ["flag_xiaolan_wrap_learned"] },
+      "bodyZh": "过年好。前两天又下雨，想起你在站檐下蹲着塞报纸的样子。瓷碗后来卖顺了吗？开春屯溪新茶下来前，可以早两天来。晓岚。"
+    },
+    {
+      "id": "msg_new_year_xiaolan_a",
+      "channel": "new_year",
+      "senderId": "npc_xiaolan",
+      "condition": { "yearMin": 2001, "months": [1] },
+      "bodyZh": "过年好。山里夜里起霜，出门跑车注意路滑。晓岚。"
+    }
+  ],
+  "lifeTracks": {
+    "romanceDeclinedFlag": "seed_romance_declined",
+    "childMonthlyUpkeep": 25,
+    "housingOptions": [
+      {
+        "id": "home_jinhua_alley_room",
+        "scope": "hometown",
+        "basePrice2000": 18000,
+        "priceIndexByYear": { "2000": 1, "2003": 1.18, "2005": 1.35 },
+        "downPaymentRatio": 0.3,
+        "mortgageAnnualRate": 0.048,
+        "mortgageMonths": 120,
+        "nameZh": "金华老巷单间租/购意向",
+        "blurbZh": ""
+      }
+    ],
+    "personalCars": [],
+    "companionEncounters": [
+      {
+        "id": "evt_companion_teahouse",
+        "category": "cameo",
+        "speakerId": "cameo_guest",
+        "repeatable": false,
+        "weight": 4,
+        "condition": { "yearMin": 2001 },
+        "titleZh": "茶摊上有人替你留了个位子",
+        "bodyZh": "茶摊老板娘朝你努努嘴，说常来赶集的那位总问起你。你要坐下来喝这碗茶吗？",
+        "choices": [
+          {
+            "labelZh": "坐下聊几句",
+            "safeTextZh": "你陪着喝了一碗茶，听了些家长里短。",
+            "safeEffects": [
+              { "type": "cash", "delta": -5 },
+              { "type": "npcTrust", "npcId": "npc_qiang", "delta": 2 }
+            ]
+          },
+          {
+            "labelZh": "礼貌婉拒，专心跑货",
+            "safeTextZh": "你把茶钱放在桌上，转身去装货。往后的路，你还是一个人走。",
+            "safeEffects": [{ "type": "setFlag", "flag": "seed_romance_declined", "value": true }]
+          }
+        ]
+      }
+    ],
+    "familyMilestoneLetters": []
+  }
+}
