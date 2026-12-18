@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-skin="modern" data-ambience="sunlit">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var cs = localStorage.getItem('color-scheme');
+      document.querySelector('meta[name="color-scheme"]').content =
+        cs === 'light' || cs === 'dark' || cs === 'light dark' ? cs : 'light';
+      var sk = localStorage.getItem('millennium-trade-road.skin');
+      if (sk === 'modern' || sk === 'pixel-hud') document.documentElement.dataset.skin = sk;
+    } catch {}
+  </script>
+  <meta name="theme-color" content="#F3F5F8">
+  <title>千禧淘金路 · 晴昼海湾</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main id="app">
+    <!-- Clean 44px Header with Dual UI Skin Switcher & Accessible Toolbar -->
+    <header id="topBar">
+      <div class="brand">
+        <canvas id="logo" width="28" height="20" aria-hidden="true"></canvas>
+        <h1>千禧<span>淘金路</span></h1>
+      </div>
+
+      <div class="wallet-bar" id="walletPill">
+        <canvas id="coin" width="16" height="16" aria-hidden="true"></canvas>
+        <strong id="cash" aria-label="当前现金">¥3,200</strong>
+        <span class="wallet-meta">
+          <i data-lucide="trending-up" aria-hidden="true"></i>
+          <b id="rate">待命</b>
+        </span>
+        <span class="wallet-deliveries" id="deliveryCount" title="累计送达单数">0 单</span>
+      </div>
+
+      <div class="top-tools" id="topToolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="主界面工具栏">
+        <!-- Live Dual UI Skin Switcher (Modern Minimal vs Pixel HUD) -->
+        <div class="seg-group" role="group" aria-label="界面风格切换">
+          <button type="button" class="seg-btn" data-skin-pick="modern" aria-pressed="true" title="现代极简轻质感风格">
+            现代极简
+          </button>
+          <button type="button" class="seg-btn" data-skin-pick="pixel-hud" aria-pressed="false" title="精致现代像素 HUD 风格">
+            像素HUD
+          </button>
+        </div>
+
+        <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+        <!-- Scene 4-Phase Day/Night Cycle & Decoupled UI Light/Dark Toggle -->
+        <div class="tb-group" role="group" aria-label="场景时段与明暗">
+          <button type="button" class="tool-chip" id="ambienceBtn" title="切换时段：晴昼 / 黄昏 / 暮色 / 星夜霓虹">
+            <i data-lucide="sun" aria-hidden="true"></i>
+            <span id="ambienceLabel">晴昼海湾</span>
+          </button>
+          <button type="button" class="tool-icon" id="schemeBtn" title="切换界面浅色 / 深色" aria-label="切换界面浅色或深色">
+            <i data-lucide="contrast" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+        <!-- Secondary Panels -->
+        <div class="tb-group" role="group" aria-label="业务面板">
+          <button type="button" class="tool-btn" data-open="market" title="全城行情对比">
+            <i data-lucide="bar-chart-3" aria-hidden="true"></i><span>行情</span>
+          </button>
+          <button type="button" class="tool-btn" data-open="factory" title="加工工坊">
+            <i data-lucide="factory" aria-hidden="true"></i><span>工坊</span>
+          </button>
+          <button type="button" class="tool-btn" data-open="book" title="经营账本与日志">
+            <i data-lucide="book-open" aria-hidden="true"></i><span>账本</span>
+          </button>
+        </div>
+
+        <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+        <!-- Audio, Dock Mode, Settings -->
+        <div class="tb-group" role="group" aria-label="系统控制">
+          <button type="button" class="tool-icon" id="soundBtn" title="切换音效" aria-label="切换音效" aria-pressed="false">
+            <i data-lucide="volume-x" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="tool-icon" id="compactBtn" title="切换 168px 桌面底栏模式" aria-label="切换 168px 桌面底栏模式" aria-pressed="false">
+            <i data-lucide="panel-bottom" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="tool-icon" data-open="options" title="设置与存档" aria-label="设置与存档">
+            <i data-lucide="settings" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary Stage: 640x360 2.5D Interactive Bay Atlas + Side Dispatch Card -->
+    <section id="stage" aria-label="海湾跑商主舞台">
+      <div id="mapStage">
+        <div class="map-frame" id="mapFrame">
+          <div class="map-viewport" id="mapViewport">
+            <canvas id="bayMap" role="img" aria-label="海湾 2.5D 像素商路地图，支持滚轮缩放与拖拽，展示四城地标、桥梁航道、工坊扩张与实时车队"></canvas>
+
+            <!-- Projected Keyboard-Accessible City Tags & Fleet Marker -->
+            <div class="map-overlay" id="mapOverlay" aria-label="城市节点操作层"></div>
+            <div class="fleet-bubble" id="fleetBubble" aria-live="polite"></div>
+
+            <!-- Hovercard Preview (Supplemental only, never steals focus) -->
+            <div class="map-hovercard" id="mapHovercard" role="tooltip" hidden></div>
+
+            <!-- Loop Editor Banner (hidden during normal play to keep map unobstructed!) -->
+            <div class="map-banner" id="mapBanner" hidden>
+              <span class="banner-dot"></span>
+              <span id="mapBannerText">依次点选城市规划自动环线</span>
+              <button type="button" class="mini-btn" id="cancelLoopBtn">取消</button>
+              <button type="button" class="mini-btn primary-mini" id="confirmLoopBtn">启用环线</button>
+            </div>
+
+            <!-- Unobtrusive Vertical Map Zoom Toolbar -->
+            <div class="map-zoom-bar" id="mapZoomToolbar" role="toolbar" aria-orientation="vertical" focusgroup="toolbar wrap block" aria-label="地图缩放控制" aria-controls="bayMap">
+              <button type="button" class="zoom-btn" id="zoomInBtn" title="放大地图 (+)" aria-label="放大地图">
+                <i data-lucide="plus" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="zoom-btn" id="zoomOutBtn" title="缩小地图 (−)" aria-label="缩小地图">
+                <i data-lucide="minus" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="zoom-btn zoom-reset" id="zoomResetBtn" title="重置视角 (双击地图)" aria-label="重置地图视角">
+                1×
+              </button>
+            </div>
+
+            <!-- Compact-mode popover close button -->
+            <button type="button" class="map-close-mini" id="closeMiniMap" hidden aria-label="收起迷你地图">
+              <i data-lucide="x" aria-hidden="true"></i><span>收起</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Side 2-Click Dispatch & Progression Card -->
+      <aside id="dispatchCard" aria-label="装货与调度台"></aside>
+    </section>
+
+    <!-- Permanent Bottom Fine-Pixel HD-2D Live Road Strip (200px full / 168px desktop dock) -->
+    <section id="roadStrip" aria-label="实时光影跑商路途">
+      <div class="road-hud">
+        <div class="road-status-group">
+          <span class="road-state-pill" id="roadStatePill">停靠待命</span>
+          <strong class="road-route-title" id="roadRouteTitle">巷口批发城</strong>
+          <span class="road-corridor-tag" id="roadCorridorTag">准备装货</span>
+        </div>
+
+        <div class="road-progress-wrap" id="roadProgressWrap">
+          <div class="road-progress" role="progressbar" aria-label="运输进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span></span>
+          </div>
+          <span class="road-eta" id="roadEta">待发车</span>
+        </div>
+
+        <div class="road-right-group">
+          <span class="road-cargo-badge" id="roadCargoBadge">空车待命</span>
+          <button type="button" class="road-tip-btn" id="eventBtn" hidden>
+            <i data-lucide="radio" aria-hidden="true"></i><span id="eventHeadline"></span>
+          </button>
+          <span class="compact-cash" id="compactCash" hidden></span>
+          <button type="button" class="compact-map-btn" id="compactMapBtn" hidden title="展开迷你海湾地图 (M)">
+            <i data-lucide="map" aria-hidden="true"></i><span>地图发车</span>
+          </button>
+          <button type="button" class="compact-expand-btn" id="compactExpandBtn" hidden title="恢复完整主视口" aria-label="恢复完整主视口">
+            <i data-lucide="maximize-2" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="road-canvas-wrap" id="roadCanvasWrap">
+        <canvas id="panorama" role="img" aria-label="精细光影像素商路，阿淘驾驶货车穿行海湾城际公路、跨海大桥与星夜灯火"></canvas>
+      </div>
+    </section>
+
+    <output id="toast" role="status" hidden></output>
+  </main>
+
+  <!-- Secondary Disclosure Dialog (Market / Factory / Ledger / Options) -->
+  <dialog id="drawer" closedby="any" aria-labelledby="drawerHeading">
+    <div class="drawer-head">
+      <h2 id="drawerHeading">全城行情</h2>
+      <div class="drawer-tabs" role="tablist" aria-label="次级面板切换">
+        <button type="button" role="tab" data-tab="market">全城行情</button>
+        <button type="button" role="tab" data-tab="factory">加工工坊</button>
+        <button type="button" role="tab" data-tab="book">经营账本</button>
+        <button type="button" role="tab" data-tab="options">设置存档</button>
+      </div>
+      <button type="button" id="drawerClose" title="关闭 (Esc)" aria-label="关闭">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div id="drawerBody"></div>
+    <div id="drawerMsg" role="status" hidden></div>
+  </dialog>
+
+  <!-- Floating Coin-Arc & Settlement Receipt Juice Layer -->
+  <div id="fxLayer" aria-hidden="true"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

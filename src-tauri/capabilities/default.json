@@ -1,0 +1,9 @@
+{
+  "identifier": "probe-default",
+  "description": "Allows the probe window to subscribe to backend probe-state events. Window mutation is only exposed through custom Rust commands.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

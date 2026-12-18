@@ -1,0 +1,245 @@
+# Tauri 2 Technical Probe (`src-tauri/`)
+
+This is an isolated technical probe for the desktop shell of Millennium Trade Road. It deliberately contains no stocks, room, AI, economy, save, tray, global-hotkey, or game logic. It is not the production desktop architecture.
+
+The probe checks five things on real Windows hardware:
+
+1. A transparent, borderless, always-on-top, non-taskbar bottom bar.
+2. Whole-window `ignore-cursor-events` toggling through a Start/Stop command and fixture button.
+3. Focus and visibility state reporting.
+4. Physical/logical window bounds and monitor/work-area/scale diagnostics.
+5. Startup placement at the bottom of the primary monitor work area.
+
+> **Scope warning:** click-through is **whole-window only** (`WebviewWindow::set_ignore_cursor_events`). True per-region / per-pixel hit testing is **unresolved** and is not implemented by this probe. The fixture labels this in its header and in every snapshot (`clickThroughScope: "whole-window-only"`, `localHitRegionTesting: "unresolved"`).
+
+> **Hardware warning:** Windows 10 compatibility, mixed-DPI multi-monitor placement, focus-steal counts, and sustained performance/soak behavior have **not** been validated by this implementation. They require real target hardware and the manual matrix below.
+
+---
+
+## Files
+
+| Path | Purpose |
+| --- | --- |
+| `tauri.conf.json` | Main Tauri 2 shell: `devUrl = http://localhost:5173`, `frontendDist = ../dist`, and the transparent borderless bottom-bar window. |
+| `src/main.rs` | Window placement, whole-window click-through command, focus tracking, snapshot command, and `probe-state` events. |
+| `capabilities/default.json` | Minimal capability for the `main` window: event listen/unlisten only. Window mutation stays in Rust commands. |
+| `Cargo.toml`, `Cargo.lock`, `build.rs` | Rust crate, Tauri build glue, and resolved dependency lock. |
+| `tauri.probe.conf.json` | Isolated fixture override: changes only `build.frontendDist` to the `probe/` folder. It is not used by normal app commands. |
+| `probe/index.html` | Self-contained fixture UI with the Start/Stop button, diagnostics, and raw JSON. It works without Vite, `src/`, or `dist/`. |
+| `icons/icon.ico` | Minimal 32x32 placeholder icon required by `tauri-build` for the Windows executable resource. Not final art. |
+| `README.md` | This document. |
+
+Generated files under `src-tauri/target/` and `src-tauri/gen/` are ignored.
+
+---
+
+## Window behavior
+
+- Label: `main`; title: `Millennium Trade Road Probe`; identifier: `com.millenniumtraderoad.probe`.
+- Initial config: `decorations: false`, `transparent: true`, `alwaysOnTop: true`, `skipTaskbar: true`, `shadow: false`, `resizable: false`, `focus: false`, `visible: false`, `center: false`, initial logical size 960x160.
+- In `setup`, while hidden:
+  1. Reads the primary monitor (falls back to the current monitor and records a setup warning).
+  2. Sets physical size to `work_area.width` x `round(160 * scale_factor)` and physical position to the work-area bottom-left: `x = work_area.x`, `y = work_area.y + work_area.height - height`.
+  3. Temporarily disables focusability, calls `show()`, then re-enables focusability. This avoids `SW_SHOW` activation on Windows while keeping the window focusable for the focus probe.
+  4. Records failures in `setupWarnings` instead of crashing.
+- The window is placed only at startup. It is not re-pinned when the primary display, work area, taskbar, or scale factor changes. Use a restart or future placement API for those cases.
+- The HTML document must paint a transparent background. The fixture uses a semi-transparent dark panel so underlying windows remain visible through the bar.
+- CSS/HTML transparency works with Tauri's transparent window on this machine; the fixture and any future `src/` UI are responsible for `html, body { background: transparent; }`.
+
+---
+
+## Frontend API contract
+
+All mutations go through custom Rust commands. The capability grants the probe window only `core:event:allow-listen` and `core:event:allow-unlisten`.
+
+### `get_probe_snapshot`
+
+No arguments. Returns a `ProbeSnapshot`:
+
+```js
+const snapshot = await window.__TAURI__.core.invoke("get_probe_snapshot");
+```
+
+### `set_ignore_cursor_events`
+
+Arguments: `{ ignore: boolean }`. Returns the updated `ProbeSnapshot`.
+
+```js
+// Start whole-window pass-through
+await window.__TAURI__.core.invoke("set_ignore_cursor_events", { ignore: true });
+
+// Stop whole-window pass-through
+await window.__TAURI__.core.invoke("set_ignore_cursor_events", { ignore: false });
+```
+
+- `true` calls `set_ignore_cursor_events(true)` on the **entire** `main` window.
+- `false` calls `set_ignore_cursor_events(false)`.
+- Tauri exposes no getter for this OS state, so `ignoreCursorEvents` mirrors the last successful command. If anything else changes the OS state, the snapshot can be stale.
+- The Rust command has **no** automatic timeout. The fixture adds an 8-second safety release; production will need a deliberate recovery design.
+
+### Event `probe-state`
+
+Payload: the same `ProbeSnapshot`. Emitted after a successful click-through change and on `WindowEvent::Focused`, `Moved`, `Resized`, and `ScaleFactorChanged`.
+
+```js
+import { listen } from "@tauri-apps/api/event"; // or window.__TAURI__.event.listen in the fixture
+
+const unlisten = await window.__TAURI__.event.listen("probe-state", ({ payload }) => {
+  console.log(payload.focused, payload.bounds, payload.currentMonitor);
+});
+```
+
+`visible` is a live `WebviewWindow::is_visible()` read; it means the window is shown, not that it is unoccluded or on top of every fullscreen app. Poll `get_probe_snapshot` if you need periodic refresh.
+
+### Snapshot shape (camelCase JSON)
+
+```json
+{
+  "capturedAtUnixMs": 1797520000000,
+  "windowLabel": "main",
+  "focused": false,
+  "visible": true,
+  "ignoreCursorEvents": false,
+  "clickThroughScope": "whole-window-only",
+  "localHitRegionTesting": "unresolved",
+  "bounds": {
+    "outerPosition": { "x": 0, "y": 880 },
+    "innerPosition": { "x": 0, "y": 880 },
+    "outerSize": { "width": 1920, "height": 200 },
+    "innerSize": { "width": 1920, "height": 200 },
+    "logicalOuterSize": { "width": 1536, "height": 160 },
+    "logicalInnerSize": { "width": 1536, "height": 160 },
+    "scaleFactor": 1.25
+  },
+  "currentMonitor": {
+    "name": "\\\\.\\DISPLAY1",
+    "position": { "x": 0, "y": 0 },
+    "size": { "width": 1920, "height": 1080 },
+    "workArea": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+    "scaleFactor": 1.25
+  },
+  "primaryMonitor": { "...": "same shape or null" },
+  "availableMonitors": [{ "...": "array of monitor objects" }],
+  "focusGainedEvents": 0,
+  "focusLostEvents": 0,
+  "lastFocusChangeUnixMs": null,
+  "setupWarnings": []
+}
+```
+
+Focus event counters are raw `WindowEvent::Focused` observations. They can show extra gain/loss events around window-style changes and initialization (see Validation notes). Use the live `focused` field and external OS foreground checks for focus-steal assertions.
+
+---
+
+## Start/Stop behavior and the click-through trap
+
+The fixture has a button labeled `Start ignore-cursor-events` / `Stop ignore-cursor-events`.
+
+- When inactive, clicking it invokes `set_ignore_cursor_events { ignore: true }`.
+- When active, the command for stopping is `{ ignore: false }`; the button label switches to Stop.
+- **Whole-window pass-through means a mouse click cannot reach the Stop button.** That is the expected Windows behavior, not a bug in the command. It demonstrates why a real bottom bar cannot rely on an in-window pointer control for recovery while the whole window is ignored.
+- Fixture-only recovery:
+  - Auto-release after 8 seconds so the Stop button becomes clickable again.
+  - `Escape` (or keyboard activation of the still-focused button) invokes `{ ignore: false }` if the window still has keyboard focus.
+  - `Ctrl+C` in the terminal always kills the app.
+- Production needs one of: per-region hit testing with an interactive strip, a non-pass-through control surface, a global hotkey, or a tray menu. Those choices are **out of scope and unresolved** here.
+
+---
+
+## Exact commands
+
+Run from the repository root. Prerequisites: Rust (MSVC toolchain on Windows), WebView2 Runtime, Node/npm, and a working Tauri 2 CLI path (`npx` is used below so no root `package.json` change is required).
+
+### 1. Vite development (`devUrl = http://localhost:5173`)
+
+Terminal A:
+
+```bash
+npm run dev
+```
+
+Terminal B:
+
+```bash
+npx --yes @tauri-apps/cli@2 dev
+```
+
+The Vite dev server must be reachable at `http://localhost:5173` before Tauri launches. If the frontend scaffold binds a different port or only one address family, align it outside this probe so that exact URL responds; do not run `tauri dev` before Vite is listening.
+
+### 2. Production-asset shell (`frontendDist = ../dist`)
+
+```bash
+npm run build
+npx --yes @tauri-apps/cli@2 build --no-bundle
+```
+
+`../dist` must exist and contain the built frontend. `bundle.active` is `false`, so no installer is generated; `--no-bundle` is explicit. Expected binary: `src-tauri/target/release/millennium-trade-road-probe.exe`.
+
+### 3. Isolated fixture (no Vite, no `src/`, no `dist/`)
+
+```bash
+npx --yes @tauri-apps/cli@2 build --debug --no-bundle --config src-tauri/tauri.probe.conf.json
+./src-tauri/target/debug/millennium-trade-road-probe.exe
+```
+
+PowerShell:
+
+```powershell
+.\src-tauri\target\debug\millennium-trade-road-probe.exe
+```
+
+`tauri.probe.conf.json` overrides only `build.frontendDist` to `probe`, so the fixture is embedded as production assets. In debug builds the console is visible and can become the foreground window; release builds compile with `windows_subsystem = "windows"` and have no console.
+
+### 4. Rust checks
+
+```bash
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo check --manifest-path src-tauri/Cargo.toml
+```
+
+---
+
+## Manual probe matrix
+
+Run this on real hardware. Record OS build, WebView2 version, GPU, display layout, scale percentages, and whether the build was debug or release. Do not mark an item passed from a single machine.
+
+| ID | Case | Steps | Record / pass criterion |
+| --- | --- | --- | --- |
+| P0 | Baseline launch | Launch the debug fixture or release shell. | Window appears at the bottom of the primary work area with no title bar, no taskbar button, always on top, and transparent HTML regions. `setupWarnings` is empty. Record any flash, console window, or wrong initial position. |
+| P1 | Transparency and layering | Put a bright document/desktop behind the bar; enable/disable pass-through; open a maximized normal window, a fullscreen app, Task View, virtual desktop, and UAC prompt if safe. | Underlying content is visible through transparent pixels. Record z-order against fullscreen/exclusive apps, taskbar auto-hide, and whether transparency shows black/white artifacts. |
+| P2 | Whole-window click-through | Start the fixture with a second window behind it. Click Start. Click a background window/desktop icon under the bar. Then wait for auto-release, click Stop, and click the bar again. | Background receives the click while the bar remains on top. Window style changes to include `WS_EX_TRANSPARENT` + `WS_EX_LAYERED` (observed locally). Stop by mouse is unreachable while active; record which recovery works (8 s auto-release, Escape with keyboard focus, Ctrl+C). Mark regional hit testing as untested. |
+| P3 | Focus behavior | Activate Notepad/browser/IDE before launch. Launch the probe. Then click the bar, click under it with pass-through off and on, and cycle between the office app and the bar at least 10 times. Watch `focused`, focus counters, and Windows foreground title. | Record how many times launch or bar interaction steals foreground (target: 0 for automatic actions). Test both debug and release builds; a debug console is not the bar window. Do not rely only on Tauri focus counters. |
+| P4 | Visibility semantics | With other windows covering the bar, minimize/restore, use Task View/virtual desktops, lock/unlock, sleep/resume. Note that this probe has no hide/show command. | Record when `visible` stays true despite occlusion, and whether any action hides or loses the window. Hidden-state testing requires a future show/hide API. |
+| P5 | Bounds and single-display DPI | Test 100%, 125%, 150%, 200% scaling, and 100% + 125% / 150% + 200% combinations. For each, relaunch and compare `bounds`, `currentMonitor`, `primaryMonitor`, and `availableMonitors`. Include taskbar on each edge and auto-hide. | Physical height is `round(160 * scaleFactor)`, logical height is 160, x equals work-area x, and bottom equals work-area bottom. Record off-by-one rounding, wrong DPI, or placement over the taskbar. |
+| P6 | Multi-monitor and mixed DPI | Use at least two monitors with different scales and a non-primary monitor left/above the primary (negative coordinates). Set different primaries and relaunch. Move the window with OS shortcuts/tools if possible and watch `currentMonitor`; change scaling while running. | Record which work area is used at startup, whether negative coordinates are correct, whether current-monitor scale updates, and whether the window drifts after display changes. Expect no automatic re-pin in this probe. |
+| P7 | Windows 10 compatibility | Repeat P0-P6 on a real Windows 10 machine with its installed WebView2 Runtime. | Record WebView2 version, transparency artifacts, z-order, taskbar exclusion, focus behavior, click-through style behavior, and any crash/blank webview. Do not claim Win10 support from Win11 results. |
+| P8 | Performance and soak | Leave the bar idle for at least 30 minutes over the desktop, then run 30+ minutes while using docs/browser/IDE. Sample main process plus `msedgewebview2.exe` children for CPU, working set/private bytes, handles, and GPU in Task Manager/PerfMon. Repeat with pass-through on/off if useful. | Record idle and active CPU %, memory, handle count, GPU, and any growth over time. This has not been measured here; treat performance as unvalidated. |
+| P9 | Recovery and failure | Kill a WebView2 child process, restart Explorer/taskbar, disconnect/reconnect a display, sleep/resume, and toggle pass-through repeatedly. | Record whether the bar survives, recovers focus/click-through, updates bounds, or needs a restart. Note any stale `ignoreCursorEvents` mirror if the OS state changes externally. |
+
+### What must be validated on real hardware
+
+- **Windows 10**: WebView2 transparency, always-on-top z-order, click-through, focus, and taskbar work-area behavior.
+- **Mixed-DPI / multi-monitor**: rounding, negative coordinates, per-monitor scale changes, taskbar placement, and restart behavior.
+- **Focus**: launch does not take foreground, and at least 10 automated interactions produce zero unintended focus steals on a release build.
+- **Performance**: idle and active CPU/GPU/memory over a 30+ minute soak with WebView2 child processes counted.
+- **Regional hit testing**: not implemented and not validated.
+
+---
+
+## Validation actually performed in this environment
+
+Environment: Windows 11 Home (Chinese), version `10.0.26200`, build 26200; one 1920x1080 display at 125% scaling (120 DPI); WebView2 Runtime `159.0.4402.55`.
+
+- `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`: passed.
+- Default MSVC toolchain: **not run successfully**. This environment has no Visual Studio C++ `link.exe`; Cargo picked up Git's `/usr/bin/link` and failed at build-script linking before compiling the probe. A normal MSVC build remains required on a developer/target machine.
+- GNU fallback used for local validation: `cargo check` passed with the installed `stable-x86_64-pc-windows-gnu` Rust toolchain plus a temporary portable w64devkit outside the repository (for the assembler/linker and a copied `libgcc_eh.a`). This is a local workaround, not the supported Tauri Windows build path.
+- Isolated fixture debug build with Tauri CLI `2.13.1` and resolved `tauri 2.13.1` passed:
+  `npx --yes @tauri-apps/cli@2 build --debug --no-bundle --config src-tauri/tauri.probe.conf.json`
+  produced `src-tauri/target/debug/millennium-trade-road-probe.exe`.
+- Runtime smoke test of that debug binary on this single display:
+  - Loaded the fixture; snapshot showed no setup warnings; window was visible at `(0, 880)` with physical size `1920x200`, logical size `1536x160`, scale `1.25x`, and topmost style.
+  - Transparency was visually observed through the fixture's semi-transparent panel. The work area reported by this session was the full `1920x1080` screen, so taskbar-excluded work-area placement and auto-hide behavior were not exercised.
+  - Clicking the fixture's Start button changed the window extended style from `0x00040118` to `0x000C0138` (adding `WS_EX_TRANSPARENT` and `WS_EX_LAYERED`). A click inside the bar's bounds at `(700, 950)` landed on a background test window, which recorded the mouse-down and became foreground; the bar stayed topmost with pass-through shown active.
+  - The fixture's 8-second safety release restored the style to `0x00040118`. A second Start followed by `Escape` also restored it immediately while the window retained keyboard focus.
+  - With another window foreground before launch, the probe's main window did not become foreground (50 ms polling for 5 s) after the temporary non-focusable show sequence; the debug console became foreground instead. The first build without that sequence did make the window foreground on launch. The snapshot still reported one initial focus-gain event with zero loss in the final build despite the window not being foreground, so use live `focused` plus OS foreground checks when recording focus results.
+- Not run or not measured: Vite dev URL live connection, production `../dist` build, MSVC build, release-build focus/click-through run, 100%/150%/200% scaling, multi-monitor/mixed DPI, Windows 10, 30-minute soak/performance, hidden/minimized visibility states, fullscreen/UAC/virtual-desktop behavior, and any regional hit testing.

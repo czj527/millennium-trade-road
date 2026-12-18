@@ -1,0 +1,140 @@
+/* ============================================================================
+ * 168px Desktop Dock Bottom-Bar Mode & Anchored Mini-Map Popover
+ * Full 168px height belongs to the 1:1 WebGL2 pixel world (zero roof crop!),
+ * with sleek floating translucent corner pills leaving the entire center sky,
+ * rooftops, and lighthouse completely unobstructed.
+ * ============================================================================ */
+body.mini {
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.mini #app {
+  height: 168px;
+  min-height: 168px;
+  width: 100%;
+  grid-template-rows: 168px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+body.mini #topBar,
+body.mini #stage {
+  display: none;
+}
+
+body.mini #roadStrip {
+  height: 168px;
+  position: relative;
+  border-top: var(--border-w) solid var(--border-strong);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.14);
+}
+
+body.mini .road-canvas-wrap {
+  height: 168px;
+  contain-intrinsic-size: auto none auto 168px;
+}
+
+body.mini .road-hud {
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  right: 8px;
+  height: auto;
+  padding: 0;
+  gap: 8px;
+  z-index: 5;
+  background: transparent;
+  border-bottom: 0;
+  pointer-events: none;
+}
+
+body.mini .road-status-group,
+body.mini .road-right-group {
+  pointer-events: auto;
+  padding: 2px 7px;
+  gap: 6px;
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  backdrop-filter: blur(8px);
+  border: var(--border-w) solid color-mix(in srgb, var(--border-strong) 65%, transparent);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+}
+
+:root[data-skin='pixel-hud'] body.mini .road-status-group,
+:root[data-skin='pixel-hud'] body.mini .road-right-group {
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.36);
+}
+
+body.mini .road-progress-wrap,
+body.mini .road-corridor-tag,
+body.mini .road-cargo-badge {
+  display: none;
+}
+
+body.mini .road-route-title {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+body.mini .compact-cash {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border);
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+body.mini .compact-map-btn,
+body.mini .compact-expand-btn {
+  display: inline-flex;
+  min-inline-size: 24px;
+  min-block-size: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-chip);
+  border: var(--border-w) solid var(--border-strong);
+  background: var(--bg-panel);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  body.mini .compact-map-btn:hover,
+  body.mini .compact-expand-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+/* Anchored Mini-Map Popover rising cleanly above the 168px dock bar */
+body.mini.mini-map-open #stage {
+  display: grid;
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 176px;
+  height: min(440px, calc(100dvh - 196px));
+  grid-template-columns: minmax(0, 1fr) 288px;
+  padding: 10px;
+  background: var(--bg-app);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+  z-index: 25;
+}
+
+body.mini.mini-map-open #closeMiniMap {
+  display: inline-flex;
+}

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>千禧淘金路 · 方案 A 像素光影视觉标杆 (v2)</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <div id="labShell" data-dock="false">
+    <!-- Slim Accessible Control Toolbar (modern-web-guidance `toolbar`) -->
+    <header class="lab-topbar">
+      <div class="lab-brand">
+        <a class="back-link" href="/" title="返回当前跑商玩法原型">← 原型</a>
+        <h1>方案 A 视觉标杆<span>v2 去诡异精修</span></h1>
+      </div>
+
+      <div
+        class="lab-toolbar"
+        id="labToolbar"
+        role="toolbar"
+        focusgroup="toolbar wrap"
+        aria-label="像素光影预览工具栏"
+        aria-controls="canvasA"
+      >
+        <div class="tb-group" role="group" aria-label="视口形态">
+          <button
+            type="button"
+            class="pill-toggle"
+            id="viewShowcaseBtn"
+            aria-pressed="true"
+            title="2× 整数像素放大全景预览"
+          >
+            2× 全景精览
+          </button>
+          <button
+            type="button"
+            class="pill-toggle"
+            id="viewDockBtn"
+            aria-pressed="false"
+            title="贴合 Windows 任务栏的 168px 桌面挂机底栏实景"
+          >
+            168px 桌面底栏
+          </button>
+        </div>
+
+        <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+        <div class="tb-group" role="group" aria-label="光影与演示开关">
+          <button
+            type="button"
+            class="pill-toggle"
+            id="shaderBtn"
+            aria-pressed="true"
+            title="开关大气色阶、海湾波光、路灯光池与克制辉光"
+          >
+            像素光影
+          </button>
+          <button
+            type="button"
+            class="pill-toggle"
+            id="autoCycleBtn"
+            aria-pressed="false"
+            title="自动连续演进 24 小时昼夜光照"
+          >
+            昼夜轮播
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mock Windows Desktop Backdrop (ONLY visible when 168px Dock Mode is active) -->
+    <section class="mock-desktop" id="mockDesktop" hidden aria-label="Windows 办公桌面模拟区">
+      <div class="mock-window">
+        <div class="mock-titlebar">
+          <span class="mock-dot"></span><span>Q4-supply-chain-review.md — Workspace</span>
+        </div>
+        <div class="mock-body">
+          <div class="mock-line w70"></div>
+          <div class="mock-line w90"></div>
+          <div class="mock-line w55"></div>
+          <div class="mock-line w80"></div>
+          <div class="mock-code-card">
+            <span>模拟上班摸鱼桌面环境 · 下方即为精确 168px 高度的贴边像素商路条（路面稳落于任务栏上方）</span>
+          </div>
+          <div class="mock-line w65"></div>
+          <div class="mock-line w45"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Visual Stage -->
+    <main class="lab-stage" id="labStage">
+      <div class="stage-inner">
+        <div class="viewport-frame" id="frameA">
+          <canvas
+            id="canvasA"
+            role="img"
+            aria-label="方案 A v2：真实建筑比例、88色统一海湾像素图集、中景海湾水面与克制 WebGL2 氛围光影"
+          ></canvas>
+          <div class="mini-hud">
+            <span class="hud-badge" id="hudBadge">晴昼海湾 · 像素商路</span>
+            <span class="hud-cash">¥3,480</span>
+            <span class="hud-route">巷口骑楼 → 新桥夜市 → 潮汐港</span>
+          </div>
+          <div class="hud-fps" id="fpsA">60 FPS</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Mock Windows Taskbar (ONLY visible in 168px Dock Mode) -->
+    <div class="mock-taskbar" id="mockTaskbar" hidden aria-hidden="true">
+      <div class="tb-icons">
+        <span class="tb-win"></span>
+        <span class="tb-app"></span>
+        <span class="tb-app active"></span>
+        <span class="tb-app"></span>
+      </div>
+      <span class="tb-clock">15:42 · 摸鱼挂机中</span>
+    </div>
+
+    <!-- Bottom Slim Atmosphere & Native Range Sliders -->
+    <footer class="lab-controls" aria-label="光照与氛围实时调试条">
+      <div class="preset-group" role="group" aria-label="快捷时段">
+        <button type="button" class="preset-btn" data-tod="0.18" aria-pressed="true">晴昼海湾</button>
+        <button type="button" class="preset-btn" data-tod="0.49" aria-pressed="false">落日熔金</button>
+        <button type="button" class="preset-btn" data-tod="0.66" aria-pressed="false">暮色蓝调</button>
+        <button type="button" class="preset-btn" data-tod="0.88" aria-pressed="false">星夜霓虹</button>
+      </div>
+
+      <div class="slider-field">
+        <label for="todSlider">时段光照</label>
+        <input type="range" id="todSlider" min="0" max="1" step="0.005" value="0.18" aria-valuetext="10:30 晴昼海湾">
+        <output id="todReadout" for="todSlider">晴昼</output>
+      </div>
+
+      <div class="slider-field compact-slider">
+        <label for="bloomSlider">柔光辉晕</label>
+        <input type="range" id="bloomSlider" min="0" max="1.0" step="0.02" value="0.32" aria-valuetext="32%">
+        <output id="bloomReadout" for="bloomSlider">0.32</output>
+      </div>
+
+      <div class="slider-field compact-slider">
+        <label for="speedSlider">车速</label>
+        <input type="range" id="speedSlider" min="0" max="2" step="0.1" value="1" aria-valuetext="1.0 倍速">
+        <output id="speedReadout" for="speedSlider">1.0×</output>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/src/lab/lab.ts"></script>
+</body>
+</html>

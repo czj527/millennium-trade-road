@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Millennium Trade Road - Tauri 2 Probe</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: transparent;
+    }
+    body {
+      color: #e2e8f0;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .probe {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      height: 100%;
+      padding: 8px 14px 6px;
+      background: rgba(7, 15, 24, 0.86);
+      border-top: 2px solid #38bdf8;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    button {
+      flex: 0 0 auto;
+      padding: 6px 11px;
+      border: 1px solid #f5a623;
+      border-radius: 4px;
+      background: #f5a623;
+      color: #101820;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: #ffc04d; }
+    button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    button.active {
+      border-color: #ef4444;
+      background: #ef4444;
+      color: #fff;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .scope {
+      color: #fbbf24;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .countdown {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      color: #93c5fd;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #error {
+      display: none;
+      flex: 0 0 auto;
+      color: #fca5a5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 4px 12px;
+      align-content: start;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .cell {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+    .cell.wide { grid-column: 1 / -1; }
+    .label {
+      display: block;
+      color: #7dd3fc;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .yes { color: #86efac; font-weight: 700; }
+    .no { color: #cbd5e1; }
+    .on { color: #fca5a5; font-weight: 700; }
+    .warn { color: #fbbf24; }
+    .raw {
+      position: absolute;
+      right: 14px;
+      bottom: 5px;
+      z-index: 2;
+      color: #94a3b8;
+      font-size: 10px;
+    }
+    .raw summary { cursor: pointer; }
+    .raw pre {
+      position: absolute;
+      right: 0;
+      bottom: 18px;
+      width: min(760px, 80vw);
+      max-height: 96px;
+      margin: 0;
+      padding: 6px 8px;
+      overflow: auto;
+      border: 1px solid #334155;
+      background: #020617;
+      color: #e2e8f0;
+      font: 10px/1.35 Consolas, "Cascadia Mono", monospace;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <main class="probe">
+    <header>
+      <h1>TAURI 2 PROBE</h1>
+      <button id="toggle" type="button" disabled>Start ignore-cursor-events</button>
+      <span class="scope">WHOLE-WINDOW ONLY - true local hit-region testing is unresolved</span>
+      <span id="countdown" class="countdown"></span>
+    </header>
+    <div id="error" role="alert"></div>
+    <section class="grid" aria-label="Probe diagnostics">
+      <div class="cell"><span class="label">Focused</span><span id="focused" class="no">-</span></div>
+      <div class="cell"><span class="label">Visible flag</span><span id="visible" class="no">-</span></div>
+      <div class="cell"><span class="label">Ignore cursor events</span><span id="ignoring" class="no">-</span></div>
+      <div class="cell"><span class="label">Focus events (+ / -)</span><span id="focus-events">-</span></div>
+      <div class="cell"><span class="label">Outer bounds (x, y, wxh)</span><span id="outer">-</span></div>
+      <div class="cell"><span class="label">Inner bounds</span><span id="inner">-</span></div>
+      <div class="cell"><span class="label">Window scale</span><span id="window-scale">-</span></div>
+      <div class="cell"><span class="label">Current monitor</span><span id="current-monitor">-</span></div>
+      <div class="cell"><span class="label">Current monitor work area</span><span id="work-area">-</span></div>
+      <div class="cell"><span class="label">Primary / available monitors</span><span id="monitors">-</span></div>
+      <div class="cell wide"><span class="label">Setup warnings</span><span id="warnings">-</span></div>
+    </section>
+    <details class="raw">
+      <summary>raw snapshot</summary>
+      <pre id="raw">{}</pre>
+    </details>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // Fixture-only safety cap. The Rust command itself toggles indefinitely.
+      const SAFETY_RELEASE_MS = 8000;
+      const tauri = window.__TAURI__;
+
+      const toggleButton = document.getElementById("toggle");
+      const errorBox = document.getElementById("error");
+      const countdown = document.getElementById("countdown");
+      const raw = document.getElementById("raw");
+
+      let current = null;
+      let busy = false;
+      let safetyTimer = null;
+      let deadline = 0;
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.style.display = "block";
+        console.error(message);
+      }
+
+      function clearError() {
+        errorBox.textContent = "";
+        errorBox.style.display = "none";
+      }
+
+      if (!tauri || !tauri.core || !tauri.event) {
+        showError("Tauri global API is unavailable. Open this fixture through the Tauri probe, not a normal browser.");
+        return;
+      }
+
+      const { invoke } = tauri.core;
+      const { listen } = tauri.event;
+
+      function setText(id, text, className) {
+        const element = document.getElementById(id);
+        element.textContent = text;
+        if (className) element.className = className;
+      }
+
+      function setCellText(id, text) {
+        document.getElementById(id).textContent = text;
+      }
+
+      function formatMonitor(monitor) {
+        if (!monitor) return "none";
+        const name = monitor.name || "unnamed";
+        return `${name} @ ${monitor.position.x},${monitor.position.y} ${monitor.size.width}x${monitor.size.height} @ ${monitor.scaleFactor}x`;
+      }
+
+      function updateButton() {
+        const active = Boolean(current && current.ignoreCursorEvents);
+        toggleButton.textContent = active ? "Stop ignore-cursor-events" : "Start ignore-cursor-events";
+        toggleButton.classList.toggle("active", active);
+        toggleButton.title = active
+          ? "Whole-window mouse input is ignored, so a mouse click cannot reach this button. Use Esc, or keyboard activation if this window still has keyboard focus, or wait for the 8 s safety release."
+          : "Enable ignore-cursor-events for the entire window. This fixture releases it automatically after 8 seconds so the Stop button becomes reachable again.";
+      }
+
+      function render() {
+        if (!current) return;
+
+        setText("focused", current.focused ? "YES" : "no", current.focused ? "yes" : "no");
+        setText("visible", current.visible ? "true" : "false", current.visible ? "yes" : "no");
+        setText(
+          "ignoring",
+          current.ignoreCursorEvents ? "ON (whole window)" : "off",
+          current.ignoreCursorEvents ? "on" : "no"
+        );
+
+        const lastFocus = current.lastFocusChangeUnixMs
+          ? new Date(current.lastFocusChangeUnixMs).toLocaleTimeString()
+          : "none";
+        setCellText("focus-events", `+${current.focusGainedEvents} / -${current.focusLostEvents}; last ${lastFocus}`);
+
+        const outer = current.bounds.outerPosition;
+        const outerSize = current.bounds.outerSize;
+        setCellText("outer", `${outer.x}, ${outer.y} ${outerSize.width}x${outerSize.height}`);
+        const inner = current.bounds.innerPosition;
+        const innerSize = current.bounds.innerSize;
+        setCellText("inner", `${inner.x}, ${inner.y} ${innerSize.width}x${innerSize.height}`);
+        setCellText(
+          "window-scale",
+          `${current.bounds.scaleFactor}x (logical ${current.bounds.logicalOuterSize.width.toFixed(1)} x ${current.bounds.logicalOuterSize.height.toFixed(1)})`
+        );
+
+        setCellText("current-monitor", formatMonitor(current.currentMonitor));
+        const monitor = current.currentMonitor;
+        if (monitor) {
+          const area = monitor.workArea;
+          setCellText("work-area", `${area.x}, ${area.y} ${area.width}x${area.height} @ ${monitor.scaleFactor}x`);
+        } else {
+          setCellText("work-area", "none");
+        }
+        setCellText(
+          "monitors",
+          `primary: ${current.primaryMonitor ? current.primaryMonitor.scaleFactor + "x" : "none"}; available: ${current.availableMonitors.length}`
+        );
+
+        const warnings = current.setupWarnings || [];
+        setText("warnings", warnings.length ? warnings.join(" | ") : "none", warnings.length ? "warn" : "no");
+        raw.textContent = JSON.stringify(current, null, 2);
+        updateButton();
+      }
+
+      function clearSafetyRelease() {
+        if (safetyTimer !== null) {
+          window.clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
+        deadline = 0;
+        countdown.textContent = "";
+      }
+
+      function armSafetyRelease() {
+        clearSafetyRelease();
+        deadline = Date.now() + SAFETY_RELEASE_MS;
+        safetyTimer = window.setTimeout(() => {
+          safetyTimer = null;
+          deadline = 0;
+          countdown.textContent = "Safety release firing...";
+          void setIgnore(false);
+        }, SAFETY_RELEASE_MS);
+      }
+
+      function applySnapshot(snapshot) {
+        const wasActive = Boolean(current && current.ignoreCursorEvents);
+        const active = Boolean(snapshot.ignoreCursorEvents);
+        current = snapshot;
+
+        if (active && !wasActive) armSafetyRelease();
+        if (!active) clearSafetyRelease();
+
+        render();
+      }
+
+      async function setIgnore(ignore) {
+        if (busy) return;
+        busy = true;
+        try {
+          const snapshot = await invoke("set_ignore_cursor_events", { ignore });
+          applySnapshot(snapshot);
+          clearError();
+        } catch (error) {
+          showError(`set_ignore_cursor_events(${ignore}) failed: ${String(error)}`);
+          if (current && current.ignoreCursorEvents) armSafetyRelease();
+        } finally {
+          busy = false;
+          updateButton();
+        }
+      }
+
+      async function selfTest() {
+        if (busy) return;
+        busy = true;
+        try {
+          const snapshot = await invoke("get_probe_snapshot");
+          applySnapshot(snapshot);
+          clearError();
+        } catch (error) {
+          showError(`get_probe_snapshot failed: ${String(error)}`);
+        } finally {
+          busy = false;
+          updateButton();
+        }
+      }
+
+      toggleButton.addEventListener("click", () => {
+        if (!current) return;
+        void setIgnore(!current.ignoreCursorEvents);
+      });
+
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && current && current.ignoreCursorEvents) {
+          event.preventDefault();
+          void setIgnore(false);
+        }
+      });
+
+      window.setInterval(() => {
+        if (!deadline) return;
+        const remainingMs = Math.max(0, deadline - Date.now());
+        countdown.textContent = `Mouse pass-through active; auto-release in ${(remainingMs / 1000).toFixed(1)} s. Esc or keyboard activation stops it while keyboard focus remains.`;
+      }, 100);
+
+      // Best-effort periodic refresh so focus/visibility changes that do not fire a window event
+      // still show up. Backend window events remain the low-latency update path.
+      window.setInterval(() => {
+        if (!busy) void selfTest();
+      }, 1000);
+
+      listen("probe-state", (event) => {
+        if (event.payload) applySnapshot(event.payload);
+      })
+        .then(() => selfTest())
+        .then(() => {
+          toggleButton.disabled = false;
+        })
+        .catch((error) => {
+          showError(`probe initialization failed: ${String(error)}`);
+        });
+    })();
+  </script>
+</body>
+</html>

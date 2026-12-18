@@ -1,0 +1,340 @@
+{
+  "name": "Option A v2 · Clean Sunlit Bay Pixel + Surgical Emissive Atlas",
+  "paletteSize": 88,
+  "sheets": {
+    "sprites": {
+      "albedo": "sprites.png",
+      "emissive": "sprites_emissive.png"
+    },
+    "tiles": {
+      "albedo": "tiles.png",
+      "emissive": "tiles_emissive.png"
+    }
+  },
+  "entries": {
+    "vehicles.trike": {
+      "sheet": "sprites",
+      "x": 2,
+      "y": 2,
+      "w": 76,
+      "h": 46,
+      "anchorX": 38,
+      "anchorY": 46
+    },
+    "road.alley1": {
+      "sheet": "sprites",
+      "x": 80,
+      "y": 2,
+      "w": 108,
+      "h": 110,
+      "anchorX": 54,
+      "anchorY": 110
+    },
+    "road.alley2": {
+      "sheet": "sprites",
+      "x": 190,
+      "y": 2,
+      "w": 110,
+      "h": 112,
+      "anchorX": 55,
+      "anchorY": 112
+    },
+    "road.night": {
+      "sheet": "sprites",
+      "x": 302,
+      "y": 2,
+      "w": 94,
+      "h": 115,
+      "anchorX": 47,
+      "anchorY": 115
+    },
+    "road.factory": {
+      "sheet": "sprites",
+      "x": 398,
+      "y": 2,
+      "w": 134,
+      "h": 95,
+      "anchorX": 67,
+      "anchorY": 95
+    },
+    "road.tidal": {
+      "sheet": "sprites",
+      "x": 534,
+      "y": 2,
+      "w": 154,
+      "h": 121,
+      "anchorX": 77,
+      "anchorY": 121
+    },
+    "road.glass": {
+      "sheet": "sprites",
+      "x": 690,
+      "y": 2,
+      "w": 122,
+      "h": 116,
+      "anchorX": 61,
+      "anchorY": 116
+    },
+    "vehicles.microvan": {
+      "sheet": "sprites",
+      "x": 814,
+      "y": 2,
+      "w": 92,
+      "h": 46,
+      "anchorX": 46,
+      "anchorY": 46
+    },
+    "vehicles.boxTruck": {
+      "sheet": "sprites",
+      "x": 908,
+      "y": 2,
+      "w": 114,
+      "h": 56,
+      "anchorX": 57,
+      "anchorY": 56
+    },
+    "trike.wheel.0": {
+      "sheet": "sprites",
+      "x": 1024,
+      "y": 2,
+      "w": 13,
+      "h": 13,
+      "anchorX": 6,
+      "anchorY": 6
+    },
+    "trike.wheel.1": {
+      "sheet": "sprites",
+      "x": 1039,
+      "y": 2,
+      "w": 13,
+      "h": 13,
+      "anchorX": 6,
+      "anchorY": 6
+    },
+    "trike.wheel.2": {
+      "sheet": "sprites",
+      "x": 1054,
+      "y": 2,
+      "w": 13,
+      "h": 13,
+      "anchorX": 6,
+      "anchorY": 6
+    },
+    "trike.wheel.3": {
+      "sheet": "sprites",
+      "x": 1069,
+      "y": 2,
+      "w": 13,
+      "h": 13,
+      "anchorX": 6,
+      "anchorY": 6
+    },
+    "trike.scarf.0": {
+      "sheet": "sprites",
+      "x": 1084,
+      "y": 2,
+      "w": 13,
+      "h": 7,
+      "anchorX": 12,
+      "anchorY": 3
+    },
+    "trike.scarf.1": {
+      "sheet": "sprites",
+      "x": 1099,
+      "y": 2,
+      "w": 13,
+      "h": 7,
+      "anchorX": 12,
+      "anchorY": 3
+    },
+    "cargo.fruit": {
+      "sheet": "sprites",
+      "x": 1114,
+      "y": 2,
+      "w": 12,
+      "h": 9,
+      "anchorX": 6,
+      "anchorY": 9
+    },
+    "cargo.tech": {
+      "sheet": "sprites",
+      "x": 1128,
+      "y": 2,
+      "w": 12,
+      "h": 9,
+      "anchorX": 6,
+      "anchorY": 9
+    },
+    "cargo.coffee": {
+      "sheet": "sprites",
+      "x": 1142,
+      "y": 2,
+      "w": 12,
+      "h": 9,
+      "anchorX": 6,
+      "anchorY": 9
+    },
+    "env.roadStrip": {
+      "sheet": "tiles",
+      "x": 2,
+      "y": 2,
+      "w": 96,
+      "h": 48,
+      "anchorX": 0,
+      "anchorY": 0
+    },
+    "env.railing": {
+      "sheet": "tiles",
+      "x": 100,
+      "y": 2,
+      "w": 64,
+      "h": 22,
+      "anchorX": 0,
+      "anchorY": 22
+    },
+    "env.bridgeRail": {
+      "sheet": "tiles",
+      "x": 166,
+      "y": 2,
+      "w": 64,
+      "h": 26,
+      "anchorX": 0,
+      "anchorY": 26
+    },
+    "env.bench": {
+      "sheet": "tiles",
+      "x": 232,
+      "y": 2,
+      "w": 32,
+      "h": 16,
+      "anchorX": 16,
+      "anchorY": 16
+    },
+    "env.banyan": {
+      "sheet": "tiles",
+      "x": 266,
+      "y": 2,
+      "w": 74,
+      "h": 84,
+      "anchorX": 37,
+      "anchorY": 83
+    },
+    "env.palm": {
+      "sheet": "tiles",
+      "x": 342,
+      "y": 2,
+      "w": 52,
+      "h": 96,
+      "anchorX": 25,
+      "anchorY": 95
+    },
+    "env.planter": {
+      "sheet": "tiles",
+      "x": 396,
+      "y": 2,
+      "w": 30,
+      "h": 20,
+      "anchorX": 15,
+      "anchorY": 19
+    },
+    "env.streetlamp": {
+      "sheet": "tiles",
+      "x": 428,
+      "y": 2,
+      "w": 16,
+      "h": 64,
+      "anchorX": 8,
+      "anchorY": 63
+    },
+    "env.lanterns.0": {
+      "sheet": "tiles",
+      "x": 446,
+      "y": 2,
+      "w": 64,
+      "h": 20,
+      "anchorX": 32,
+      "anchorY": 2
+    },
+    "env.lanterns.1": {
+      "sheet": "tiles",
+      "x": 512,
+      "y": 2,
+      "w": 64,
+      "h": 20,
+      "anchorX": 32,
+      "anchorY": 2
+    },
+    "env.boat": {
+      "sheet": "tiles",
+      "x": 578,
+      "y": 2,
+      "w": 44,
+      "h": 22,
+      "anchorX": 22,
+      "anchorY": 19
+    },
+    "env.hills": {
+      "sheet": "tiles",
+      "x": 624,
+      "y": 2,
+      "w": 280,
+      "h": 44,
+      "anchorX": 0,
+      "anchorY": 44
+    },
+    "env.farTowers": {
+      "sheet": "tiles",
+      "x": 906,
+      "y": 2,
+      "w": 104,
+      "h": 54,
+      "anchorX": 52,
+      "anchorY": 54
+    },
+    "env.farWheel": {
+      "sheet": "tiles",
+      "x": 1012,
+      "y": 2,
+      "w": 42,
+      "h": 46,
+      "anchorX": 21,
+      "anchorY": 46
+    },
+    "env.cloudLg": {
+      "sheet": "tiles",
+      "x": 1056,
+      "y": 2,
+      "w": 78,
+      "h": 26,
+      "anchorX": 39,
+      "anchorY": 13
+    },
+    "env.cloudSm": {
+      "sheet": "tiles",
+      "x": 1136,
+      "y": 2,
+      "w": 48,
+      "h": 18,
+      "anchorX": 24,
+      "anchorY": 9
+    },
+    "env.seagull.0": {
+      "sheet": "tiles",
+      "x": 1186,
+      "y": 2,
+      "w": 11,
+      "h": 7,
+      "anchorX": 5,
+      "anchorY": 3
+    },
+    "env.seagull.1": {
+      "sheet": "tiles",
+      "x": 1199,
+      "y": 2,
+      "w": 11,
+      "h": 7,
+      "anchorX": 5,
+      "anchorY": 3
+    }
+  }
+}

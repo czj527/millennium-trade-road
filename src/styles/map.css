@@ -1,0 +1,376 @@
+/* ============================================================================
+ * Core 2.5D Interactive Bay Atlas Stage & Clean De-Cluttered Overlays
+ * Supports both [data-skin="modern"] & [data-skin="pixel-hud"] seamlessly
+ * ============================================================================ */
+#mapStage {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-frame {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-panel);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.map-viewport {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: calc(var(--radius-panel) - 2px);
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  background: #1a4d78;
+  user-select: none;
+}
+
+#bayMap {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+}
+
+#bayMap.is-panning {
+  cursor: grabbing;
+}
+
+#bayMap.is-target {
+  cursor: pointer;
+}
+
+/* Projected HTML Vector Layer Over 640x360 Atlas */
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Minimal Crisp City Tag — Modern Matte Frosted OR Pixel Plaque (ZERO brown pills!) */
+.map-city-pin {
+  position: absolute;
+  transform: translate(-50%, 16px);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-chip);
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  backdrop-filter: blur(8px);
+  border: var(--border-w) solid var(--border-strong);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+:root[data-skin='pixel-hud'] .map-city-pin {
+  backdrop-filter: none;
+  background: var(--bg-panel);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.4);
+  padding: 2px 6px;
+}
+
+@media (hover: hover) {
+  .map-city-pin:hover {
+    border-color: var(--accent);
+    background: var(--bg-panel);
+    transform: translate(-50%, 14px);
+  }
+}
+
+.map-city-pin.is-here {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--highlight) 35%, transparent);
+}
+
+.map-city-pin.is-dest {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.map-city-pin.is-dest .pin-yield {
+  color: #fef08a;
+}
+
+.pin-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 4px;
+  border-radius: calc(var(--radius-chip) - 2px);
+  background: var(--highlight);
+  color: #ffffff;
+}
+
+.pin-loop-idx {
+  width: 15px;
+  height: 15px;
+  border-radius: var(--radius-chip);
+  background: var(--profit);
+  color: #ffffff;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-yield {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--profit);
+}
+
+.pin-arrow {
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.map-city-pin.is-dest .pin-arrow {
+  color: var(--text-on-accent);
+}
+
+/* Compact Live Fleet Tag */
+.fleet-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  z-index: 4;
+}
+
+:root[data-skin='pixel-hud'] .fleet-bubble {
+  border-width: 2px;
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.38);
+}
+
+.fleet-bubble.is-docked {
+  border-color: var(--highlight);
+  color: var(--highlight-deep);
+}
+
+.fleet-bubble.is-auto {
+  border-color: var(--profit);
+  color: var(--profit);
+}
+
+/* Loop-Editor Action Strip (ONLY shown when editing L2 loop!) */
+.map-banner {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-panel);
+  border: var(--border-w) solid var(--profit);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-chip);
+  background: var(--profit);
+}
+
+.mini-btn {
+  min-block-size: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel-alt);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mini-btn.primary-mini {
+  background: var(--profit);
+  border-color: var(--profit);
+  color: #ffffff;
+}
+
+/* Unobtrusive Vertical Zoom Controls (Bottom-Right Corner) */
+.map-zoom-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  backdrop-filter: blur(8px);
+  border: var(--border-w) solid var(--border-strong);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-skin='pixel-hud'] .map-zoom-bar {
+  backdrop-filter: none;
+  background: var(--bg-panel);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.35);
+}
+
+.zoom-btn {
+  min-inline-size: 26px;
+  min-block-size: 24px;
+  border-radius: calc(var(--radius-chip) - 1px);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+}
+
+@media (hover: hover) {
+  .zoom-btn:hover {
+    background: var(--bg-hover);
+    color: var(--accent);
+  }
+}
+
+.zoom-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Supplemental Hovercard (Clean & Unobtrusive, Never Steals Focus) */
+.map-hovercard {
+  position: absolute;
+  z-index: 8;
+  pointer-events: none;
+  width: 224px;
+  padding: 9px 10px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-panel);
+  border: var(--border-w) solid var(--border-strong);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+  color: var(--text-primary);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root[data-skin='pixel-hud'] .map-hovercard {
+  box-shadow: 3px 3px 0 rgba(15, 28, 44, 0.42);
+}
+
+.hc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.hc-head strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.hc-head span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.hc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.hc-row b {
+  font-weight: 800;
+}
+
+.hc-profit {
+  color: var(--profit);
+}
+
+.hc-goods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hc-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: var(--radius-chip);
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.map-close-mini {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  min-block-size: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-panel);
+  border: var(--border-w) solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .map-close-mini:hover {
+    border-color: var(--loss);
+    color: var(--loss);
+  }
+}
+
+@media (forced-colors: active) {
+  .map-city-pin,
+  .map-hovercard,
+  .map-zoom-bar,
+  .map-banner {
+    border: 2px solid ButtonText;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
