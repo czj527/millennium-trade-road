@@ -215,6 +215,7 @@ export const PHASE_A = {
   maxOfflineMs: 12 * 60 * 60 * 1_000,
   marketWaveAmplitude: 0.055,
   marketWavePeriodMs: 180_000,
+  marketTickMs: 12_000,
   eventIntervalMs: 120_000,
   eventLifetimeMs: 45_000,
   shuttleUnlockDeliveries: 5,

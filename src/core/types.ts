@@ -27,6 +27,7 @@ export interface RoutePlan {
 export interface VehicleState {
   id: string;
   tier: VehicleTier;
+  pendingTier: VehicleTier | null;
   status: VehicleStatus;
   currentCity: CityId;
   previousCity: CityId | null;
@@ -87,7 +88,7 @@ export interface GameState {
 
 export type Command =
   | { type: 'dispatch'; to: CityId; goodId: GoodId | null; quantity?: number }
-  | { type: 'purchase-automation'; tier: 'shuttle' | 'loop' }
+  | { type: 'purchase-automation'; tier: 'shuttle' | 'loop'; autoStart?: AutopilotPlan }
   | { type: 'set-autopilot'; autopilot: AutopilotPlan }
   | { type: 'take-over' }
   | { type: 'buy-vehicle'; tier: Exclude<VehicleTier, 'trike'> }
@@ -156,4 +157,27 @@ export interface OfflineReceipt {
   appliedMs: number;
   netEarned: number;
   capped: boolean;
+}
+
+export interface VehicleUpgradeForecast {
+  currentTier: VehicleTier;
+  currentName: string;
+  currentCapacity: number;
+  currentCycleMs: number;
+  nextTier: Exclude<VehicleTier, 'trike'>;
+  nextName: string;
+  nextCapacity: number;
+  nextCycleMs: number;
+  price: number;
+  shortage: number;
+  cashAfter: number;
+  inTransitCost: number;
+  inTransitProfit: number;
+  nextDepartureCity: CityId;
+  nextTargetCity: CityId;
+  sampleGoodId: GoodId;
+  sampleBuyPrice: number;
+  expectedLoadQty: number;
+  recommendedWorkingCapital: number;
+  deliversOnArrival: boolean;
 }

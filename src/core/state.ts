@@ -25,6 +25,7 @@ export function createInitialState(now = Date.now()): GameState {
     vehicle: {
       id: 'night-runner-01',
       tier: 'trike',
+      pendingTier: null,
       status: 'docked',
       currentCity: 'alley',
       previousCity: null,

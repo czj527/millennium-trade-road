@@ -18,21 +18,58 @@ import type {
   TripGoodQuote,
   TripQuoteSummary,
   VehicleTier,
+  VehicleUpgradeForecast,
 } from './types';
 
 export const routeKey = (from: CityId, to: CityId, id: GoodId) => `${from}:${to}:${id}`;
 export const vehicleSpec = (state: GameState) => VEHICLES.find((v) => v.id === state.vehicle.tier)!;
-export const nextVehicle = (state: GameState) => VEHICLES[VEHICLES.indexOf(vehicleSpec(state)) + 1];
+export const effectiveVehicleSpec = (state: GameState) =>
+  VEHICLES.find((v) => v.id === (state.vehicle.pendingTier ?? state.vehicle.tier))!;
+export const nextVehicle = (state: GameState) =>
+  VEHICLES[VEHICLES.indexOf(effectiveVehicleSpec(state)) + 1];
 export const availableCapital = (state: GameState) => state.cash + state.vehicle.cargoCost;
 export const afterFees = (gross: number) => gross - Math.floor(gross * PHASE_A.operatingCostRate);
 
+/** Discrete market quote epoch so every UI surface and actual dispatch read the exact same price snapshot. */
+export const marketEpoch = (simTimeMs: number): number =>
+  Math.floor(Math.max(0, simTimeMs) / PHASE_A.marketTickMs);
+
+export const marketEpochTimeMs = (simTimeMs: number): number =>
+  marketEpoch(simTimeMs) * PHASE_A.marketTickMs;
+
+export const msUntilNextMarketTick = (simTimeMs: number): number => {
+  const rem = Math.max(0, simTimeMs) % PHASE_A.marketTickMs;
+  return rem === 0 ? PHASE_A.marketTickMs : PHASE_A.marketTickMs - rem;
+};
+
+/** Compact deterministic key capturing every input that can alter live route quotes. */
+export function quoteSnapshotKey(state: GameState): string {
+  const satEntries = Object.entries(state.saturation)
+    .filter(([, v]) => (v ?? 0) >= 0.005)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${Math.round((v ?? 0) * 100)}`)
+    .join(',');
+  return [
+    marketEpoch(state.simTimeMs),
+    state.vehicle.currentCity,
+    state.vehicle.status,
+    state.vehicle.tier,
+    state.vehicle.pendingTier ?? '',
+    Math.floor(state.cash),
+    state.vehicle.cargoCost,
+    satEntries,
+  ].join('|');
+}
+
 export function marketFactor(goodId: GoodId, simTimeMs: number): number {
-  const phase = (2 * Math.PI * simTimeMs) / PHASE_A.marketWavePeriodMs + GOOD_IDS.indexOf(goodId) * 0.73;
+  const quantizedMs = marketEpochTimeMs(simTimeMs);
+  const phase = (2 * Math.PI * quantizedMs) / PHASE_A.marketWavePeriodMs + GOOD_IDS.indexOf(goodId) * 0.73;
   return 1 + Math.sin(phase) * PHASE_A.marketWaveAmplitude;
 }
 
 export function saturationFactor(heat: number): number {
-  return 1 - Math.max(0, Math.min(1, heat)) * (1 - PHASE_A.saturationFloor);
+  const quantized = Math.round(Math.max(0, Math.min(1, heat)) * 100) / 100;
+  return 1 - quantized * (1 - PHASE_A.saturationFloor);
 }
 
 export function routeDurationMs(
@@ -180,11 +217,80 @@ export function quoteTrip(
   };
 }
 
-export function recommendedDestinations(state: GameState, offline = false): TripQuoteSummary[] {
-  const current = state.vehicle.currentCity;
+export function recommendedDestinations(
+  state: GameState,
+  offline = false,
+  fromOverride?: CityId,
+): TripQuoteSummary[] {
+  const current = fromOverride ?? state.vehicle.currentCity;
   return CITY_IDS.filter((cityId) => cityId !== current)
-    .map((cityId) => quoteTrip(state, cityId, offline))
+    .map((cityId) => quoteTrip(state, cityId, offline, current))
     .sort((a, b) => b.best.netPerMin - a.best.netPerMin || b.best.net - a.best.net);
+}
+
+/** Forecast working-capital impact before purchasing the next vehicle tier. */
+export function vehicleUpgradeForecast(state: GameState): VehicleUpgradeForecast | null {
+  if (state.vehicle.pendingTier !== null) return null;
+  const current = vehicleSpec(state);
+  const next = nextVehicle(state);
+  if (!next || next.id === 'trike') return null;
+
+  const shortage = Math.max(0, next.price - state.cash, next.price + PHASE_A.reserve - availableCapital(state));
+  const cashAfter = state.cash - next.price;
+  const inTransitCost = state.vehicle.cargoCost;
+  const inTransitProfit = state.vehicle.lockedProfit;
+  const nextTripFunds = Math.max(0, cashAfter + inTransitCost + inTransitProfit);
+  const nextDepartureCity =
+    state.vehicle.status === 'traveling' ? state.vehicle.route.to : state.vehicle.currentCity;
+
+  // Evaluate the highest-yield full-load order from the next departure city under the upgraded capacity
+  let bestTarget: CityId = CITY_IDS.find((c) => c !== nextDepartureCity)!;
+  let bestGood: GoodId = GOOD_IDS[0];
+  let bestBuy = 1;
+  let bestNetPerMin = -1;
+
+  for (const to of CITY_IDS) {
+    if (to === nextDepartureCity) continue;
+    const dur = routeDurationMs(next.id, nextDepartureCity, to);
+    for (const goodId of GOOD_IDS) {
+      const heat = state.saturation[routeKey(nextDepartureCity, to, goodId)] ?? 0;
+      const q = getRouteQuote(nextDepartureCity, to, goodId, state.simTimeMs, heat, false);
+      const net = afterFees(next.capacity * q.margin);
+      const npm = Math.round((net * 60_000) / dur);
+      if (npm > bestNetPerMin) {
+        bestNetPerMin = npm;
+        bestTarget = to;
+        bestGood = goodId;
+        bestBuy = q.buy;
+      }
+    }
+  }
+
+  const expectedLoadQty = Math.min(next.capacity, Math.floor(nextTripFunds / Math.max(1, bestBuy)));
+  const recommendedWorkingCapital = bestBuy * next.capacity;
+
+  return {
+    currentTier: current.id,
+    currentName: current.name,
+    currentCapacity: current.capacity,
+    currentCycleMs: current.cycleMs,
+    nextTier: next.id,
+    nextName: next.name,
+    nextCapacity: next.capacity,
+    nextCycleMs: next.cycleMs,
+    price: next.price,
+    shortage,
+    cashAfter,
+    inTransitCost,
+    inTransitProfit,
+    nextDepartureCity,
+    nextTargetCity: bestTarget,
+    sampleGoodId: bestGood,
+    sampleBuyPrice: bestBuy,
+    expectedLoadQty,
+    recommendedWorkingCapital,
+    deliversOnArrival: state.vehicle.status === 'traveling',
+  };
 }
 
 export function cityGoodsProfile(cityId: CityId): CityGoodsProfile {

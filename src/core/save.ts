@@ -6,11 +6,13 @@ import { createInitialState } from './state';
 import type { GameState, OfflineReceipt, RoutePlan, VehicleTier } from './types';
 
 export const SAVE_KEY = 'millennium-trade-road.phase-a.v2';
+export const BACKUP_SAVE_KEY = 'millennium-trade-road.phase-a.v2.backup';
 export const LEGACY_SAVE_KEY = 'millennium-trade-road.phase-a.v1';
 
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 export interface LoadedGame {
   state: GameState;
@@ -152,6 +154,7 @@ function migrateLegacyV1(legacy: LegacyV1State): GameState {
     vehicle: {
       id: typeof legacy.vehicle.id === 'string' && legacy.vehicle.id ? legacy.vehicle.id : 'night-runner-01',
       tier: legacy.vehicle.tier,
+      pendingTier: null,
       status: 'docked',
       currentCity: 'alley',
       previousCity: null,
@@ -247,10 +250,21 @@ export function isGameState(value: unknown): value is GameState {
         ? v.progressMs === 0 && v.arrivingMs < PHASE_A.arrivingDurationMs && v.cargoQuantity === 0
         : v.progressMs === 0 && v.arrivingMs === 0 && v.cargoQuantity === 0;
 
+  const tierIdx = VEHICLES.findIndex((spec) => spec.id === v.tier);
+  const pendingIdx =
+    v.pendingTier === undefined || v.pendingTier === null
+      ? -1
+      : VEHICLES.findIndex((spec) => spec.id === v.pendingTier);
+  const pendingValid =
+    v.pendingTier === undefined ||
+    v.pendingTier === null ||
+    (pendingIdx > tierIdx && v.status === 'traveling');
+
   const vehicleValid =
     typeof v.id === 'string' &&
     v.id.length > 0 &&
-    VEHICLES.some((spec) => spec.id === v.tier) &&
+    tierIdx >= 0 &&
+    pendingValid &&
     statusValid &&
     citiesValid &&
     validRoute(v.route) &&
@@ -273,6 +287,9 @@ export function loadGame(storage: StorageLike, now = Date.now()): LoadedGame {
     if (raw) {
       const value: unknown = JSON.parse(raw);
       if (!isGameState(value)) throw new Error('Invalid save');
+      if (value.vehicle.pendingTier === undefined) {
+        value.vehicle.pendingTier = null;
+      }
       const receipt = applyOfflineCatchUp(value, now);
       if (receipt.appliedMs) saveGame(storage, value);
       return { state: value, receipt: receipt.appliedMs ? receipt : null, recovered: false };
@@ -295,6 +312,20 @@ export function loadGame(storage: StorageLike, now = Date.now()): LoadedGame {
 export function saveGame(storage: StorageLike, state: GameState): boolean {
   try {
     storage.setItem(SAVE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function backupAndClearSave(storage: StorageLike, state: GameState, now = Date.now()): boolean {
+  try {
+    storage.setItem(
+      BACKUP_SAVE_KEY,
+      JSON.stringify({ backedUpAt: now, state }),
+    );
+    storage.removeItem?.(SAVE_KEY);
+    storage.removeItem?.(LEGACY_SAVE_KEY);
     return true;
   } catch {
     return false;

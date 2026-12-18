@@ -26,7 +26,9 @@ export function updateProgression(state: GameState) {
   }
   if (
     !state.progression.loopUnlocked &&
-    (state.vehicle.tier !== 'trike' || state.lifetimeNet >= PHASE_A.loopUnlockNet)
+    (state.vehicle.tier !== 'trike' ||
+      state.vehicle.pendingTier !== null ||
+      state.lifetimeNet >= PHASE_A.loopUnlockNet)
   ) {
     state.progression.loopUnlocked = true;
     log(state, 'system', '达标解锁「多城环线与智能巡航」，可付费开通高阶调度！');
@@ -202,6 +204,15 @@ function deliver(state: GameState, offline: boolean) {
   v.cargoCost = 0;
   v.lockedProfit = 0;
   v.progressMs = 0;
+
+  if (v.pendingTier !== null) {
+    v.tier = v.pendingTier;
+    v.pendingTier = null;
+    const spec = vehicleSpec(state);
+    if (!offline) {
+      log(state, 'system', `新车交接：${spec.name}已在${CITIES[to].name}交付运营（载重 ${spec.capacity} 件）`);
+    }
+  }
 
   updateProgression(state);
 

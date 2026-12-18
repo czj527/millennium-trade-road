@@ -1,30 +1,29 @@
 import {
   BarChart3,
   BookOpen,
-  Contrast,
-  createElement,
   createIcons,
   Factory,
   Map as MapIcon,
   Maximize2,
   Minus,
-  Moon,
   PanelBottom,
   Plus,
   Radio,
   Settings,
-  Sun,
-  Sunset,
+  Table2,
   TrendingUp,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide';
 import { CITIES, GOODS, formatMoney as money, getRoadLink } from './core/balance';
 import { dispatchCommand } from './core/commands';
-import { loadGame, saveGame, type StorageLike } from './core/save';
+import {
+  marketEpoch,
+  vehicleSpec,
+  vehicleUpgradeForecast,
+} from './core/economy';
+import { backupAndClearSave, loadGame, saveGame, type StorageLike } from './core/save';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './core/simulation';
-import type { Command } from './core/types';
+import type { Command, VehicleTier } from './core/types';
 import { createAssetPackRegistry } from './render/assetPack';
 import { illustrate } from './render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from './render/lighting';
@@ -47,6 +46,7 @@ import './styles/sheet.css';
 const store: StorageLike = {
   getItem: (k) => localStorage.getItem(k),
   setItem: (k, v) => localStorage.setItem(k, v),
+  removeItem: (k) => localStorage.removeItem(k),
 };
 
 // Unified AI-resampled 2.5D bay-map sprite pack (`/assets/pack-ai`)
@@ -80,10 +80,7 @@ function loadPrefs() {
     const raw = JSON.parse(store.getItem(prefKey) ?? '{}');
     const savedAmb: AmbienceId = AMBIENCE_CYCLE.includes(raw.ambience) ? raw.ambience : 'sunlit';
     const rawSkin = localStorage.getItem(skinKey);
-    const savedSkin: UiSkin =
-      rawSkin === 'modern' || rawSkin === 'pixel-hud' || rawSkin === 'sheet'
-        ? rawSkin
-        : 'pixel-hud';
+    const savedSkin: UiSkin = rawSkin === 'sheet' ? 'sheet' : 'pixel-hud';
     return {
       mini: raw.mini === true,
       moving: !reduceMotionMq.matches && raw.moving !== false,
@@ -105,9 +102,10 @@ function loadPrefs() {
 }
 
 let { mini, moving, ambience, autoCycle, shaderEnabled, skin } = loadPrefs();
-let lastGameSkin: Exclude<UiSkin, 'sheet'> = skin === 'modern' ? 'modern' : 'pixel-hud';
 let schemePref: SchemePref = readStoredScheme();
 let lastCycleSwitchMono = performance.now();
+let lastMarketEpoch = marketEpoch(s.simTimeMs);
+let lastVehicleTier: VehicleTier = s.vehicle.tier;
 let miniMapOpen = false;
 let muted = true;
 let lastSave = 0;
@@ -125,14 +123,10 @@ road.setShaderEnabled(shaderEnabled);
 
 createIcons({
   icons: {
-    Sun,
-    Sunset,
-    Moon,
-    Contrast,
     BarChart3,
     Factory,
     BookOpen,
-    VolumeX,
+    Table2,
     PanelBottom,
     Settings,
     TrendingUp,
@@ -179,17 +173,11 @@ function applyColorScheme(next: SchemePref, persistStorage = true) {
     themeMeta.content = effectiveDark
       ? skin === 'sheet'
         ? '#181B20'
-        : skin === 'pixel-hud'
-          ? '#0F1722'
-          : '#101319'
+        : '#0F1722'
       : skin === 'sheet'
         ? '#1F6E43'
-        : skin === 'pixel-hud'
-          ? '#CEDCE6'
-          : '#F3F5F8';
+        : '#CEDCE6';
   }
-  const btn = el('schemeBtn');
-  btn.title = effectiveDark ? '当前深色界面（点击切浅色）' : '当前浅色界面（点击切深色）';
 }
 
 function toggleQuickScheme() {
@@ -200,20 +188,26 @@ function toggleQuickScheme() {
   notify(target === 'dark' ? '已切换为深色界面' : '已切换为浅色界面');
 }
 
+function toggleMuted() {
+  muted = !muted;
+  if (!muted) {
+    audio ??= new AudioContext();
+    void audio.resume();
+    playChime('earn');
+  }
+  notify(muted ? '已关闭提示音效' : '已开启提示音效');
+}
+
 let sheetWb: SheetWorkbookApi | undefined;
 
 function applySkin(next: UiSkin) {
   skin = next;
-  if (next !== 'sheet') lastGameSkin = next;
   document.documentElement.dataset.skin = next;
-  document.querySelectorAll<HTMLButtonElement>('[data-skin-pick]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.skinPick === next));
-  });
 
   const titleEl = el('brandTitle');
   if (next === 'sheet') {
     drawerCtrl?.close();
-    document.title = '2026Q4_区域仓配调拨与毛利核算_v3.xlsx';
+    document.title = '区域仓配调拨与毛利核算工作台 · 2026Q4';
   } else {
     titleEl.innerHTML = '千禧<span>淘金路</span>';
     document.title = `千禧淘金路 · ${AMBIENCES[ambience].label}`;
@@ -237,25 +231,39 @@ function applyAmbience(next: AmbienceId) {
   ambience = next;
   lastCycleSwitchMono = performance.now();
   document.documentElement.dataset.ambience = next;
-  text('ambienceLabel', AMBIENCES[next].label);
   if (skin !== 'sheet') {
     document.title = `千禧淘金路 · ${AMBIENCES[next].label}`;
   }
-  const btn = el('ambienceBtn');
-  const icon = next === 'night' ? Moon : next === 'golden' || next === 'dusk' ? Sunset : Sun;
-  const oldSvg = btn.querySelector('svg');
-  const nextSvg = createElement(icon);
-  nextSvg.setAttribute('aria-hidden', 'true');
-  if (oldSvg) oldSvg.replaceWith(nextSvg);
   savePrefs();
+}
+
+/**
+ * Progressive-enhancement light-dismiss fallback when `<dialog closedby="any">` is unsupported.
+ * Follows modern-web-guidance `dialog` guide (tests pointerdown & pointerup outside dialog rect).
+ */
+function installDialogLightDismissFallback() {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  const outside = (e: PointerEvent, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = outside(e, dialog);
+    });
+    dialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && outside(e, dialog)) dialog.close();
+    });
+  }
 }
 
 /**
  * Roving-tabindex fallback for toolbars ONLY when native `focusgroup` is unsupported.
  * Follows modern-web-guidance `toolbar` guide verbatim.
  */
-function installToolbarFallback(bar: HTMLElement) {
-  if ('focusGroup' in HTMLElement.prototype) return;
+function installToolbarFallback(bar: HTMLElement | null) {
+  if (!bar || 'focusGroup' in HTMLElement.prototype) return;
   const items = [...bar.querySelectorAll<HTMLButtonElement>('button')];
   if (!items.length) return;
   items.forEach((b, i) => (b.tabIndex = i ? -1 : 0));
@@ -291,8 +299,11 @@ function installToolbarFallback(bar: HTMLElement) {
   });
 }
 
+installDialogLightDismissFallback();
 installToolbarFallback(el('topToolbar'));
 installToolbarFallback(el('mapZoomToolbar'));
+installToolbarFallback(el('wbRibbonTools'));
+installToolbarFallback(el('wbTablist'));
 
 function playChime(kind: 'earn' | 'depart' = 'earn') {
   if (!audio || muted || document.hidden) return;
@@ -322,7 +333,7 @@ function notify(message: string) {
   toast.hidden = false;
   toastTimer = window.setTimeout(() => {
     toast.hidden = true;
-  }, 3000);
+  }, 3200);
 }
 
 function persist() {
@@ -330,9 +341,11 @@ function persist() {
   lastSave = Date.now();
   if (recovered) {
     saveOk = false;
+    text('wbSaveBadge', '只读恢复态');
     return;
   }
   saveOk = saveGame(store, s);
+  text('wbSaveBadge', saveOk ? '本地自动保存' : '只读模式');
 }
 
 function triggerArrivalJuice(net: number, cityName: string) {
@@ -428,31 +441,35 @@ function updateHud() {
   }
 
   const pill = el('roadStatePill');
+  const statusGroup = el('roadStatusGroup');
   if (v.status === 'traveling') {
     const link = getRoadLink(v.route.from, v.route.to);
     pill.textContent = v.autopilot ? '巡航在途' : '跑商在途';
     pill.classList.add('is-moving');
     text('roadRouteTitle', `${CITIES[v.route.from].name} → ${CITIES[v.route.to].name}`);
     text('roadCorridorTag', link.label);
+    statusGroup.title = `路线：${link.label} · 预计 ${timer(v.durationMs - v.progressMs)} 抵达`;
     text('roadEta', timer(v.durationMs - v.progressMs));
     text(
       'roadCargoBadge',
-      v.cargoGoodId ? `${GOODS[v.cargoGoodId].name} ×${v.cargoQuantity}（+${money(v.lockedProfit)}）` : '空车调拨',
+      v.cargoGoodId ? `${GOODS[v.cargoGoodId].name} ×${v.cargoQuantity} +${money(v.lockedProfit)}` : '空车调拨',
     );
   } else if (v.status === 'arriving') {
     pill.textContent = '进站结算';
     pill.classList.remove('is-moving');
     text('roadRouteTitle', `抵达 ${CITIES[v.currentCity].name}`);
     text('roadCorridorTag', '自动卸货入账');
+    statusGroup.title = `正在${CITIES[v.currentCity].name}结算货款`;
     text('roadEta', '已到站');
     text('roadCargoBadge', v.lastDeliveryNet > 0 ? `刚赚 +${money(v.lastDeliveryNet)}` : '空车到站');
   } else {
     pill.textContent = '停靠待命';
     pill.classList.remove('is-moving');
-    text('roadRouteTitle', `停靠在 ${CITIES[v.currentCity].name}`);
+    text('roadRouteTitle', `停靠 · ${CITIES[v.currentCity].name}`);
     text('roadCorridorTag', CITIES[v.currentCity].district);
+    statusGroup.title = `当前停靠在 ${CITIES[v.currentCity].name}（${CITIES[v.currentCity].district}）`;
     text('roadEta', '等发车');
-    text('roadCargoBadge', '点击地图城市选线装货');
+    text('roadCargoBadge', '点击地图选线装货');
   }
 
   const pct = Math.round(currentVehicleProgress(s) * 100);
@@ -471,6 +488,131 @@ function updateHud() {
   }
 }
 
+// --- Unified Consequential Action Modal (`#actionModal`, follows `dialog` guide) ---
+const actionModal = el<HTMLDialogElement>('actionModal');
+const actionModalTitle = el('actionModalTitle');
+const actionModalBody = el('actionModalBody');
+const actionModalForm = el<HTMLFormElement>('actionModalForm');
+let pendingModalAction: (() => void) | null = null;
+
+el('actionModalClose').onclick = () => {
+  actionModal.close('cancel');
+};
+
+actionModal.addEventListener('close', () => {
+  const result = actionModal.returnValue;
+  // Reset returnValue immediately so Esc dismiss never leaks a previous choice (`dialog` guide)
+  actionModal.returnValue = '';
+  const fn = pendingModalAction;
+  pendingModalAction = null;
+  if (result === 'confirm' && fn) {
+    fn();
+  }
+});
+
+function openUpgradeModal() {
+  const fc = vehicleUpgradeForecast(s);
+  if (!fc) {
+    notify(s.vehicle.pendingTier ? '已预订新车，本趟到站后完成交车' : '当前已是最高级车辆');
+    return;
+  }
+  const isSheet = skin === 'sheet';
+  const fleetCorp: Record<VehicleTier, string> = {
+    trike: '轻型电运-T1',
+    microvan: '城配厢车-T2',
+    'box-truck': '干线冷链-T3',
+  };
+  const hubCorp: Record<string, string> = {
+    alley: '华南A仓',
+    night: '新桥分拨',
+    tidal: '港区保税',
+    glass: '科技湾园',
+  };
+  const unitLabel = isSheet ? '托' : '件';
+  const nextTitle = isSheet ? fleetCorp[fc.nextTier] : fc.nextName;
+  const fromLabel = isSheet ? hubCorp[fc.nextDepartureCity] : CITIES[fc.nextDepartureCity].name;
+  const toLabel = isSheet ? hubCorp[fc.nextTargetCity] : CITIES[fc.nextTargetCity].name;
+  const goodLabel = isSheet ? '高毛利SKU' : GOODS[fc.sampleGoodId].name;
+  const fullLoad = fc.expectedLoadQty >= fc.nextCapacity;
+  const canBuy = fc.shortage === 0;
+
+  actionModalTitle.textContent = isSheet
+    ? `运力扩容与周转金评估 · ${nextTitle}`
+    : `换购${nextTitle} · ${money(fc.price)}`;
+
+  const calloutHtml = !canBuy
+    ? `<div class="forecast-callout is-warn">当前还差 <strong>${money(fc.shortage)}</strong>（已预留 ${money(400)} 底仓周转金），建议继续跑几趟再升级。</div>`
+    : fullLoad
+      ? `<div class="forecast-callout is-ok">周转金充裕：换购后下趟从${fromLabel}发往${toLabel}即可满载 <strong>${fc.nextCapacity} ${unitLabel}</strong>。${fc.deliversOnArrival ? '当前在途订单照常完成，抵达后自动完成交车换装。' : ''}</div>`
+      : `<div class="forecast-callout is-warn">周转金提示：换购后现金较紧，下趟预计只能装 <strong>${fc.expectedLoadQty} / ${fc.nextCapacity} ${unitLabel}</strong>（按${goodLabel}估算），再跑一两趟可满载发挥新运力。${fc.deliversOnArrival ? '此外，当前在途订单完成后才会交车换装。' : ''}</div>`;
+
+  actionModalBody.innerHTML = `
+    <dl class="forecast-grid">
+      <dt>${isSheet ? '单趟运力' : '车辆运力'}</dt>
+      <dd class="is-good">${fc.currentCapacity} → ${fc.nextCapacity} ${unitLabel}</dd>
+      <dt>基础耗时</dt>
+      <dd>${Math.round(fc.currentCycleMs / 1000)}s → ${Math.round(fc.nextCycleMs / 1000)}s</dd>
+      <dt>${isSheet ? '扩容预算' : '换购价格'}</dt>
+      <dd>${money(fc.price)}</dd>
+      <dt>换购后可用现金</dt>
+      <dd class="${fc.cashAfter < 800 ? 'is-warn' : ''}">${fc.cashAfter >= 0 ? money(fc.cashAfter) : `差 ${money(-fc.cashAfter)}`}</dd>
+      ${
+        fc.inTransitCost > 0
+          ? `<dt>在途货款与预计净利</dt><dd>+${money(fc.inTransitCost + fc.inTransitProfit)}</dd>`
+          : ''
+      }
+      <dt>下趟预计装载（${fromLabel}→${toLabel}）</dt>
+      <dd class="${fullLoad ? 'is-good' : 'is-warn'}">${fc.expectedLoadQty} / ${fc.nextCapacity} ${unitLabel}</dd>
+      <dt>建议满载周转金</dt>
+      <dd>${money(fc.recommendedWorkingCapital)}</dd>
+    </dl>
+    ${calloutHtml}
+  `;
+
+  actionModalForm.innerHTML = `
+    <button type="submit" value="cancel" class="btn-secondary" autofocus>${canBuy ? '再跑两趟' : '知道了'}</button>
+    ${
+      canBuy
+        ? `<button type="submit" value="confirm" class="btn-primary pixel-cut">${fc.deliversOnArrival ? '预订并到站交车' : isSheet ? '批准扩容' : `立即换购${nextTitle}`}</button>`
+        : ''
+    }
+  `;
+
+  pendingModalAction = canBuy
+    ? () => {
+        act({ type: 'buy-vehicle', tier: fc.nextTier });
+      }
+    : null;
+
+  if (!actionModal.open) actionModal.showModal();
+}
+
+function openResetModal() {
+  const isSheet = skin === 'sheet';
+  actionModalTitle.textContent = isSheet ? '确认初始化本地账套？' : '确认重置全新开局？';
+  actionModalBody.innerHTML = `
+    <p>${
+      isSheet
+        ? `此操作将清空当前账套（余额 ${money(s.cash)}、累计 ${s.deliveries} 批、累计净利 +${money(s.lifetimeNet)}）并重新初始化。`
+        : `此操作将清空当前进度（现金 ${money(s.cash)}、已完成 ${s.deliveries} 单、累计净利 +${money(s.lifetimeNet)}），重新从巷口批发城电三轮开局。`
+    }</p>
+    <div class="forecast-callout is-warn">
+      系统会在清档前自动保存一份本地备份快照（<code>millennium-trade-road.phase-a.v2.backup</code>）以防误操作。
+    </div>
+  `;
+  // Safe action gets `autofocus` in destructive confirmation (`dialog` guide)
+  actionModalForm.innerHTML = `
+    <button type="submit" value="cancel" class="btn-secondary" autofocus>取消保留存档</button>
+    <button type="submit" value="confirm" class="btn-danger">${isSheet ? '确认初始化' : '确认重置开局'}</button>
+  `;
+  pendingModalAction = () => {
+    isResetting = true;
+    backupAndClearSave(store, s, Date.now());
+    location.reload();
+  };
+  if (!actionModal.open) actionModal.showModal();
+}
+
 let mapCtrl!: ReturnType<typeof createMapController>;
 let drawerCtrl!: ReturnType<typeof createDrawerController>;
 
@@ -478,6 +620,7 @@ function act(cmd: Command): boolean {
   tick();
   const result = dispatchCommand(s, cmd);
   if (result.ok) {
+    lastVehicleTier = s.vehicle.tier;
     persist();
     updateHud();
     if (cmd.type === 'dispatch') {
@@ -514,13 +657,11 @@ drawerCtrl = createDrawerController(
     getSkin: () => skin,
     setSkin: (next) => {
       applySkin(next);
-      notify(
-        next === 'sheet'
-          ? '已切换为「通用电子表格伪装」(按 H 切纯表静默 / 按 B 快速切回)'
-          : next === 'pixel-hud'
-            ? '已切换为「海湾像素游戏风」'
-            : '已切换为「现代极简工具风」',
-      );
+      if (next === 'sheet') {
+        sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
+      } else {
+        notify('已切换为「海湾像素游戏视图」');
+      }
     },
     getScheme: () => schemePref,
     setScheme: (next) => {
@@ -549,15 +690,11 @@ drawerCtrl = createDrawerController(
       drawOnce();
       notify(shaderEnabled ? '已开启像素氛围光影着色器' : '已切换为轻省电无光影模式');
     },
-    onResetSave: () => {
-      isResetting = true;
-      try {
-        localStorage.removeItem('millennium-trade-road.phase-a.v2');
-        localStorage.removeItem('millennium-trade-road.phase-a.v1');
-      } catch {
-        // ignore storage blocked
-      }
-      location.reload();
+    getMuted: () => muted,
+    toggleMuted,
+    onRequestResetSave: () => {
+      drawerCtrl.close();
+      openResetModal();
     },
   },
 );
@@ -567,6 +704,7 @@ mapCtrl = createMapController(
   act,
   () => {},
   () => drawerCtrl.open('factory'),
+  openUpgradeModal,
   notify,
   assetPack,
 );
@@ -578,19 +716,11 @@ sheetWb = createSheetWorkbook(el('sheetWorkbook'), s, {
   getSelectedGood: () => mapCtrl.getSelectedGood(),
   setSelectedGood: (id) => mapCtrl.setSelectedGood(id),
   launchSelected: () => mapCtrl.launchSelected(),
-  onExitSheet: () => applySkin(lastGameSkin),
+  onExitSheet: () => applySkin('pixel-hud'),
   onToggleScheme: toggleQuickScheme,
   getSaveOk: () => saveOk,
-  onResetSave: () => {
-    isResetting = true;
-    try {
-      localStorage.removeItem('millennium-trade-road.phase-a.v2');
-      localStorage.removeItem('millennium-trade-road.phase-a.v1');
-    } catch {
-      // ignore storage blocked
-    }
-    location.reload();
-  },
+  onRequestUpgrade: openUpgradeModal,
+  onRequestResetSave: openResetModal,
 });
 
 let prevMono = performance.now();
@@ -615,6 +745,14 @@ function tick() {
     applyAmbience(next);
   }
 
+  // Detect booked vehicle handover completion on arrival
+  if (s.vehicle.tier !== lastVehicleTier) {
+    lastVehicleTier = s.vehicle.tier;
+    const spec = vehicleSpec(s);
+    notify(`新车交接完成：${spec.name} 已在${CITIES[s.vehicle.currentCity].name}投入运营（运力 ${spec.capacity} 件）`);
+    playChime('earn');
+  }
+
   if (s.deliveries > prevDeliveries && !asleep) {
     const city = s.vehicle.lastDeliveryCity ? CITIES[s.vehicle.lastDeliveryCity].name : '';
     triggerArrivalJuice(s.vehicle.lastDeliveryNet, city);
@@ -626,6 +764,15 @@ function tick() {
     }
     mapCtrl.syncUi(true);
     drawerCtrl.refresh();
+  }
+
+  // Synchronize ALL views in lockstep whenever the 12s discrete market epoch ticks
+  const curEpoch = marketEpoch(s.simTimeMs);
+  if (curEpoch !== lastMarketEpoch) {
+    lastMarketEpoch = curEpoch;
+    mapCtrl.syncUi(true);
+    drawerCtrl.refresh();
+    if (skin === 'sheet') sheetWb?.sync(true);
   }
 
   if (now - lastSave > 5_000 || s.deliveries !== prevDeliveries) {
@@ -640,7 +787,7 @@ function tick() {
 
 // =========================================================================
 // Efficient Background-Aware rAF Render Loop (`efficient-background-processing`)
-// Pauses WebGL2/Canvas rendering when hidden or skipped by `content-visibility: auto`.
+// Pauses WebGL2/Canvas rendering when hidden or in 0-FPS Workbench mode.
 // =========================================================================
 let animMs = 0;
 let lastFrameMono = performance.now();
@@ -710,8 +857,6 @@ const roadWrap = el('roadCanvasWrap');
 roadWrap.addEventListener('pointerenter', () => road.setHover(true));
 roadWrap.addEventListener('pointerleave', () => road.setHover(false));
 
-// Direct `contentvisibilityautostatechange` listener on the `content-visibility: auto` container
-// with `IntersectionObserver` fallback only when unsupported.
 if ('contentVisibility' in document.documentElement.style) {
   roadWrap.addEventListener('contentvisibilityautostatechange', (e: Event) => {
     const skipped = (e as Event & { skipped?: boolean }).skipped === true;
@@ -770,43 +915,9 @@ function syncDisplayMode() {
 }
 
 // --- Bind Top Bar Controls ---
-document.querySelectorAll<HTMLButtonElement>('[data-skin-pick]').forEach((btn) => {
-  btn.onclick = () => {
-    const next = btn.dataset.skinPick as UiSkin;
-    if (next === skin) return;
-    applySkin(next);
-    if (next !== 'sheet') {
-      notify(next === 'pixel-hud' ? '已切换为「海湾像素游戏风」' : '已切换为「现代极简工具风」');
-    }
-  };
-});
-
-installToolbarFallback(el('wbRibbonTools'));
-installToolbarFallback(el('wbTablist'));
-installToolbarFallback(el('wbMenubar'));
-
-el('ambienceBtn').onclick = () => {
-  autoCycle = false;
-  const next = AMBIENCE_CYCLE[(AMBIENCE_CYCLE.indexOf(ambience) + 1) % AMBIENCE_CYCLE.length];
-  applyAmbience(next);
-  notify(`场景时段切换为「${AMBIENCES[next].label}」`);
-  drawOnce();
-};
-
-el('schemeBtn').onclick = toggleQuickScheme;
-
-el('soundBtn').onclick = () => {
-  muted = !muted;
-  if (!muted) {
-    audio ??= new AudioContext();
-    void audio.resume();
-    playChime('earn');
-  }
-  const b = el('soundBtn');
-  b.setAttribute('aria-pressed', String(!muted));
-  const svg = createElement(muted ? VolumeX : Volume2);
-  svg.setAttribute('aria-hidden', 'true');
-  b.replaceChildren(svg);
+el('workbenchBtn').onclick = () => {
+  applySkin('sheet');
+  sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
 };
 
 el('compactBtn').onclick = () => {
@@ -825,6 +936,13 @@ el('compactMapBtn').onclick = () => setMiniMapOpen(!miniMapOpen);
 el('closeMiniMap').onclick = () => setMiniMapOpen(false);
 el('eventBtn').onclick = () => act({ type: 'follow-event' });
 
+// Bind drawer open buttons (`data-open`)
+document.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((btn) => {
+  btn.onclick = () => {
+    drawerCtrl.open(btn.dataset.open as 'market' | 'factory' | 'book' | 'options');
+  };
+});
+
 // Cross-tab color-scheme sync
 window.addEventListener('storage', (e) => {
   if (e.key === schemeKey) {
@@ -833,10 +951,10 @@ window.addEventListener('storage', (e) => {
   }
 });
 
-// Keyboard shortcuts: 1-3 pick destination, Enter launch, B boss-sheet toggle, H pure-table stealth, M mini-map, Esc close
+// Keyboard shortcuts: 1-3 pick destination, Enter launch, B workbench toggle, H pure-table toggle, M mini-map, Esc close
 window.addEventListener('keydown', (e) => {
   const drawer = el<HTMLDialogElement>('drawer');
-  if (drawer.open) return;
+  if (drawer.open || actionModal.open) return;
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -847,11 +965,15 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && (document.activeElement === document.body || document.activeElement === el('wbGridHost'))) {
     mapCtrl.launchSelected();
   } else if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const targetSkin: UiSkin = skin === 'sheet' ? lastGameSkin : 'sheet';
+    const targetSkin: UiSkin = skin === 'sheet' ? 'pixel-hud' : 'sheet';
     applySkin(targetSkin);
     if (targetSkin !== 'sheet') {
-      notify('已恢复游戏界面');
+      notify('已恢复海湾像素视图');
+    } else {
+      sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
     }
+  } else if (k === 'h' && skin === 'sheet' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    sheetWb?.toggleCharts();
   } else if (k === 'm' && skin !== 'sheet' && (mini || narrowBarMq.matches)) {
     setMiniMapOpen(!miniMapOpen);
   } else if (e.key === 'Escape') {

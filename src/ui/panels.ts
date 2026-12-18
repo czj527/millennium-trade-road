@@ -5,15 +5,16 @@ import {
   GOOD_IDS,
   PHASE_A,
   formatMoney as money,
+  type CityId,
 } from '../core/balance';
 import { shortfall } from '../core/commands';
-import { batchQuote, getRouteQuote } from '../core/economy';
+import { batchQuote, getRouteQuote, msUntilNextMarketTick, routeKey } from '../core/economy';
 import type { Command, GameState } from '../core/types';
 import { paintGoodIcons } from '../render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from '../render/lighting';
 
 export type DrawerTab = 'market' | 'factory' | 'book' | 'options';
-export type UiSkin = 'pixel-hud' | 'modern' | 'sheet';
+export type UiSkin = 'pixel-hud' | 'sheet';
 export type SchemePref = 'light' | 'dark' | 'system';
 
 export interface DrawerThemeCallbacks {
@@ -28,15 +29,17 @@ export interface DrawerThemeCallbacks {
   toggleAutoCycle: () => void;
   getShaderEnabled: () => boolean;
   toggleShader: () => void;
-  onResetSave: () => void;
+  getMuted: () => boolean;
+  toggleMuted: () => void;
+  onRequestResetSave: () => void;
   onDrawerStateChange?: (openTab: DrawerTab | null) => void;
 }
 
 const TITLES: Record<DrawerTab, string> = {
-  market: '全城实时行情',
+  market: '全城实时行情与收购价',
   factory: '便携电源工坊',
   book: '经营账本与电台日志',
-  options: '界面风格、光影与存档',
+  options: '视图、光影、音效与存档',
 };
 
 export const el = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -66,6 +69,7 @@ export function createDrawerController(
   const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 
   let activeTab: DrawerTab = 'market';
+  let marketOrigin: CityId | null = null;
 
   function renderBody() {
     text('drawerHeading', TITLES[activeTab]);
@@ -76,16 +80,34 @@ export function createDrawerController(
     });
 
     if (activeTab === 'market') {
+      const fromCity: CityId = marketOrigin ?? state.vehicle.currentCity;
+      const destCities = CITY_IDS.filter((cid) => cid !== fromCity);
+      const nextTickSec = Math.max(1, Math.ceil(msUntilNextMarketTick(state.simTimeMs) / 1000));
+
       const rows = GOOD_IDS.map((gid) => {
         const g = GOODS[gid];
-        const cells = CITY_IDS.map((cid) => {
-          const buy = getRouteQuote(cid, cid === 'alley' ? 'tidal' : 'alley', gid, state.simTimeMs).buy;
-          const isOrigin = g.origin === cid;
-          const isDemand = g.destinations.includes(cid);
-          const cls = isOrigin ? 'price-low' : isDemand ? 'price-high' : '';
-          const tag = isOrigin ? '产' : isDemand ? '需' : '';
-          return `<td class="${cls}">${money(buy)}${tag ? ` <small>(${tag})</small>` : ''}</td>`;
-        }).join('');
+        const quotes = destCities.map((to) => {
+          const heat = state.saturation[routeKey(fromCity, to, gid)] ?? 0;
+          return {
+            to,
+            heat,
+            q: getRouteQuote(fromCity, to, gid, state.simTimeMs, heat, false),
+          };
+        });
+        const buyPrice = quotes[0].q.buy;
+        const maxMargin = Math.max(...quotes.map((item) => item.q.margin));
+        const isOriginHere = g.origin === fromCity;
+
+        const destCells = quotes
+          .map(({ to, heat, q }) => {
+            const isBest = q.margin === maxMargin;
+            const isDemand = g.destinations.includes(to);
+            const cls = isBest ? 'price-best' : isDemand ? 'price-high' : '';
+            const heatTag = heat >= 0.05 ? ` · 热${Math.round(heat * 100)}%` : '';
+            return `<td class="${cls}">${money(q.sell)}<span class="market-margin-sub">(+${money(q.margin)}${heatTag})</span></td>`;
+          })
+          .join('');
+
         return `
           <tr>
             <th scope="row">
@@ -94,28 +116,55 @@ export function createDrawerController(
                 <span>${g.name}</span>
               </div>
             </th>
-            ${cells}
+            <td class="${isOriginHere ? 'price-low' : ''}">${money(buyPrice)}${isOriginHere ? ' <small>(产地)</small>' : ''}</td>
+            ${destCells}
           </tr>
         `;
       }).join('');
 
+      const tableStyle = [
+        `--label-2:'${CITIES[fromCity].name}采购价'`,
+        ...destCities.map((cid, idx) => `--label-${idx + 3}:'${CITIES[cid].name}收购价'`),
+      ].join(';');
+
       body.innerHTML = `
+        <div class="market-toolbar">
+          <div class="market-origin-picks" role="group" aria-label="选择出发采购城">
+            <span style="font-size:12px;font-weight:700;color:var(--text-secondary)">出发城：</span>
+            ${CITY_IDS.map(
+              (cid) => `
+              <button type="button" class="market-origin-btn" data-market-origin="${cid}" aria-pressed="${cid === fromCity}">
+                ${CITIES[cid].name}${cid === state.vehicle.currentCity ? '·当前' : ''}
+              </button>
+            `,
+            ).join('')}
+          </div>
+          <span class="market-tick-pill">统一快照 · 约 ${nextTickSec}s 后刷新</span>
+        </div>
         <p style="font-size:12px;color:var(--text-secondary)">
-          绿色 <b>(产)</b> 为低价货源地，琥珀 <b>(需)</b> 为高溢价需求城；同一货品持续单线运送会产生热度衰减（最低保底 62% 价差，永不亏损）。
+          第 2 列为从「${CITIES[fromCity].name}」采购的进货单价，右侧 3 列为运抵各目标城的<b>实际收购价（含单件毛利）</b>；实际成交扣 8% 运营费，与地图、调度台、工作台报价完全一致。
         </p>
         <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="marketTableCap">
-          <table class="market-table">
-            <caption id="marketTableCap">全城八类货品实时买卖报价对照表</caption>
+          <table class="market-table" style="${tableStyle}">
+            <caption id="marketTableCap">从${CITIES[fromCity].name}出发的八类货品实时采购价与目标城收购价对照表</caption>
             <thead>
               <tr>
                 <th scope="col">货品</th>
-                ${CITY_IDS.map((cid) => `<th scope="col">${CITIES[cid].name}</th>`).join('')}
+                <th scope="col">${CITIES[fromCity].name}采购价</th>
+                ${destCities.map((cid) => `<th scope="col">${CITIES[cid].name}收购价</th>`).join('')}
               </tr>
             </thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
       `;
+
+      body.querySelectorAll<HTMLButtonElement>('[data-market-origin]').forEach((btn) => {
+        btn.onclick = () => {
+          marketOrigin = btn.dataset.marketOrigin as CityId;
+          renderBody();
+        };
+      });
       paintGoodIcons(body);
       return;
     }
@@ -186,26 +235,24 @@ export function createDrawerController(
       return;
     }
 
-    // Options Tab: Dual UI Skin + Decoupled 3-State Color Scheme + 4-Phase Day/Night + Save
+    // Options Tab: Two-Mode View + Color Scheme + 4-Phase Day/Night + Audio + Save
     const curSkin = theme.getSkin();
     const curScheme = theme.getScheme();
     const sysLabel = theme.getSystemIsDark() ? '当前深色' : '当前浅色';
     const curAmb = theme.getAmbience();
     const autoCycle = theme.getAutoCycle();
     const shaderOn = theme.getShaderEnabled();
+    const isMuted = theme.getMuted();
 
     body.innerHTML = `
       <div class="auto-box">
-        <div class="sec-head"><strong>界面视觉风格（三态实时切换 · 快捷键 B 切表格伪装）</strong><span>原创无商标仿冒</span></div>
+        <div class="sec-head"><strong>经营视图形态（快捷键 B 随时切换）</strong><span>双形态共享同一内核</span></div>
         <div class="btn-row">
           <button type="button" class="${curSkin === 'pixel-hud' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="pixel-hud">
-            海湾像素游戏风
-          </button>
-          <button type="button" class="${curSkin === 'modern' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="modern">
-            现代极简工具风
+            海湾像素游戏视图
           </button>
           <button type="button" class="${curSkin === 'sheet' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="sheet">
-            通用表格伪装 (B)
+            商业数据工作台 (B / H 纯表)
           </button>
         </div>
       </div>
@@ -244,18 +291,21 @@ export function createDrawerController(
       </div>
 
       <div class="auto-box">
-        <div class="sec-head"><strong>动效、实验室与本地存档（Schema v2）</strong><span>${getSaveOk() ? '自动保存正常' : '只读恢复态'}</span></div>
+        <div class="sec-head"><strong>音效、动效与本地存档（Schema v2）</strong><span>${getSaveOk() ? '自动保存正常' : '只读恢复态'}</span></div>
         <div class="btn-row">
-          <button type="button" class="btn-secondary" id="toggleMotionBtn">
-            ${getMoving() ? '切换为减少动效' : '恢复完整动效'}
+          <button type="button" class="btn-secondary" id="toggleSoundOptBtn">
+            ${isMuted ? '提示音效：关' : '提示音效：开'}
           </button>
-          <a class="btn-secondary" href="/lab.html" style="flex:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">
-            打开光影标杆页
+          <button type="button" class="btn-secondary" id="toggleMotionBtn">
+            ${getMoving() ? '动效：完整' : '动效：精简'}
+          </button>
+          <a class="btn-secondary" href="/lab.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">
+            光影标杆页
           </a>
         </div>
         <div class="btn-row">
           <button type="button" class="btn-secondary" id="exportSaveBtn">复制存档 JSON</button>
-          <button type="button" class="btn-secondary" id="resetSaveBtn">重置全新开局</button>
+          <button type="button" class="btn-secondary" id="resetSaveBtn">重置全新开局…</button>
         </div>
       </div>
     `;
@@ -297,6 +347,14 @@ export function createDrawerController(
       };
     }
 
+    const soundOptBtn = body.querySelector<HTMLButtonElement>('#toggleSoundOptBtn');
+    if (soundOptBtn) {
+      soundOptBtn.onclick = () => {
+        theme.toggleMuted();
+        renderBody();
+      };
+    }
+
     const motionBtn = body.querySelector<HTMLButtonElement>('#toggleMotionBtn');
     if (motionBtn) {
       motionBtn.onclick = () => {
@@ -322,13 +380,14 @@ export function createDrawerController(
     const resetBtn = body.querySelector<HTMLButtonElement>('#resetSaveBtn');
     if (resetBtn) {
       resetBtn.onclick = () => {
-        theme.onResetSave();
+        theme.onRequestResetSave();
       };
     }
   }
 
   function open(tab: DrawerTab) {
     activeTab = tab;
+    if (tab === 'market') marketOrigin = state.vehicle.currentCity;
     msg.hidden = true;
     renderBody();
     if (!dialog.open) dialog.showModal();
@@ -347,26 +406,18 @@ export function createDrawerController(
   tabs.forEach((btn) => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab as DrawerTab;
+      if (activeTab === 'market') marketOrigin = state.vehicle.currentCity;
       renderBody();
-      theme.onDrawerStateChange?.(activeTab);
     };
   });
-
   el('drawerClose').onclick = close;
-
-  dialog.addEventListener('click', (e) => {
-    if (e.target === dialog) close();
-  });
-
-  document.querySelectorAll<HTMLElement>('[data-open]').forEach((trigger) => {
-    trigger.addEventListener('click', () => open(trigger.dataset.open as DrawerTab));
-  });
 
   return {
     open,
     close,
-    refresh: () => {
-      if (dialog.open && activeTab !== 'options') renderBody();
+    isOpen: () => dialog.open,
+    refresh() {
+      if (dialog.open) renderBody();
     },
   };
 }

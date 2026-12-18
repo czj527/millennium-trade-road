@@ -68,7 +68,7 @@
 :root[data-skin='sheet'] #sheetWorkbook {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 30px 26px 34px 26px minmax(0, 1fr) 26px;
+  grid-template-rows: 30px 34px 26px minmax(0, 1fr) 26px;
   width: 100%;
   height: 100%;
   background: var(--wb-surface);
@@ -113,14 +113,6 @@
   flex-shrink: 0;
 }
 
-.wb-quick-btn {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.8);
-  padding-right: 8px;
-  border-right: 1px solid rgba(255, 255, 255, 0.2);
-  flex-shrink: 0;
-}
-
 .wb-doc-name {
   font-size: 12px;
   font-weight: 600;
@@ -133,20 +125,6 @@
   font-size: 11px;
   color: #b7ebd0;
   flex-shrink: 0;
-}
-
-.wb-title-search {
-  width: min(260px, 28vw);
-  height: 20px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 11px;
-  flex-shrink: 1;
 }
 
 .wb-title-right {
@@ -163,46 +141,7 @@
   color: #e9f9f0;
 }
 
-/* --- Row 2: Continuous Application Menu Bar (zero gaps per `app-menus` guide) --- */
-.wb-menubar {
-  display: flex;
-  align-items: stretch;
-  background: var(--wb-ribbon);
-  border-bottom: 1px solid var(--wb-grid);
-  padding: 0 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.wb-menu-item {
-  padding: 0 11px;
-  font-size: 12px;
-  color: var(--wb-text);
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  flex: none;
-}
-
-.wb-menu-file {
-  color: var(--wb-accent);
-  font-weight: 600;
-}
-
-.wb-menu-item.is-current {
-  border-bottom-color: var(--wb-accent);
-  font-weight: 600;
-  color: var(--wb-accent);
-}
-
-@media (hover: hover) {
-  .wb-menu-item:hover {
-    background: var(--wb-header);
-  }
-}
-
-/* --- Row 3: Single-Row Compact Formatting & Action Ribbon --- */
+/* --- Row 2: 100%-Functional Single-Row Workbench Action Toolbar --- */
 .wb-ribbon {
   display: flex;
   align-items: center;
@@ -217,7 +156,7 @@
 .wb-rib-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -229,28 +168,10 @@
   flex-shrink: 0;
 }
 
-.wb-mock-select {
-  height: 22px;
-  padding: 0 7px;
-  display: inline-flex;
-  align-items: center;
-  background: var(--wb-surface);
-  border: 1px solid var(--wb-border);
-  border-radius: 2px;
-  font-size: 11px;
-  color: var(--wb-text);
-  user-select: none;
-}
-
-.wb-mock-size {
-  width: 42px;
-  justify-content: space-between;
-}
-
 .wb-rib-btn {
   min-inline-size: 24px;
   min-block-size: 24px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 2px;
   background: transparent;
@@ -258,10 +179,6 @@
   font-size: 11.5px;
   white-space: nowrap;
 }
-
-.wb-bold { font-weight: 700; }
-.wb-italic { font-style: italic; font-family: Georgia, serif; }
-.wb-under { text-decoration: underline; }
 
 .wb-rib-btn[aria-pressed='true'] {
   background: var(--wb-accent-soft);
@@ -1478,4 +1395,88 @@
   .wb-node-dot {
     transition: none;
   }
+}
+
+/* Workbench-themed confirmation dialog so CAPEX forecast & reset modals blend seamlessly */
+:root[data-skin='sheet'] #actionModal {
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-surface);
+  color: var(--wb-text);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+}
+
+:root[data-skin='sheet'] #actionModal .action-modal-head,
+:root[data-skin='sheet'] #actionModal .action-modal-actions {
+  background: var(--wb-ribbon);
+  border-color: var(--wb-border);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid {
+  background: var(--wb-subhead);
+  border: 1px solid var(--wb-grid);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid dt {
+  color: var(--wb-muted);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid dd {
+  color: var(--wb-text);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid dd.is-good {
+  color: var(--wb-pos);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid dd.is-warn {
+  color: var(--wb-warn);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-grid dd.is-bad {
+  color: var(--wb-neg);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-callout {
+  background: var(--wb-subhead);
+  border: 1px solid var(--wb-grid);
+  color: var(--wb-text);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-callout.is-warn {
+  background: var(--wb-warn-bg);
+  border-color: var(--wb-warn);
+  color: var(--wb-warn);
+}
+
+:root[data-skin='sheet'] #actionModal .forecast-callout.is-ok {
+  background: var(--wb-pos-bg);
+  border-color: var(--wb-pos);
+  color: var(--wb-pos);
+}
+
+:root[data-skin='sheet'] #actionModal .btn-primary {
+  background: var(--wb-accent);
+  border: 1px solid var(--wb-accent);
+  color: #ffffff;
+  box-shadow: none;
+  clip-path: none;
+  border-radius: 3px;
+}
+
+:root[data-skin='sheet'] #actionModal .btn-secondary {
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  color: var(--wb-text);
+  box-shadow: none;
+  border-radius: 3px;
+}
+
+:root[data-skin='sheet'] #actionModal .btn-danger {
+  background: var(--wb-neg);
+  border: 1px solid var(--wb-neg);
+  color: #ffffff;
+  box-shadow: none;
+  border-radius: 3px;
 }

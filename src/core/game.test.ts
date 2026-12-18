@@ -14,16 +14,27 @@ import {
   availableCapital,
   cityGoodsProfile,
   getRouteQuote,
+  marketEpoch,
   nextVehicle,
   order,
+  quoteSnapshotKey,
   quoteTrip,
   recommendedDestinations,
   routeBestSummary,
   routeDurationMs,
+  vehicleUpgradeForecast,
 } from './economy';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './simulation';
 import { createInitialState } from './state';
-import { LEGACY_SAVE_KEY, SAVE_KEY, isGameState, loadGame, saveGame } from './save';
+import {
+  BACKUP_SAVE_KEY,
+  LEGACY_SAVE_KEY,
+  SAVE_KEY,
+  backupAndClearSave,
+  isGameState,
+  loadGame,
+  saveGame,
+} from './save';
 
 const hour = 3_600_000;
 
@@ -33,6 +44,9 @@ function makeMemoryStorage(initial: Record<string, string> = {}) {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
     },
     raw: data,
   };
@@ -568,4 +582,72 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
       }
     });
   }
+
+  it('统一离散行情拍点：同一周期内地图/调度/实际锁单报价 100% 一致', () => {
+    const s = createInitialState(0);
+    const snap0 = quoteSnapshotKey(s);
+    const rec0 = recommendedDestinations(s)[0];
+    const trip0 = quoteTrip(s, rec0.to);
+
+    // 周期内推进 7.5 秒（仍在同一 12s 拍点内）
+    advanceGame(s, 7_500);
+    expect(marketEpoch(s.simTimeMs)).toBe(0);
+    expect(quoteSnapshotKey(s)).toBe(snap0);
+
+    const recMid = recommendedDestinations(s)[0];
+    const tripMid = quoteTrip(s, rec0.to);
+    expect(recMid.best.net).toBe(rec0.best.net);
+    expect(tripMid.best.net).toBe(trip0.best.net);
+
+    // 实际发车锁定利润与画面报价一分不差
+    const res = dispatchCommand(s, { type: 'dispatch', to: rec0.to, goodId: rec0.best.goodId });
+    expect(res.ok).toBe(true);
+    expect(s.vehicle.lockedProfit).toBe(rec0.best.net);
+  });
+
+  it('一键雇佣副驾并开启当前往返 + 在途购车到站交接 + 周转金预测 + 备份清档', () => {
+    // 1. 雇佣副驾并立即开启往返（无需二次点击）
+    const s = createInitialState(0);
+    s.progression.shuttleUnlocked = true;
+    const hire = dispatchCommand(s, {
+      type: 'purchase-automation',
+      tier: 'shuttle',
+      autoStart: { mode: 'shuttle', a: 'alley', b: 'night' },
+    });
+    expect(hire.ok).toBe(true);
+    expect(s.progression.shuttlePurchased).toBe(true);
+    expect(s.vehicle.autopilot).toEqual({ mode: 'shuttle', a: 'alley', b: 'night' });
+    expect(s.vehicle.status).toBe('traveling');
+    expect(s.vehicle.route.to).toBe('night');
+
+    // 2. 在途周转金预测与到站交车
+    s.cash = 6_643;
+    const fc = vehicleUpgradeForecast(s);
+    expect(fc).not.toBeNull();
+    expect(fc!.nextTier).toBe('microvan');
+    expect(fc!.cashAfter).toBe(443);
+    expect(fc!.deliversOnArrival).toBe(true);
+    expect(fc!.expectedLoadQty).toBeGreaterThan(0);
+    expect(fc!.recommendedWorkingCapital).toBe(fc!.sampleBuyPrice * fc!.nextCapacity);
+
+    const buyInTransit = dispatchCommand(s, { type: 'buy-vehicle', tier: 'microvan' });
+    expect(buyInTransit.ok).toBe(true);
+    expect(s.vehicle.tier).toBe('trike'); // 在途保持原车
+    expect(s.vehicle.pendingTier).toBe('microvan'); // 预订待交接
+    expect(isGameState(s)).toBe(true);
+    expect(dispatchCommand(s, { type: 'buy-vehicle', tier: 'box-truck' }).ok).toBe(false);
+
+    // 本趟到站自动完成交车换装
+    advanceGame(s, s.vehicle.durationMs);
+    expect(s.vehicle.tier).toBe('microvan');
+    expect(s.vehicle.pendingTier).toBeNull();
+
+    // 3. 安全备份并清档
+    const mem = makeMemoryStorage();
+    saveGame(mem, s);
+    expect(mem.getItem(SAVE_KEY)).not.toBeNull();
+    expect(backupAndClearSave(mem, s, 999_999)).toBe(true);
+    expect(mem.getItem(SAVE_KEY)).toBeNull();
+    expect(mem.getItem(BACKUP_SAVE_KEY)).toContain('"backedUpAt":999999');
+  });
 });

@@ -1,6 +1,5 @@
 /* ============================================================================
- * Core 2.5D Interactive Bay Atlas Stage & Clean De-Cluttered Overlays
- * Supports both [data-skin="modern"] & [data-skin="pixel-hud"] seamlessly
+ * Core 2.5D Interactive Bay Atlas Stage & High-Contrast Pixel Overlays
  * ============================================================================ */
 #mapStage {
   min-width: 0;
@@ -11,10 +10,12 @@
 }
 
 .map-frame {
+  container-type: size;
   width: 100%;
   height: 100%;
-  background: var(--bg-panel);
-  border: var(--border-w) solid var(--border);
+  padding: 2px;
+  background: light-dark(#1a4a72, #0d2238);
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius-panel);
   box-shadow: var(--panel-shadow);
   display: flex;
@@ -22,30 +23,15 @@
   justify-content: center;
   position: relative;
   overflow: hidden;
-  padding: 6px;
-}
-
-/* De-admin Pixel Game Mode: frame the bay atlas inside a deep maritime ink bezel
- * rather than a white dashboard card! */
-:root[data-skin='pixel-hud'] .map-frame {
-  padding: 2px;
-  background: light-dark(#1a4a72, #0d2238);
-  border: 2px solid var(--border-strong);
-}
-
-:root[data-skin='pixel-hud'] .map-viewport {
-  border: 0;
 }
 
 .map-viewport {
   position: relative;
-  width: 100%;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: calc(var(--radius-panel) - 2px);
   overflow: hidden;
-  border: var(--border-w) solid var(--border);
   background: #1a4d78;
   user-select: none;
 }
@@ -74,7 +60,7 @@
   pointer-events: none;
 }
 
-/* Minimal Crisp City Tag — Modern Matte Frosted OR Pixel Plaque (ZERO brown pills!) */
+/* Crisp Readable Pixel City Plaque (bumping font-size >= 12px & contrast) */
 .map-city-pin {
   position: absolute;
   transform: translate(-50%, 16px);
@@ -84,82 +70,69 @@
   gap: 5px;
   padding: 2px 7px;
   border-radius: var(--radius-chip);
-  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--bg-panel);
   border: var(--border-w) solid var(--border-strong);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.42);
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   z-index: 3;
 }
 
-:root[data-skin='pixel-hud'] .map-city-pin:not(.is-dest) {
-  backdrop-filter: none;
-  background: var(--bg-panel);
-  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.4);
-  padding: 2px 6px;
-}
-
-:root[data-skin='pixel-hud'] .map-city-pin.is-dest {
-  backdrop-filter: none;
-  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.48);
-  padding: 2px 6px;
-}
-
 @media (hover: hover) {
   .map-city-pin:hover {
     border-color: var(--accent);
-    background: var(--bg-panel);
+    background: var(--bg-hover);
     transform: translate(-50%, 14px);
   }
 }
 
 .map-city-pin.is-here {
   border-color: var(--highlight);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--highlight) 35%, transparent);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.42), 0 0 0 1px color-mix(in srgb, var(--highlight) 45%, transparent);
 }
 
 .map-city-pin.is-dest {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
   background: var(--accent);
   color: var(--text-on-accent);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.5);
 }
 
 .map-city-pin.is-dest .pin-yield {
-  color: #fef08a;
+  color: light-dark(#fff3a1, #062134);
+  background: light-dark(rgba(8, 34, 54, 0.28), rgba(255, 255, 255, 0.22));
+  padding: 0 4px;
 }
 
 .pin-badge {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   padding: 0 4px;
-  border-radius: calc(var(--radius-chip) - 2px);
   background: var(--highlight);
   color: #ffffff;
 }
 
 .pin-loop-idx {
-  width: 15px;
-  height: 15px;
-  border-radius: var(--radius-chip);
+  width: 16px;
+  height: 16px;
   background: var(--profit);
   color: #ffffff;
-  font-size: 10px;
+  font-size: 11px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .pin-yield {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--profit);
 }
 
 .pin-arrow {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--accent);
 }
 
@@ -167,26 +140,20 @@
   color: var(--text-on-accent);
 }
 
-/* Compact Live Fleet Tag */
+/* Readable Live Fleet Tag */
 .fleet-bubble {
   position: absolute;
   transform: translate(-50%, -100%);
   pointer-events: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-chip);
-  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
-  font-size: 10.5px;
+  padding: 2px 7px;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-strong);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.4);
+  font-size: 11.5px;
   font-weight: 800;
   color: var(--text-primary);
   white-space: nowrap;
   z-index: 4;
-}
-
-:root[data-skin='pixel-hud'] .fleet-bubble {
-  border-width: 2px;
-  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.38);
 }
 
 .fleet-bubble.is-docked {
@@ -199,7 +166,7 @@
   color: var(--profit);
 }
 
-/* Loop-Editor Action Strip (ONLY shown when editing L2 loop!) */
+/* Loop-Editor Action Strip (ONLY shown when editing L2 loop) */
 .map-banner {
   position: absolute;
   top: 10px;
@@ -209,10 +176,9 @@
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  border-radius: var(--radius-btn);
   background: var(--bg-panel);
   border: var(--border-w) solid var(--profit);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+  box-shadow: 3px 3px 0 rgba(15, 23, 42, 0.28);
   font-size: 12px;
   font-weight: 700;
   color: var(--text-primary);
@@ -221,19 +187,18 @@
 .banner-dot {
   width: 7px;
   height: 7px;
-  border-radius: var(--radius-chip);
   background: var(--profit);
 }
 
 .mini-btn {
   min-block-size: 24px;
   padding: 0 8px;
-  border-radius: var(--radius-chip);
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   background: var(--bg-panel-alt);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .mini-btn.primary-mini {
@@ -252,25 +217,16 @@
   flex-direction: column;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-btn);
-  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-  backdrop-filter: blur(8px);
-  border: var(--border-w) solid var(--border-strong);
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
-}
-
-:root[data-skin='pixel-hud'] .map-zoom-bar {
-  backdrop-filter: none;
   background: var(--bg-panel);
-  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.35);
+  border: var(--border-w) solid var(--border-strong);
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.36);
 }
 
 .zoom-btn {
   min-inline-size: 26px;
   min-block-size: 24px;
-  border-radius: calc(var(--radius-chip) - 1px);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
   font-family: var(--font-mono);
 }
@@ -287,26 +243,21 @@
   height: 13px;
 }
 
-/* Supplemental Hovercard (Clean & Unobtrusive, Never Steals Focus) */
+/* Supplemental Hovercard (Live-synced, Never Steals Focus) */
 .map-hovercard {
   position: absolute;
   z-index: 8;
   pointer-events: none;
-  width: 224px;
+  width: 236px;
   padding: 9px 10px;
-  border-radius: var(--radius-btn);
   background: var(--bg-panel);
   border: var(--border-w) solid var(--border-strong);
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+  box-shadow: 3px 3px 0 rgba(15, 28, 44, 0.42);
   color: var(--text-primary);
   font-size: 12px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-}
-
-:root[data-skin='pixel-hud'] .map-hovercard {
-  box-shadow: 3px 3px 0 rgba(15, 28, 44, 0.42);
 }
 
 .hc-head {
@@ -324,7 +275,7 @@
 }
 
 .hc-head span {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
@@ -333,7 +284,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .hc-row b {
@@ -351,10 +302,9 @@
 }
 
 .hc-pill {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   padding: 1px 5px;
-  border-radius: var(--radius-chip);
   background: var(--bg-panel-alt);
   border: 1px solid var(--border);
   color: var(--text-secondary);
@@ -367,11 +317,10 @@
   z-index: 6;
   min-block-size: 26px;
   padding: 0 9px;
-  border-radius: var(--radius-btn);
   background: var(--bg-panel);
   border: var(--border-w) solid var(--border-strong);
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -389,6 +338,5 @@
   .map-banner {
     border: 2px solid ButtonText;
     box-shadow: none;
-    backdrop-filter: none;
   }
 }

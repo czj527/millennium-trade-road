@@ -16,9 +16,11 @@ import {
   cityGoodsProfile,
   getRouteQuote,
   nextVehicle,
+  quoteSnapshotKey,
   quoteTrip,
   recommendedDestinations,
   routeBestSummary,
+  routeKey,
   vehicleSpec,
 } from '../core/economy';
 import { currentVehicleProgress } from '../core/simulation';
@@ -37,13 +39,15 @@ export interface SheetWorkbookCallbacks {
   onExitSheet: () => void;
   onToggleScheme: () => void;
   getSaveOk: () => boolean;
-  onResetSave: () => void;
+  onRequestUpgrade: () => void;
+  onRequestResetSave: () => void;
 }
 
 export interface SheetWorkbookApi {
   sync: (force?: boolean) => void;
   setStatusMessage: (msg: string) => void;
   setActiveTab: (tab: SheetTabId) => void;
+  toggleCharts: () => boolean;
 }
 
 const HUB_META: Record<
@@ -1046,26 +1050,33 @@ export function createSheetWorkbook(
            <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">执行空调</button></td>
          </tr>`;
 
-    const fleetRow = nextCar
+    const fleetRow = v.pendingTier
       ? `<tr>
            <th scope="row">20</th>
            <td class="mono">CAPEX-1</td>
-           <td colspan="2">运力扩容：${FLEET_LABEL[nextCar.id]}（${nextCar.capacity}托）</td>
-           <td colspan="2">预算：${money(nextCar.price)}</td>
-           <td class="num">${nextCarGap > 0 ? `缺 ${money(nextCarGap)}` : '就绪'}</td>
-           <td colspan="3">单趟吞吐提升 ${Math.round(((nextCar.capacity - spec.capacity) / spec.capacity) * 100)}%</td>
-           <td>
-             <button type="button" class="wb-cell-act" data-wb-act="upgrade-car" ${nextCarGap > 0 ? 'disabled' : ''}>
-               ${nextCarGap > 0 ? '预算不足' : '审批扩容'}
-             </button>
-           </td>
+           <td colspan="7">已预订运力扩容：${FLEET_LABEL[v.pendingTier]}（本趟抵仓后自动完成交接换装）</td>
+           <td colspan="2"><span class="wb-tag-run">待交接</span></td>
          </tr>`
-      : `<tr>
-           <th scope="row">20</th>
-           <td class="mono">CAPEX-1</td>
-           <td colspan="8">当前车队已配置最高等级干线运力（${FLEET_LABEL[spec.id]} · ${spec.capacity} 托/趟）</td>
-           <td><span class="wb-muted">已满配</span></td>
-         </tr>`;
+      : nextCar
+        ? `<tr>
+             <th scope="row">20</th>
+             <td class="mono">CAPEX-1</td>
+             <td colspan="2">运力扩容：${FLEET_LABEL[nextCar.id]}（${nextCar.capacity}托）</td>
+             <td colspan="2">预算：${money(nextCar.price)}</td>
+             <td class="num">${nextCarGap > 0 ? `缺 ${money(nextCarGap)}` : '就绪'}</td>
+             <td colspan="3">单趟吞吐提升 ${Math.round(((nextCar.capacity - spec.capacity) / spec.capacity) * 100)}%</td>
+             <td>
+               <button type="button" class="wb-cell-act" data-wb-act="upgrade-car">
+                 ${nextCarGap > 0 ? '测算周转' : '审批扩容'}
+               </button>
+             </td>
+           </tr>`
+        : `<tr>
+             <th scope="row">20</th>
+             <td class="mono">CAPEX-1</td>
+             <td colspan="8">当前车队已配置最高等级干线运力（${FLEET_LABEL[spec.id]} · ${spec.capacity} 托/趟）</td>
+             <td><span class="wb-muted">已满配</span></td>
+           </tr>`;
 
     let autoCellActions = '';
     let autoDesc = '';
@@ -1078,7 +1089,7 @@ export function createSheetWorkbook(
         ? `L1 往返定班模块已达标，开通费 ${money(PHASE_A.shuttleCost)}`
         : `L1 解锁条件：完成 ${state.deliveries}/${PHASE_A.shuttleUnlockDeliveries} 批 或 累计净利 ${money(state.lifetimeNet)}/${money(PHASE_A.shuttleUnlockNet)}`;
       autoCellActions = p.shuttleUnlocked
-        ? `<button type="button" class="wb-cell-act" data-wb-act="buy-shuttle" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '开通L1'}</button>`
+        ? `<button type="button" class="wb-cell-act" data-wb-act="buy-shuttle" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '开通并启L1'}</button>`
         : '<span class="wb-muted">未达标</span>';
     } else if (!p.loopPurchased) {
       const gap = shortfall(state, PHASE_A.loopCost);
@@ -1200,27 +1211,33 @@ export function createSheetWorkbook(
   }
 
   function renderMarketSheet(): string {
+    const fromCity = state.vehicle.currentCity;
+    const destCities = CITY_IDS.filter((cid) => cid !== fromCity);
     const rows = GOOD_IDS.map((gid, idx) => {
       const g = GOODS[gid];
-      const prices = CITY_IDS.map((cid) =>
-        getRouteQuote(cid, cid === 'alley' ? 'tidal' : 'alley', gid, state.simTimeMs).buy,
-      );
-      const minP = Math.min(...prices);
-      const maxP = Math.max(...prices);
-      const pctSpread = Math.round(((maxP - minP) / Math.max(1, minP)) * 100);
-      const cells = CITY_IDS.map((cid, ci) => {
-        const isOrigin = g.origin === cid;
-        const isDemand = g.destinations.includes(cid);
-        const cls = highlightMargins
-          ? isOrigin
-            ? 'num wb-hi-pos'
-            : isDemand
-              ? 'num wb-hi-warn'
-              : 'num'
-          : 'num';
-        const tag = isOrigin ? '(产)' : isDemand ? '(需)' : '';
-        return `<td class="${cls}">${money(prices[ci])}${tag}</td>`;
-      }).join('');
+      const quotes = destCities.map((to) => {
+        const heat = state.saturation[routeKey(fromCity, to, gid)] ?? 0;
+        return { to, heat, q: getRouteQuote(fromCity, to, gid, state.simTimeMs, heat, false) };
+      });
+      const buyPrice = quotes[0].q.buy;
+      const bestQ = quotes.reduce((top, cur) => (cur.q.margin > top.q.margin ? cur : top));
+      const pctSpread = Math.round((bestQ.q.margin / Math.max(1, buyPrice)) * 100);
+      const isOriginHere = g.origin === fromCity;
+
+      const destCells = quotes
+        .map(({ to, q }) => {
+          const isBest = q.margin === bestQ.q.margin;
+          const isDemand = g.destinations.includes(to);
+          const cls = highlightMargins
+            ? isBest
+              ? 'num wb-hi-pos'
+              : isDemand
+                ? 'num wb-hi-warn'
+                : 'num'
+            : 'num';
+          return `<td class="${cls}">${money(q.sell)} (+${q.margin})</td>`;
+        })
+        .join('');
 
       return `
         <tr>
@@ -1228,17 +1245,18 @@ export function createSheetWorkbook(
           <td class="mono">${SKU_META[gid].code}</td>
           <td>${SKU_META[gid].name}</td>
           <td>${SKU_META[gid].cat}</td>
-          ${cells}
-          <td class="num">${money(minP)}</td>
-          <td class="num">${money(maxP)}</td>
+          <td class="num ${highlightMargins && isOriginHere ? 'wb-hi-pos' : ''}">${money(buyPrice)}${isOriginHere ? '(产)' : ''}</td>
+          ${destCells}
+          <td class="num">${HUB_META[bestQ.to].short}</td>
           <td class="num ${pctSpread >= 35 ? 'wb-hi-pos' : ''}">+${pctSpread}%</td>
+          <td class="num">${money(bestQ.q.margin)}/托</td>
         </tr>
       `;
     }).join('');
 
     return `
       <table class="wb-table">
-        <caption id="wbTableCap">全区四仓八类物料实时挂牌报价对照表</caption>
+        <caption id="wbTableCap">当前驻留仓采购价与目标仓实际收购价对照表</caption>
         <thead>
           <tr>
             <th class="wb-corner" scope="col"></th>
@@ -1248,20 +1266,18 @@ export function createSheetWorkbook(
         <tbody>
           <tr class="wb-title-row">
             <th scope="row">1</th>
-            <td colspan="10"><strong>全区四仓 8 类 SKU 实时挂牌价与跨仓价差矩阵（(产)=低价源头仓，(需)=高溢价终端仓）</strong></td>
+            <td colspan="10"><strong>当前起运仓「${HUB_META[fromCity].short}」8 类 SKU 采购价与三仓实际收购价矩阵（统一 12s 快照口径）</strong></td>
           </tr>
           <tr class="wb-subhead-row">
             <th scope="row">2</th>
             <td>SKU</td>
             <td>品名规格</td>
             <td>类目</td>
-            <td class="num">${HUB_META.alley.short}</td>
-            <td class="num">${HUB_META.tidal.short}</td>
-            <td class="num">${HUB_META.glass.short}</td>
-            <td class="num">${HUB_META.night.short}</td>
-            <td class="num">最低采购</td>
-            <td class="num">最高挂牌</td>
-            <td class="num">溢价率</td>
+            <td class="num">${HUB_META[fromCity].short}采购</td>
+            ${destCities.map((cid) => `<td class="num">${HUB_META[cid].short}收购</td>`).join('')}
+            <td class="num">最优去向</td>
+            <td class="num">毛利率</td>
+            <td class="num">最优单利</td>
           </tr>
           ${rows}
           ${emptyRowsHtml(11, 26)}
@@ -1509,19 +1525,15 @@ export function createSheetWorkbook(
       highlightMargins ? 1 : 0,
       showCharts ? 1 : 0,
       loopDraft ? loopDraft.join(',') : 'no-draft',
-      v.currentCity,
-      v.status,
-      v.tier,
+      quoteSnapshotKey(state),
       v.route.from,
       v.route.to,
       autoSig,
       dest,
       good,
-      Math.floor(state.cash / 5),
       state.deliveries,
       state.factory.built ? state.factory.batches : -1,
       state.marketTip ? state.marketTip.id : 0,
-      Math.floor(state.simTimeMs / 4000),
     ].join(':');
 
     if (force || sig !== lastRenderSig) {
@@ -1629,22 +1641,31 @@ export function createSheetWorkbook(
           cb.act({ type: 'dispatch', to: cb.getSelectedDest(), goodId: null });
           return;
         case 'upgrade-car': {
-          const nc = nextVehicle(state);
-          if (nc) cb.act({ type: 'buy-vehicle', tier: nc.id as Exclude<VehicleTier, 'trike'> });
+          cb.onRequestUpgrade();
           return;
         }
-        case 'buy-shuttle':
-          cb.act({ type: 'purchase-automation', tier: 'shuttle' });
+        case 'buy-shuttle': {
+          const a = state.vehicle.status === 'traveling' ? state.vehicle.route.from : state.vehicle.currentCity;
+          const b = state.vehicle.status === 'traveling' ? state.vehicle.route.to : cb.getSelectedDest();
+          cb.act({
+            type: 'purchase-automation',
+            tier: 'shuttle',
+            autoStart: { mode: 'shuttle', a, b },
+          });
           return;
+        }
         case 'buy-loop':
           cb.act({ type: 'purchase-automation', tier: 'loop' });
           return;
-        case 'start-shuttle':
+        case 'start-shuttle': {
+          const a = state.vehicle.status === 'traveling' ? state.vehicle.route.from : state.vehicle.currentCity;
+          const b = state.vehicle.status === 'traveling' ? state.vehicle.route.to : cb.getSelectedDest();
           cb.act({
             type: 'set-autopilot',
-            autopilot: { mode: 'shuttle', a: state.vehicle.currentCity, b: cb.getSelectedDest() },
+            autopilot: { mode: 'shuttle', a, b },
           });
           return;
+        }
         case 'start-smart':
           cb.act({ type: 'set-autopilot', autopilot: { mode: 'smart' } });
           return;
@@ -1666,9 +1687,7 @@ export function createSheetWorkbook(
           }
           return;
         case 'reset-save':
-          if (window.confirm('确认清空当前账套并重新初始化？')) {
-            cb.onResetSave();
-          }
+          cb.onRequestResetSave();
           return;
         case 'exit-sheet':
           cb.onExitSheet();
@@ -1683,30 +1702,16 @@ export function createSheetWorkbook(
     }
   });
 
-  // Bind Ribbon Menu & Toolbar actions
-  root.querySelectorAll<HTMLButtonElement>('[data-wb-menu]').forEach((m) => {
-    m.onclick = () => {
-      const k = m.dataset.wbMenu;
-      if (k === 'file') setActiveTab('book');
-      else if (k === 'home') setActiveTab('dispatch');
-      else if (k === 'data') setActiveTab('market');
-      else if (k === 'insert') {
-        showCharts = !showCharts;
-        chartsBtn?.setAttribute('aria-pressed', String(showCharts));
-        sync(true);
-        setStatusMessage(showCharts ? '已插入嵌入式分析图表' : '已隐藏嵌入式分析图表');
-      } else if (k === 'formula') {
-        highlightMargins = !highlightMargins;
-        highlightBtn.setAttribute('aria-pressed', String(highlightMargins));
-        sync(true);
-        setStatusMessage(highlightMargins ? '已开启条件格式高亮' : '已关闭条件格式高亮');
-      } else if (k === 'view') {
-        cb.onExitSheet();
-      } else {
-        setStatusMessage('当前工作表已校对');
-      }
-    };
-  });
+  function toggleCharts(): boolean {
+    showCharts = !showCharts;
+    chartsBtn?.setAttribute('aria-pressed', String(showCharts));
+    viewNormalBtn?.classList.toggle('is-on', showCharts);
+    sync(true);
+    setStatusMessage(showCharts ? '已显示嵌入式分析图表' : '已切换纯表格视图（按 H 恢复图表）');
+    return showCharts;
+  }
+
+  const viewNormalBtn = root.querySelector<HTMLButtonElement>('#wbViewNormalBtn');
 
   root.querySelector<HTMLButtonElement>('#wbDispatchBtn')?.addEventListener('click', () => {
     cb.launchSelected();
@@ -1719,10 +1724,7 @@ export function createSheetWorkbook(
   });
 
   chartsBtn?.addEventListener('click', () => {
-    showCharts = !showCharts;
-    chartsBtn.setAttribute('aria-pressed', String(showCharts));
-    sync(true);
-    setStatusMessage(showCharts ? '已显示嵌入式数据图表' : '已切换纯表格视图');
+    toggleCharts();
   });
 
   root.querySelector<HTMLButtonElement>('#wbRefreshBtn')?.addEventListener('click', () => {
@@ -1734,8 +1736,12 @@ export function createSheetWorkbook(
     cb.onToggleScheme();
   });
 
-  root.querySelector<HTMLButtonElement>('#wbViewNormalBtn')?.addEventListener('click', () => {
-    setActiveTab('dispatch');
+  root.querySelector<HTMLButtonElement>('#wbExitBtn')?.addEventListener('click', () => {
+    cb.onExitSheet();
+  });
+
+  viewNormalBtn?.addEventListener('click', () => {
+    toggleCharts();
   });
 
   root.querySelector<HTMLButtonElement>('#wbViewVisualBtn')?.addEventListener('click', () => {
@@ -1750,5 +1756,6 @@ export function createSheetWorkbook(
     sync,
     setStatusMessage,
     setActiveTab,
+    toggleCharts,
   };
 }
