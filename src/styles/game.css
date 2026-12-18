@@ -74,37 +74,38 @@
 }
 
 /* ----------------------------------------------------------------------------
- * SKIN 2: REFINED MODERN PIXEL HUD (精致现代像素 HUD)
- * Crisp 0px corners, 2px stepped pixel ink frames, flat inner rims, zero blur,
- * sea-mist white / cool maritime slate / warm gold palette.
+ * SKIN 2: REFINED MODERN PIXEL GAME HUD (海湾手账像素游戏风)
+ * Warm sunlit coastal parchment & maritime slate frames, 0px pixel corners,
+ * 2px stepped ink borders, edge-to-edge map framing & floating road HUD plaques
+ * (eliminating the SaaS admin-panel chrome while keeping Chinese text razor sharp).
  * ---------------------------------------------------------------------------- */
 :root[data-skin='pixel-hud'] {
-  accent-color: light-dark(#196ba2, #54b8f0);
+  accent-color: light-dark(#1a6a96, #56bcf2);
 
-  --bg-app: light-dark(#d8e3ec, #101822);
-  --bg-panel: light-dark(#f4f8fb, #1a2533);
-  --bg-panel-alt: light-dark(#e5eef5, #212f40);
-  --bg-inset: light-dark(#d3e0ea, #151f2c);
-  --bg-hover: light-dark(#ffffff, #28384d);
+  --bg-app: light-dark(#cedce6, #0f1722);
+  --bg-panel: light-dark(#faf5e8, #192434);
+  --bg-panel-alt: light-dark(#efe8d5, #213044);
+  --bg-inset: light-dark(#e3dac4, #141e2c);
+  --bg-hover: light-dark(#fffdf7, #293b52);
 
-  --border: light-dark(#4e6780, #4d6a87);
-  --border-strong: light-dark(#2c435a, #7ea0c2);
-  --divider: light-dark(#c3d3e0, #2c3e52);
+  --border: light-dark(#495e74, #496684);
+  --border-strong: light-dark(#24384c, #7fa3c6);
+  --divider: light-dark(#d8ceb8, #2b3e54);
 
-  --text-primary: light-dark(#172636, #eef5fb);
-  --text-secondary: light-dark(#3b5268, #9eb4ca);
-  --text-muted: light-dark(#566e85, #7b93ab);
-  --text-on-accent: light-dark(#ffffff, #0a141e);
+  --text-primary: light-dark(#1c2936, #f0f5fa);
+  --text-secondary: light-dark(#445566, #a3b8ce);
+  --text-muted: light-dark(#647585, #7e96ae);
+  --text-on-accent: light-dark(#ffffff, #09131e);
 
-  --accent: light-dark(#196ba2, #54b8f0);
-  --accent-hover: light-dark(#135684, #7ccbfa);
-  --accent-soft: light-dark(#d5eaf7, #1b364d);
-  --highlight: light-dark(#d68618, #f0b44c);
-  --highlight-deep: light-dark(#8f5406, #ffd27a);
-  --highlight-bg: light-dark(#fdf3dc, #312716);
+  --accent: light-dark(#1a6a96, #56bcf2);
+  --accent-hover: light-dark(#135478, #7ecdf8);
+  --accent-soft: light-dark(#ddeef7, #1b3850);
+  --highlight: light-dark(#d47d14, #f0b248);
+  --highlight-deep: light-dark(#8b4d06, #ffd480);
+  --highlight-bg: light-dark(#fbf0d4, #322714);
 
-  --profit: light-dark(#147a4b, #3ed48c);
-  --profit-bg: light-dark(#d8f3e5, #143225);
+  --profit: light-dark(#17794a, #40d68e);
+  --profit-bg: light-dark(#daf2e2, #143225);
   --loss: light-dark(#c2362a, #f87171);
   --loss-bg: light-dark(#fae0de, #331a1c);
 
@@ -118,16 +119,16 @@
   --border-w: 2px;
 
   --panel-shadow:
-    inset 2px 2px 0 light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.08)),
-    inset -2px -2px 0 light-dark(rgba(44, 67, 90, 0.14), rgba(0, 0, 0, 0.35)),
-    3px 3px 0 light-dark(rgba(30, 52, 74, 0.18), rgba(0, 0, 0, 0.45));
+    inset 2px 2px 0 light-dark(rgba(255, 253, 245, 0.9), rgba(255, 255, 255, 0.08)),
+    inset -2px -2px 0 light-dark(rgba(68, 56, 40, 0.12), rgba(0, 0, 0, 0.36)),
+    3px 3px 0 light-dark(rgba(30, 48, 66, 0.2), rgba(0, 0, 0, 0.48));
   --btn-shadow:
-    inset 2px 2px 0 light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.1)),
-    inset -2px -2px 0 light-dark(rgba(44, 67, 90, 0.16), rgba(0, 0, 0, 0.3)),
+    inset 2px 2px 0 light-dark(rgba(255, 253, 245, 0.88), rgba(255, 255, 255, 0.1)),
+    inset -2px -2px 0 light-dark(rgba(68, 56, 40, 0.14), rgba(0, 0, 0, 0.3)),
     0 2px 0 var(--border-strong);
   --btn-shadow-active: inset 2px 2px 0 light-dark(rgba(44, 67, 90, 0.2), rgba(0, 0, 0, 0.4));
   --primary-shadow:
-    inset 2px 2px 0 rgba(255, 255, 255, 0.32),
+    inset 2px 2px 0 rgba(255, 255, 255, 0.3),
     inset -2px -2px 0 rgba(10, 30, 52, 0.28),
     0 2px 0 light-dark(#0e4166, #1d5d88);
   --focus-ring: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--highlight);
@@ -235,6 +236,7 @@ svg {
   height: 100dvh;
   min-height: 580px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 44px minmax(280px, 1fr) 200px;
   overflow: hidden;
   position: relative;
@@ -248,6 +250,8 @@ svg {
   padding: 0 14px;
   background: var(--bg-panel);
   border-bottom: var(--border-w) solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
   z-index: 6;
 }
 
@@ -607,7 +611,9 @@ h1 span {
 
 .dest-chip em {
   font-style: normal;
-  font-size: 10px;
+  font-size: 9.5px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   color: var(--text-muted);
 }
 
@@ -1000,6 +1006,48 @@ h1 span {
   font-weight: 700;
 }
 
+/* De-admin Pixel Game Mode: float the road HUD plaques right over the upper sky
+ * corners so there is NO heavy white ERP header bar slicing between map and road! */
+:root[data-skin='pixel-hud'] #roadStrip {
+  border-top: 2px solid var(--border-strong);
+}
+
+:root[data-skin='pixel-hud'] .road-hud {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  right: 10px;
+  height: auto;
+  padding: 0;
+  z-index: 5;
+  background: transparent;
+  border-bottom: 0;
+  pointer-events: none;
+}
+
+:root[data-skin='pixel-hud'] .road-status-group,
+:root[data-skin='pixel-hud'] .road-right-group {
+  pointer-events: auto;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  border: 2px solid var(--border-strong);
+  box-shadow: 2px 2px 0 rgba(18, 30, 44, 0.38);
+}
+
+:root[data-skin='pixel-hud'] .road-progress-wrap {
+  pointer-events: auto;
+  max-width: 240px;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  border: 2px solid var(--border-strong);
+  box-shadow: 2px 2px 0 rgba(18, 30, 44, 0.32);
+}
+
+:root[data-skin='pixel-hud'] .road-canvas-wrap {
+  height: 100%;
+  contain-intrinsic-size: auto none auto 200px;
+}
+
 .road-canvas-wrap {
   flex: 1;
   position: relative;
@@ -1100,6 +1148,7 @@ h1 span {
 }
 
 .drawer-tabs button {
+  position: relative;
   min-block-size: 28px;
   padding: 0 10px;
   border-radius: var(--radius-btn);
@@ -1110,7 +1159,7 @@ h1 span {
 }
 
 @media (hover: hover) {
-  .drawer-tabs button:hover {
+  .drawer-tabs button:hover:not([aria-selected='true']) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }
@@ -1120,6 +1169,13 @@ h1 span {
   background: var(--accent);
   color: var(--text-on-accent);
   border-color: var(--accent);
+}
+
+.drawer-tabs button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 4px 2px;
+  border-block-end: 2px solid currentColor;
 }
 
 #drawerClose {
@@ -1155,11 +1211,35 @@ h1 span {
   border-top: 1px solid var(--border);
 }
 
-/* Tables & Cards Inside Secondary Drawer */
+/* Responsive Sticky Tables Inside Secondary Drawer (follows modern-web-guidance `responsive-table`) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(440px, 60dvh);
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+}
+
 .market-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12px;
+}
+
+.market-table caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.market-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
 }
 
 .market-table th,
@@ -1167,15 +1247,27 @@ h1 span {
   padding: 7px 8px;
   text-align: left;
   border-bottom: 1px solid var(--divider);
+  white-space: nowrap;
 }
 
-.market-table th {
+.market-table thead th {
   font-weight: 800;
   color: var(--text-secondary);
   background: var(--bg-panel-alt);
+  border-bottom: 1px solid var(--border);
 }
 
-.market-table tbody tr:nth-child(even) {
+.market-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--bg-panel);
+  font-weight: 700;
+  border-right: 1px solid var(--divider);
+}
+
+.market-table tbody tr:nth-child(even) td,
+.market-table tbody tr:nth-child(even) th {
   background: var(--bg-panel-alt);
 }
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-skin="modern" data-ambience="sunlit">
+<html lang="zh-CN" data-skin="pixel-hud" data-ambience="sunlit">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,9 +8,11 @@
     try {
       var cs = localStorage.getItem('color-scheme');
       document.querySelector('meta[name="color-scheme"]').content =
-        cs === 'light' || cs === 'dark' || cs === 'light dark' ? cs : 'light';
+        cs === 'light' || cs === 'dark' ? cs : 'light dark';
       var sk = localStorage.getItem('millennium-trade-road.skin');
-      if (sk === 'modern' || sk === 'pixel-hud') document.documentElement.dataset.skin = sk;
+      if (sk === 'modern' || sk === 'pixel-hud' || sk === 'sheet') {
+        document.documentElement.dataset.skin = sk;
+      }
     } catch {}
   </script>
   <meta name="theme-color" content="#F3F5F8">
@@ -23,7 +25,7 @@
     <header id="topBar">
       <div class="brand">
         <canvas id="logo" width="28" height="20" aria-hidden="true"></canvas>
-        <h1>千禧<span>淘金路</span></h1>
+        <h1 id="brandTitle">千禧<span>淘金路</span></h1>
       </div>
 
       <div class="wallet-bar" id="walletPill">
@@ -37,13 +39,16 @@
       </div>
 
       <div class="top-tools" id="topToolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="主界面工具栏">
-        <!-- Live Dual UI Skin Switcher (Modern Minimal vs Pixel HUD) -->
+        <!-- Live 3-Mode UI Switcher (Pixel Game HUD / Modern Minimal / Original Spreadsheet Camouflage) -->
         <div class="seg-group" role="group" aria-label="界面风格切换">
-          <button type="button" class="seg-btn" data-skin-pick="modern" aria-pressed="true" title="现代极简轻质感风格">
+          <button type="button" class="seg-btn" data-skin-pick="pixel-hud" aria-pressed="true" title="海湾手账像素游戏风">
+            像素游戏
+          </button>
+          <button type="button" class="seg-btn" data-skin-pick="modern" aria-pressed="false" title="现代极简轻质感风格">
             现代极简
           </button>
-          <button type="button" class="seg-btn" data-skin-pick="pixel-hud" aria-pressed="false" title="精致现代像素 HUD 风格">
-            像素HUD
+          <button type="button" class="seg-btn" data-skin-pick="sheet" aria-pressed="false" title="全屏电子表格伪装工作簿（零画布 0 FPS，快捷键 B 随时切换）">
+            表格伪装
           </button>
         </div>
 
@@ -92,6 +97,92 @@
       </div>
     </header>
 
+    <!-- Full-Screen Zero-Canvas Corporate Spreadsheet Workbook (visible ONLY in [data-skin="sheet"]) -->
+    <section id="sheetWorkbook" class="sheet-only" aria-label="区域仓配电子表格工作簿">
+      <!-- Authentic Office Workbook Title Bar -->
+      <div class="wb-titlebar">
+        <div class="wb-title-left">
+          <span class="wb-app-glyph" aria-hidden="true">▦</span>
+          <span class="wb-quick-btn" aria-hidden="true">自动保存: 开</span>
+          <span class="wb-doc-name">2026Q4_区域仓配调拨与毛利核算_v3.xlsx</span>
+          <span class="wb-doc-saved">已保存到本地</span>
+        </div>
+        <div class="wb-title-search" aria-hidden="true">
+          <span>搜索 (Alt+Q)</span>
+        </div>
+        <div class="wb-title-right">
+          <span class="wb-dept-pill">华南运营组</span>
+        </div>
+      </div>
+
+      <!-- Continuous Application Menu Bar (`app-menus`: no gaps/borders between triggers) -->
+      <div class="wb-menubar" id="wbMenubar" role="menubar" aria-label="工作簿菜单栏">
+        <button type="button" role="menuitem" class="wb-menu-item wb-menu-file" data-wb-menu="file">文件</button>
+        <button type="button" role="menuitem" class="wb-menu-item is-current" data-wb-menu="home">开始</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="insert">插入</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="layout">页面布局</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="formula">公式</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="data">数据</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="review">审阅</button>
+        <button type="button" role="menuitem" class="wb-menu-item" data-wb-menu="view" title="切换图形视图 (B)">视图</button>
+      </div>
+
+      <!-- Compact Single-Row Formatting & Calculation Ribbon Toolbar -->
+      <div class="wb-ribbon" id="wbRibbonTools" role="toolbar" focusgroup="toolbar wrap" aria-label="表格格式与核算工具栏">
+        <div class="wb-rib-group" role="group" aria-label="字体样式">
+          <span class="wb-mock-select" aria-hidden="true">等线 ▾</span>
+          <span class="wb-mock-select wb-mock-size" aria-hidden="true">11 ▾</span>
+          <button type="button" class="wb-rib-btn wb-bold" aria-pressed="false" title="加粗">B</button>
+          <button type="button" class="wb-rib-btn wb-italic" aria-pressed="false" title="倾斜">I</button>
+          <button type="button" class="wb-rib-btn wb-under" aria-pressed="false" title="下划线">U</button>
+        </div>
+        <span class="wb-rib-sep" role="separator" aria-orientation="vertical"></span>
+        <div class="wb-rib-group" role="group" aria-label="对齐与数字格式">
+          <span class="wb-mock-select" aria-hidden="true">货币 ¥ ▾</span>
+          <button type="button" class="wb-rib-btn" id="wbHighlightBtn" aria-pressed="true" title="条件格式：高亮高毛利与渠道热点单元格">条件格式</button>
+          <button type="button" class="wb-rib-btn" id="wbChartsBtn" aria-pressed="true" title="嵌入图表：显示或隐藏仓网散点分布图与产出对比图">嵌入图表</button>
+        </div>
+        <span class="wb-rib-sep" role="separator" aria-orientation="vertical"></span>
+        <div class="wb-rib-group" role="group" aria-label="数据核算操作">
+          <button type="button" class="wb-rib-btn wb-rib-primary" id="wbDispatchBtn" title="执行当前选中路径与SKU调拨 (Enter)">确认调拨</button>
+          <button type="button" class="wb-rib-btn" id="wbRefreshBtn" title="重新计算全表实时单价与利润">刷新核算</button>
+          <button type="button" class="wb-rib-btn" id="wbSchemeBtn" title="切换工作簿浅色/深色外观">深浅外观</button>
+        </div>
+      </div>
+
+      <!-- Authentic Formula Bar (`G10 | fx | =ROUND(...)`) -->
+      <div class="wb-formulabar" aria-label="编辑栏">
+        <span class="wb-cell-ref" id="wbCellRef">C5</span>
+        <span class="wb-fx-icon" aria-hidden="true">fx</span>
+        <div class="wb-formula-input" id="wbFormulaInput">=ROUND((E10-D10)*F10*0.92, 0)</div>
+      </div>
+
+      <!-- Full-Viewport Scrollable Spreadsheet Grid (`responsive-table`) -->
+      <div class="wb-grid-scroll" id="wbGridHost" tabindex="0" role="region" aria-labelledby="wbTableCap"></div>
+
+      <!-- Bottom Workbook Sheet Tabs & Status Bar (`tabs`) -->
+      <footer class="wb-bottombar" aria-label="工作表页签与状态栏">
+        <div class="wb-tab-nav" aria-hidden="true">‹ ›</div>
+        <div class="wb-tablist" id="wbTablist" role="tablist" focusgroup="tablist nomemory" aria-label="工作表切换">
+          <button type="button" role="tab" class="wb-tab" data-wb-tab="dispatch" aria-selected="true" focusgroupstart>调度核算</button>
+          <button type="button" role="tab" class="wb-tab" data-wb-tab="market" aria-selected="false">全区询价</button>
+          <button type="button" role="tab" class="wb-tab" data-wb-tab="factory" aria-selected="false">产线排期</button>
+          <button type="button" role="tab" class="wb-tab" data-wb-tab="book" aria-selected="false">现金流明细</button>
+        </div>
+        <div class="wb-status-bar">
+          <span class="wb-status-note" id="wbStatusNote" role="status">就绪</span>
+          <span class="wb-status-metric" id="wbStatusAvg">平均值: ¥0</span>
+          <span class="wb-status-metric" id="wbStatusCount">计数: 0</span>
+          <span class="wb-status-metric" id="wbStatusSum">求和: ¥3,200</span>
+          <div class="wb-view-icons" role="group" aria-label="工作簿视图模式">
+            <button type="button" class="wb-view-ico is-on" id="wbViewNormalBtn" title="普通网格视图" aria-label="普通网格视图">▦</button>
+            <button type="button" class="wb-view-ico" id="wbViewVisualBtn" title="切换图形视图 (B)" aria-label="切换图形视图">▤</button>
+          </div>
+          <span class="wb-zoom-pill" aria-hidden="true">− ━━●━━ + 100%</span>
+        </div>
+      </footer>
+    </section>
+
     <!-- Primary Stage: 640x360 2.5D Interactive Bay Atlas + Side Dispatch Card -->
     <section id="stage" aria-label="海湾跑商主舞台">
       <div id="mapStage">
@@ -133,6 +224,7 @@
             </button>
           </div>
         </div>
+
       </div>
 
       <!-- Right Side 2-Click Dispatch & Progression Card -->
@@ -182,11 +274,11 @@
   <dialog id="drawer" closedby="any" aria-labelledby="drawerHeading">
     <div class="drawer-head">
       <h2 id="drawerHeading">全城行情</h2>
-      <div class="drawer-tabs" role="tablist" aria-label="次级面板切换">
-        <button type="button" role="tab" data-tab="market">全城行情</button>
-        <button type="button" role="tab" data-tab="factory">加工工坊</button>
-        <button type="button" role="tab" data-tab="book">经营账本</button>
-        <button type="button" role="tab" data-tab="options">设置存档</button>
+      <div class="drawer-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="次级面板切换">
+        <button type="button" role="tab" data-tab="market" aria-selected="true" focusgroupstart>全城行情</button>
+        <button type="button" role="tab" data-tab="factory" aria-selected="false">加工工坊</button>
+        <button type="button" role="tab" data-tab="book" aria-selected="false">经营账本</button>
+        <button type="button" role="tab" data-tab="options" aria-selected="false">设置存档</button>
       </div>
       <button type="button" id="drawerClose" title="关闭 (Esc)" aria-label="关闭">
         <i data-lucide="x" aria-hidden="true"></i>

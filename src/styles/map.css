@@ -25,6 +25,18 @@
   padding: 6px;
 }
 
+/* De-admin Pixel Game Mode: frame the bay atlas inside a deep maritime ink bezel
+ * rather than a white dashboard card! */
+:root[data-skin='pixel-hud'] .map-frame {
+  padding: 2px;
+  background: light-dark(#1a4a72, #0d2238);
+  border: 2px solid var(--border-strong);
+}
+
+:root[data-skin='pixel-hud'] .map-viewport {
+  border: 0;
+}
+
 .map-viewport {
   position: relative;
   width: 100%;
@@ -83,10 +95,16 @@
   z-index: 3;
 }
 
-:root[data-skin='pixel-hud'] .map-city-pin {
+:root[data-skin='pixel-hud'] .map-city-pin:not(.is-dest) {
   backdrop-filter: none;
   background: var(--bg-panel);
   box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.4);
+  padding: 2px 6px;
+}
+
+:root[data-skin='pixel-hud'] .map-city-pin.is-dest {
+  backdrop-filter: none;
+  box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.48);
   padding: 2px 6px;
 }
 

@@ -123,8 +123,14 @@ function appendCityDistrict(
 ): void {
   if (city === 'alley') {
     props.push(
-      { x: anchorX - 186, key: 'env.banyan', aoW: 36, yOff: 0 },
-      { x: anchorX - 130, key: 'env.planter', aoW: 26, yOff: 2 },
+      { x: anchorX - 196, key: 'env.banyan', aoW: 40, yOff: 0 },
+      {
+        x: anchorX - 134,
+        key: 'env.vending',
+        aoW: 24,
+        yOff: 1,
+        light: { dy: -24, r: 0.78, g: 0.94, b: 1.0, rad: 0.11, inten: 0.56 },
+      },
       {
         x: anchorX - 58,
         key: 'road.alley1',
@@ -139,17 +145,24 @@ function appendCityDistrict(
         yOff: 1,
         light: { dy: -22, r: 1.0, g: 0.74, b: 0.42, rad: 0.15, inten: 0.72 },
       },
-      { x: anchorX + 148, key: 'env.planter', aoW: 26, yOff: 2 },
-      { x: anchorX + 194, key: 'env.bench', aoW: 28, yOff: 1 },
+      { x: anchorX + 142, key: 'env.planter', aoW: 28, yOff: 2 },
+      { x: anchorX + 190, key: 'env.signpost', aoW: 16, yOff: 1 },
+      { x: anchorX + 236, key: 'env.bench', aoW: 28, yOff: 1 },
     );
-    lampXs.push(anchorX - 232, anchorX + 1, anchorX + 128);
+    lampXs.push(anchorX - 242, anchorX + 1, anchorX + 122);
     return;
   }
 
   if (city === 'night') {
     props.push(
-      { x: anchorX - 166, key: 'env.banyan', aoW: 36, yOff: 0 },
-      { x: anchorX - 102, key: 'env.bench', aoW: 28, yOff: 1 },
+      { x: anchorX - 176, key: 'env.banyan', aoW: 40, yOff: 0 },
+      {
+        x: anchorX - 108,
+        key: 'env.kiosk',
+        aoW: 44,
+        yOff: 1,
+        light: { dy: -24, r: 1.0, g: 0.76, b: 0.42, rad: 0.13, inten: 0.68 },
+      },
       {
         x: anchorX - 24,
         key: 'road.night',
@@ -164,17 +177,18 @@ function appendCityDistrict(
         yOff: 1,
         light: { dy: -22, r: 1.0, g: 0.72, b: 0.4, rad: 0.15, inten: 0.74 },
       },
-      { x: anchorX + 236, key: 'env.banyan', aoW: 36, yOff: 0 },
+      { x: anchorX + 216, key: 'env.vending', aoW: 24, yOff: 1 },
+      { x: anchorX + 266, key: 'env.banyan', aoW: 40, yOff: 0 },
     );
     lanternXs.push(anchorX + 54);
-    lampXs.push(anchorX - 216, anchorX + 54, anchorX + 206);
+    lampXs.push(anchorX - 224, anchorX + 54, anchorX + 198);
     return;
   }
 
   if (city === 'tidal') {
     props.push(
-      { x: anchorX - 172, key: 'env.palm', aoW: 18, yOff: 1 },
-      { x: anchorX - 134, key: 'env.bench', aoW: 28, yOff: 1 },
+      { x: anchorX - 178, key: 'env.palm', aoW: 20, yOff: 1 },
+      { x: anchorX - 134, key: 'env.signpost', aoW: 16, yOff: 1 },
       {
         x: anchorX - 6,
         key: 'road.tidal',
@@ -182,18 +196,30 @@ function appendCityDistrict(
         yOff: 2,
         light: { dy: -94, r: 1.0, g: 0.94, b: 0.68, rad: 0.18, inten: 0.96 },
       },
-      { x: anchorX + 108, key: 'env.palm', aoW: 18, yOff: 1 },
-      { x: anchorX + 146, key: 'env.planter', aoW: 26, yOff: 2 },
-      { x: anchorX + 196, key: 'env.bench', aoW: 28, yOff: 1 },
+      { x: anchorX + 106, key: 'env.palm', aoW: 20, yOff: 1 },
+      {
+        x: anchorX + 160,
+        key: 'env.kiosk',
+        aoW: 44,
+        yOff: 1,
+        light: { dy: -24, r: 1.0, g: 0.76, b: 0.42, rad: 0.13, inten: 0.65 },
+      },
+      { x: anchorX + 218, key: 'env.bench', aoW: 28, yOff: 1 },
     );
-    lampXs.push(anchorX - 208, anchorX - 102, anchorX + 82, anchorX + 226);
+    lampXs.push(anchorX - 214, anchorX - 102, anchorX + 82, anchorX + 244);
     return;
   }
 
   // 'glass' — 玻璃湾·新桥电子城
   props.push(
-    { x: anchorX - 168, key: 'env.palm', aoW: 18, yOff: 1 },
-    { x: anchorX - 122, key: 'env.planter', aoW: 26, yOff: 2 },
+    { x: anchorX - 172, key: 'env.palm', aoW: 20, yOff: 1 },
+    {
+      x: anchorX - 120,
+      key: 'env.vending',
+      aoW: 24,
+      yOff: 1,
+      light: { dy: -24, r: 0.74, g: 0.94, b: 1.0, rad: 0.12, inten: 0.6 },
+    },
     {
       x: anchorX + 6,
       key: 'road.glass',
@@ -201,11 +227,11 @@ function appendCityDistrict(
       yOff: 1,
       light: { dy: -36, r: 0.66, g: 0.88, b: 1.0, rad: 0.18, inten: 0.88 },
     },
-    { x: anchorX + 114, key: 'env.planter', aoW: 26, yOff: 2 },
-    { x: anchorX + 158, key: 'env.palm', aoW: 18, yOff: 1 },
-    { x: anchorX + 204, key: 'env.bench', aoW: 28, yOff: 1 },
+    { x: anchorX + 114, key: 'env.planter', aoW: 28, yOff: 2 },
+    { x: anchorX + 158, key: 'env.palm', aoW: 20, yOff: 1 },
+    { x: anchorX + 206, key: 'env.signpost', aoW: 16, yOff: 1 },
   );
-  lampXs.push(anchorX - 204, anchorX - 88, anchorX + 86, anchorX + 234);
+  lampXs.push(anchorX - 208, anchorX - 88, anchorX + 86, anchorX + 236);
 }
 
 /**
@@ -251,12 +277,18 @@ function buildCorridorLayout(
       lampXs.push(rightStart + 34, rightStart + 204);
     } else {
       props.push(
-        { x: rightStart + 18, key: 'env.palm', aoW: 18, yOff: 1 },
-        { x: rightStart + 64, key: 'env.bench', aoW: 28, yOff: 1 },
-        { x: rightStart + 150, key: 'env.banyan', aoW: 36, yOff: 0 },
-        { x: rightStart + 236, key: 'env.palm', aoW: 18, yOff: 1 },
+        { x: rightStart + 18, key: 'env.palm', aoW: 20, yOff: 1 },
+        {
+          x: rightStart + 82,
+          key: 'env.kiosk',
+          aoW: 44,
+          yOff: 1,
+          light: { dy: -24, r: 1.0, g: 0.76, b: 0.42, rad: 0.13, inten: 0.65 },
+        },
+        { x: rightStart + 168, key: 'env.banyan', aoW: 40, yOff: 0 },
+        { x: rightStart + 242, key: 'env.palm', aoW: 20, yOff: 1 },
       );
-      lampXs.push(rightStart + 104, rightStart + 276);
+      lampXs.push(rightStart + 124, rightStart + 284);
     }
     boatXs.push(280, 560, 860);
     return {
@@ -321,12 +353,12 @@ function buildCorridorLayout(
       lampXs.push(cursor + 56, midCenter - 96, midCenter + 96);
     } else {
       props.push(
-        { x: cursor, key: 'env.palm', aoW: 18, yOff: 1 },
-        { x: cursor + 52, key: 'env.bench', aoW: 28, yOff: 1 },
-        { x: midCenter - 26, key: 'env.banyan', aoW: 36, yOff: 0 },
-        { x: midCenter + 54, key: 'env.planter', aoW: 26, yOff: 2 },
-        { x: midEnd - 68, key: 'env.palm', aoW: 18, yOff: 1 },
-        { x: midEnd - 26, key: 'env.bench', aoW: 28, yOff: 1 },
+        { x: cursor, key: 'env.palm', aoW: 20, yOff: 1 },
+        { x: cursor + 56, key: 'env.kiosk', aoW: 44, yOff: 1 },
+        { x: midCenter - 28, key: 'env.banyan', aoW: 40, yOff: 0 },
+        { x: midCenter + 48, key: 'env.vending', aoW: 24, yOff: 1 },
+        { x: midEnd - 68, key: 'env.palm', aoW: 20, yOff: 1 },
+        { x: midEnd - 22, key: 'env.signpost', aoW: 16, yOff: 1 },
       );
       lampXs.push(cursor + 96, midCenter + 94);
     }
@@ -415,28 +447,28 @@ const VEHICLE_RIGS: Record<VehicleTier, VehicleRig> = {
   },
   microvan: {
     spriteKey: 'vehicles.microvan',
-    w: 92,
-    h: 46,
-    anchorX: 46,
-    rearWheel: [22, 40],
-    frontWheel: [74, 40],
-    headlight: [88, 29],
-    taillight: [4, 30],
-    bedCenter: [34, 16],
-    shadowW: 80,
-    dustX: 10,
+    w: 86,
+    h: 60,
+    anchorX: 43,
+    rearWheel: [16, 51],
+    frontWheel: [70, 51],
+    headlight: [83, 35],
+    taillight: [2, 34],
+    bedCenter: [34, 14],
+    shadowW: 78,
+    dustX: 8,
     hasScarf: false,
   },
   'box-truck': {
     spriteKey: 'vehicles.boxTruck',
-    w: 114,
-    h: 56,
-    anchorX: 57,
-    rearWheel: [24, 50],
-    frontWheel: [92, 50],
-    headlight: [109, 40],
-    taillight: [5, 44],
-    bedCenter: [40, 18],
+    w: 112,
+    h: 63,
+    anchorX: 56,
+    rearWheel: [25, 53],
+    frontWheel: [88, 53],
+    headlight: [109, 43],
+    taillight: [3, 47],
+    bedCenter: [38, 16],
     shadowW: 102,
     dustX: 12,
     hasScarf: false,
@@ -842,9 +874,12 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
         if (crateCount >= 3) {
           engine.stampFg(cargoCrateKey(v.cargoGoodId, 2), vLeft + 20, vTop + 18);
         }
-      } else if (v.tier === 'microvan' && crateCount >= 2) {
-        // Extra strapped roof parcel when heavily loaded
-        engine.stampFg(cargoCrateKey(v.cargoGoodId, 1), vLeft + 52, vTop + 7);
+      } else if (v.tier === 'microvan' && crateCount >= 1) {
+        // Strapped wooden roof-rack cargo parcels when loaded
+        engine.stampFg(cargoCrateKey(v.cargoGoodId, 0), vLeft + 26, vTop + 5);
+        if (crateCount >= 2) {
+          engine.stampFg(cargoCrateKey(v.cargoGoodId, 1), vLeft + 42, vTop + 5);
+        }
       }
 
       // Live 4-frame spinning wheels synced to real travel velocity

@@ -13,7 +13,7 @@ import { paintGoodIcons } from '../render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from '../render/lighting';
 
 export type DrawerTab = 'market' | 'factory' | 'book' | 'options';
-export type UiSkin = 'modern' | 'pixel-hud';
+export type UiSkin = 'pixel-hud' | 'modern' | 'sheet';
 export type SchemePref = 'light' | 'dark' | 'system';
 
 export interface DrawerThemeCallbacks {
@@ -29,6 +29,7 @@ export interface DrawerThemeCallbacks {
   getShaderEnabled: () => boolean;
   toggleShader: () => void;
   onResetSave: () => void;
+  onDrawerStateChange?: (openTab: DrawerTab | null) => void;
 }
 
 const TITLES: Record<DrawerTab, string> = {
@@ -68,7 +69,11 @@ export function createDrawerController(
 
   function renderBody() {
     text('drawerHeading', TITLES[activeTab]);
-    tabs.forEach((btn) => btn.setAttribute('aria-selected', String(btn.dataset.tab === activeTab)));
+    tabs.forEach((btn) => {
+      const sel = btn.dataset.tab === activeTab;
+      btn.setAttribute('aria-selected', String(sel));
+      btn.toggleAttribute('focusgroupstart', sel);
+    });
 
     if (activeTab === 'market') {
       const rows = GOOD_IDS.map((gid) => {
@@ -83,12 +88,12 @@ export function createDrawerController(
         }).join('');
         return `
           <tr>
-            <td>
+            <th scope="row">
               <div class="good-cell">
                 <canvas data-good="${gid}" width="16" height="16" aria-hidden="true"></canvas>
                 <span>${g.name}</span>
               </div>
-            </td>
+            </th>
             ${cells}
           </tr>
         `;
@@ -98,15 +103,18 @@ export function createDrawerController(
         <p style="font-size:12px;color:var(--text-secondary)">
           绿色 <b>(产)</b> 为低价货源地，琥珀 <b>(需)</b> 为高溢价需求城；同一货品持续单线运送会产生热度衰减（最低保底 62% 价差，永不亏损）。
         </p>
-        <table class="market-table">
-          <thead>
-            <tr>
-              <th>货品</th>
-              ${CITY_IDS.map((cid) => `<th>${CITIES[cid].name}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="marketTableCap">
+          <table class="market-table">
+            <caption id="marketTableCap">全城八类货品实时买卖报价对照表</caption>
+            <thead>
+              <tr>
+                <th scope="col">货品</th>
+                ${CITY_IDS.map((cid) => `<th scope="col">${CITIES[cid].name}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
       `;
       paintGoodIcons(body);
       return;
@@ -188,13 +196,16 @@ export function createDrawerController(
 
     body.innerHTML = `
       <div class="auto-box">
-        <div class="sec-head"><strong>界面视觉风格（双版实时对比）</strong><span>零渐变 · 高可读</span></div>
+        <div class="sec-head"><strong>界面视觉风格（三态实时切换 · 快捷键 B 切表格伪装）</strong><span>原创无商标仿冒</span></div>
         <div class="btn-row">
-          <button type="button" class="${curSkin === 'modern' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="modern">
-            现代极简轻质感
-          </button>
           <button type="button" class="${curSkin === 'pixel-hud' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="pixel-hud">
-            精致现代像素 HUD
+            海湾像素游戏风
+          </button>
+          <button type="button" class="${curSkin === 'modern' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="modern">
+            现代极简工具风
+          </button>
+          <button type="button" class="${curSkin === 'sheet' ? 'btn-primary' : 'btn-secondary'}" data-pick-skin="sheet">
+            通用表格伪装 (B)
           </button>
         </div>
       </div>
@@ -321,16 +332,23 @@ export function createDrawerController(
     msg.hidden = true;
     renderBody();
     if (!dialog.open) dialog.showModal();
+    theme.onDrawerStateChange?.(activeTab);
   }
 
   function close() {
     if (dialog.open) dialog.close();
+    theme.onDrawerStateChange?.(null);
   }
+
+  dialog.addEventListener('close', () => {
+    theme.onDrawerStateChange?.(null);
+  });
 
   tabs.forEach((btn) => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab as DrawerTab;
       renderBody();
+      theme.onDrawerStateChange?.(activeTab);
     };
   });
 

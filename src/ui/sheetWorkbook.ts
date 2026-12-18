@@ -1,0 +1,1754 @@
+import {
+  CITIES,
+  CITY_IDS,
+  GOODS,
+  GOOD_IDS,
+  PHASE_A,
+  ROAD_LINKS,
+  formatMoney as money,
+  getRoadLink,
+  type CityId,
+  type GoodId,
+} from '../core/balance';
+import { shortfall } from '../core/commands';
+import {
+  batchQuote,
+  cityGoodsProfile,
+  getRouteQuote,
+  nextVehicle,
+  quoteTrip,
+  recommendedDestinations,
+  routeBestSummary,
+  vehicleSpec,
+} from '../core/economy';
+import { currentVehicleProgress } from '../core/simulation';
+import type { Command, GameState, VehicleTier } from '../core/types';
+import { timer } from './panels';
+
+export type SheetTabId = 'dispatch' | 'market' | 'factory' | 'book';
+
+export interface SheetWorkbookCallbacks {
+  act: (cmd: Command) => boolean;
+  getSelectedDest: () => CityId;
+  setSelectedDest: (id: CityId) => void;
+  getSelectedGood: () => GoodId | null;
+  setSelectedGood: (id: GoodId) => void;
+  launchSelected: () => boolean;
+  onExitSheet: () => void;
+  onToggleScheme: () => void;
+  getSaveOk: () => boolean;
+  onResetSave: () => void;
+}
+
+export interface SheetWorkbookApi {
+  sync: (force?: boolean) => void;
+  setStatusMessage: (msg: string) => void;
+  setActiveTab: (tab: SheetTabId) => void;
+}
+
+const HUB_META: Record<
+  CityId,
+  { code: string; name: string; short: string; labelPos: 'top' | 'bottom' }
+> = {
+  alley: { code: 'WH-A1', name: '华南A仓 (东街)', short: '华南A仓', labelPos: 'bottom' },
+  night: { code: 'WH-B2', name: '新桥分拨 (B2)', short: '新桥分拨', labelPos: 'top' },
+  tidal: { code: 'WH-C3', name: '港区保税 (南港)', short: '港区保税', labelPos: 'bottom' },
+  glass: { code: 'WH-D4', name: '科技湾园 (D4)', short: '科技湾园', labelPos: 'top' },
+};
+
+const FLEET_LABEL: Record<VehicleTier, string> = {
+  trike: '轻型电运-T1',
+  microvan: '城配厢车-T2',
+  'box-truck': '干线冷链-T3',
+};
+
+const FLEET_TAG: Record<VehicleTier, string> = {
+  trike: 'T1',
+  microvan: 'T2',
+  'box-truck': 'T3',
+};
+
+const SKU_META: Record<GoodId, { code: string; name: string; cat: string }> = {
+  'tea-base': { code: 'SKU-101', name: '饮品基料', cat: '食品原料' },
+  'blind-boxes': { code: 'SKU-102', name: '文创礼盒', cat: '日用消费' },
+  'used-gpu': { code: 'SKU-103', name: '工业加速卡', cat: '精密硬件' },
+  'reclaimed-cells': { code: 'SKU-104', name: '储能电芯', cat: '能源组件' },
+  'data-cables': { code: 'SKU-105', name: '短距数据线', cat: '通用耗材' },
+  'night-snacks': { code: 'SKU-106', name: '商超快消包', cat: '即时零售' },
+  'portable-power': { code: 'SKU-107', name: '便携储能电源', cat: '成品整机' },
+  'compute-chips': { code: 'SKU-108', name: '算力模组', cat: '精密电子' },
+};
+
+function sanitizeCorpText(raw: string): string {
+  return raw
+    .replace(/巷口批发城/g, '华南A仓')
+    .replace(/新桥夜市/g, '新桥分拨')
+    .replace(/潮汐港/g, '港区保税')
+    .replace(/玻璃湾/g, '科技湾园')
+    .replace(/货郎捎了张订单/g, '区域调度中心加急通知')
+    .replace(/电三轮/g, '轻型电运-T1')
+    .replace(/微面|小面包/g, '城配厢车-T2')
+    .replace(/厢式货车/g, '干线冷链-T3')
+    .replace(/潮玩盲盒/g, '文创礼盒')
+    .replace(/二手显卡/g, '工业加速卡')
+    .replace(/夜班补给包/g, '商超快消包')
+    .replace(/茶饮原料/g, '饮品基料')
+    .replace(/回收电芯/g, '储能电芯')
+    .replace(/便携电源/g, '便携储能电源')
+    .replace(/跑商/g, '调拨')
+    .replace(/发车/g, '调拨执行')
+    .replace(/游戏/g, '图形视图')
+    .replace(/伪装/g, '工作簿');
+}
+
+const ROAD_KIND_CORP: Record<'highway' | 'bridge' | 'coastal', string> = {
+  highway: '城市干线',
+  coastal: '港区专线',
+  bridge: '跨海通道',
+};
+
+const fmtSec = (ms: number) => `${Math.max(1, Math.round(ms / 1000))}s`;
+const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as const;
+const CHART_COLS = ['K', 'L', 'M', 'N', 'O', 'P'] as const;
+
+// --- Chart 1: XY Scatter Network Topology Geometry (viewBox 400 x 244) ---
+const MAP_VB_W = 400;
+const MAP_VB_H = 244;
+const PLOT_L = 40;
+const PLOT_R = 384;
+const PLOT_T = 18;
+const PLOT_B = 212;
+const PLOT_W = PLOT_R - PLOT_L;
+const PLOT_H = PLOT_B - PLOT_T;
+
+interface Pt {
+  x: number;
+  y: number;
+}
+
+const PAIR_CURVE_OFFSET: Record<string, number> = {
+  'alley:night': -10,
+  'alley:tidal': 13,
+  'night:tidal': -7,
+  'glass:night': -13,
+  'glass:tidal': 12,
+  'alley:glass': 6,
+};
+
+function cityPlotPoint(id: CityId): Pt {
+  const c = CITIES[id].coords;
+  return {
+    x: PLOT_L + (c.x / 100) * PLOT_W,
+    y: PLOT_T + (c.y / 100) * PLOT_H,
+  };
+}
+
+function pairKey(a: CityId, b: CityId): string {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+function corridorCurve(from: CityId, to: CityId): { p0: Pt; ctrl: Pt; p1: Pt } {
+  const p0 = cityPlotPoint(from);
+  const p1 = cityPlotPoint(to);
+  const key = pairKey(from, to);
+  const sign = from < to ? 1 : -1;
+  const offset = (PAIR_CURVE_OFFSET[key] ?? 0) * sign;
+  const mx = (p0.x + p1.x) / 2;
+  const my = (p0.y + p1.y) / 2;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return {
+    p0,
+    ctrl: { x: mx - (dy / len) * offset, y: my + (dx / len) * offset },
+    p1,
+  };
+}
+
+function evalQuad(p0: Pt, ctrl: Pt, p1: Pt, t: number): Pt {
+  const u = 1 - t;
+  return {
+    x: u * u * p0.x + 2 * u * t * ctrl.x + t * t * p1.x,
+    y: u * u * p0.y + 2 * u * t * ctrl.y + t * t * p1.y,
+  };
+}
+
+function quadPathD(from: CityId, to: CityId): string {
+  const { p0, ctrl, p1 } = corridorCurve(from, to);
+  return `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q ${ctrl.x.toFixed(1)} ${ctrl.y.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+}
+
+function emptyRowsHtml(startRow: number, endRow: number): string {
+  let out = '';
+  for (let r = startRow; r <= endRow; r++) {
+    out += `<tr class="wb-filler-row"><th scope="row">${r}</th>${COLS.map(() => '<td></td>').join('')}</tr>`;
+  }
+  return out;
+}
+
+function nowClock(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function niceAxisMax(raw: number, fallback: number): number {
+  const v = Math.max(raw, fallback);
+  const mag = 10 ** Math.floor(Math.log10(v));
+  const norm = v / mag;
+  const step = norm <= 1.2 ? 1.2 : norm <= 1.5 ? 1.5 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 3 ? 3 : norm <= 5 ? 5 : norm <= 7.5 ? 7.5 : 10;
+  return Math.ceil(step * mag);
+}
+
+export function createSheetWorkbook(
+  root: HTMLElement,
+  state: GameState,
+  cb: SheetWorkbookCallbacks,
+): SheetWorkbookApi {
+  let activeTab: SheetTabId = 'dispatch';
+  let highlightMargins = true;
+  let showCharts = true;
+  let hoveredNode: CityId | null = null;
+  let loopDraft: CityId[] | null = null;
+  let activeCellRef = 'C5';
+  let activeFormula = '=ROUND(SUM(F5:F7), 0)';
+  let statusNote = '就绪';
+  let lastRenderSig = '';
+
+  const cellRefEl = root.querySelector<HTMLElement>('#wbCellRef')!;
+  const formulaEl = root.querySelector<HTMLElement>('#wbFormulaInput')!;
+  const gridHost = root.querySelector<HTMLElement>('#wbGridHost')!;
+  const statusNoteEl = root.querySelector<HTMLElement>('#wbStatusNote')!;
+  const statusAvgEl = root.querySelector<HTMLElement>('#wbStatusAvg')!;
+  const statusCountEl = root.querySelector<HTMLElement>('#wbStatusCount')!;
+  const statusSumEl = root.querySelector<HTMLElement>('#wbStatusSum')!;
+  const tabBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-wb-tab]')];
+  const highlightBtn = root.querySelector<HTMLButtonElement>('#wbHighlightBtn')!;
+  const chartsBtn = root.querySelector<HTMLButtonElement>('#wbChartsBtn');
+
+  function setActiveTab(tab: SheetTabId) {
+    activeTab = tab;
+    tabBtns.forEach((btn) => {
+      const sel = btn.dataset.wbTab === tab;
+      btn.setAttribute('aria-selected', String(sel));
+      btn.toggleAttribute('focusgroupstart', sel);
+    });
+    if (tab === 'dispatch') {
+      activeCellRef = 'C5';
+    } else if (tab === 'market') {
+      activeCellRef = 'D3';
+      activeFormula = '=MIN(D3:G3)&" / "&MAX(D3:G3)';
+    } else if (tab === 'factory') {
+      activeCellRef = 'E4';
+      activeFormula = `=IF(F2="运转中", TEXT(E4,"0%"), "待立项")`;
+    } else {
+      activeCellRef = 'C5';
+      activeFormula = `=SUM(C5:C24)`;
+    }
+    sync(true);
+  }
+
+  function setStatusMessage(msg: string) {
+    statusNote = `${sanitizeCorpText(msg)} · ${nowClock()}`;
+    statusNoteEl.textContent = statusNote;
+  }
+
+  function updateFormulaBar() {
+    const v = state.vehicle;
+    const pct = Math.round(currentVehicleProgress(state) * 100);
+    if (activeTab === 'dispatch') {
+      if (v.status === 'traveling') {
+        const sku = v.cargoGoodId ? SKU_META[v.cargoGoodId].code : 'EMPTY';
+        activeCellRef = 'J5';
+        activeFormula = `=IF(I5<1, "执行中 "&TEXT(${(pct / 100).toFixed(2)},"0%")&" ("&"${timer(v.durationMs - v.progressMs)}"&")", "已入账") // ${HUB_META[v.route.from].code}→${HUB_META[v.route.to].code} ${sku}×${v.cargoQuantity}`;
+      } else {
+        const dest = cb.getSelectedDest();
+        const trip = quoteTrip(state, dest);
+        const goodId = cb.getSelectedGood() ?? trip.best.goodId;
+        const chosen = trip.goods.find((g) => g.goodId === goodId) ?? trip.best;
+        const rowIdx = 10 + Math.max(0, trip.goods.findIndex((g) => g.goodId === chosen.goodId));
+        activeCellRef = `G${rowIdx}`;
+        activeFormula = `=ROUND((E${rowIdx}-D${rowIdx})*F${rowIdx}*(1-${PHASE_A.operatingCostRate}), 0)  // ${HUB_META[v.currentCity].code}→${HUB_META[dest].code} ${SKU_META[chosen.goodId].code} 预计净利 ${chosen.net}`;
+      }
+    }
+    cellRefEl.textContent = activeCellRef;
+    formulaEl.textContent = activeFormula;
+  }
+
+  function buildNodeTipHtml(nodeId: CityId | null): string {
+    if (loopDraft !== null) {
+      const chain = loopDraft.length
+        ? loopDraft.map((id) => HUB_META[id].code).join(' → ')
+        : '尚未选点';
+      return `
+        <span class="wb-tip-text">
+          <strong>环线编排</strong>（已选 ${loopDraft.length} 节点）：${chain} · 点击节点增删，回点起点自动闭合
+        </span>
+        <span class="wb-tip-actions">
+          <button type="button" class="wb-cell-confirm" data-wb-chart-act="confirm-loop" ${loopDraft.length < 2 ? 'disabled' : ''}>启用环线</button>
+          <button type="button" class="wb-cell-act" data-wb-chart-act="cancel-loop">取消</button>
+        </span>
+      `;
+    }
+
+    const v = state.vehicle;
+    const focusId: CityId =
+      nodeId ?? (v.status === 'traveling' ? v.route.to : cb.getSelectedDest());
+    const meta = HUB_META[focusId];
+    const c = CITIES[focusId].coords;
+    const coordText = `(${c.x}, ${100 - c.y})`;
+    const profile = cityGoodsProfile(focusId);
+    const origins = profile.origins.map((g) => SKU_META[g].name).join('/');
+    const demands = profile.demands.map((g) => SKU_META[g].name).join('/');
+
+    if (focusId === v.currentCity && v.status !== 'traveling') {
+      return `
+        <span class="wb-tip-text">
+          <strong>${meta.code} ${meta.short}</strong> ${coordText} · 当前驻留仓 · 源产：${origins} · 点其他节点选定路径
+        </span>
+      `;
+    }
+
+    const fromCity = v.status === 'traveling' ? v.route.from : v.currentCity;
+    if (fromCity === focusId) {
+      return `
+        <span class="wb-tip-text">
+          <strong>${meta.code} ${meta.short}</strong> ${coordText} · 本趟起运仓 · 源产：${origins}
+        </span>
+      `;
+    }
+
+    const q = quoteTrip(state, focusId, false, fromCity);
+    const link = getRoadLink(fromCity, focusId);
+    const heatPct = Math.round(q.best.heat * 100);
+    const heatText = heatPct > 0 ? ` 热度${heatPct}%` : '';
+    const hint =
+      v.status === 'traveling'
+        ? ''
+        : focusId === cb.getSelectedDest()
+          ? ' · 再点调拨'
+          : ' · 点击选定';
+    return `
+      <span class="wb-tip-text">
+        <strong>${meta.code} ${meta.short}</strong> ${coordText} · ${ROAD_KIND_CORP[link.kind]} ${fmtSec(q.durationMs)} · ${SKU_META[q.best.goodId].name} +${money(q.best.net)}${heatText} · 紧缺:${demands}${hint}
+      </span>
+    `;
+  }
+
+  function updateNodeTipInPlace() {
+    const tipEl = root.querySelector<HTMLElement>('#wbChartTip');
+    if (tipEl) {
+      tipEl.innerHTML = buildNodeTipHtml(hoveredNode);
+    }
+  }
+
+  function updateLiveBarsOnly() {
+    const v = state.vehicle;
+    const progress = currentVehicleProgress(state);
+    const pct = Math.round(progress * 100);
+    const eta = v.status === 'traveling' ? timer(v.durationMs - v.progressMs) : '0:00';
+
+    root.querySelectorAll<HTMLElement>('[data-wb-transit-fill]').forEach((el) => {
+      el.style.width = `${pct}%`;
+    });
+    root.querySelectorAll<HTMLElement>('[data-wb-transit-label]').forEach((el) => {
+      el.textContent = `${pct}% · 剩 ${eta}`;
+    });
+
+    // Update Chart 1 live SVG progress line & moving scatter diamond marker in-place
+    if (v.status === 'traveling') {
+      const progPath = root.querySelector<SVGPathElement>('[data-wb-svg-transit-prog]');
+      if (progPath) {
+        progPath.setAttribute('stroke-dashoffset', String(Math.max(0, 100 - pct)));
+      }
+      const fleetG = root.querySelector<SVGGElement>('[data-wb-svg-fleet]');
+      if (fleetG) {
+        const { p0, ctrl, p1 } = corridorCurve(v.route.from, v.route.to);
+        const pos = evalQuad(p0, ctrl, p1, progress);
+        fleetG.setAttribute('transform', `translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
+      }
+      const fleetTxt = root.querySelector<SVGTextElement>('[data-wb-svg-fleet-txt]');
+      if (fleetTxt) {
+        fleetTxt.textContent = `${FLEET_TAG[v.tier]} ${pct}%`;
+      }
+      if (!v.autopilot) {
+        const modeBadge = root.querySelector<HTMLElement>('[data-wb-chart-mode-badge]');
+        if (modeBadge) modeBadge.textContent = `在途 ${pct}%`;
+      }
+    }
+
+    if (state.factory.built) {
+      const fPct = Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100);
+      const fEta = timer(PHASE_A.factoryCycleMs - state.factory.progressMs);
+      root.querySelectorAll<HTMLElement>('[data-wb-factory-fill]').forEach((el) => {
+        el.style.width = `${fPct}%`;
+      });
+      root.querySelectorAll<HTMLElement>('[data-wb-factory-label]').forEach((el) => {
+        el.textContent = `${fPct}% (${fEta})`;
+      });
+      root.querySelectorAll<HTMLElement>('[data-wb-node-factory]').forEach((el) => {
+        el.textContent = `产线 ${fPct}%`;
+      });
+    }
+
+    const avg = state.deliveries > 0 ? Math.round(state.lifetimeNet / state.deliveries) : 0;
+    statusAvgEl.textContent = `平均值: ${money(avg)}`;
+    statusCountEl.textContent = `计数: ${state.deliveries}`;
+    statusSumEl.textContent = `求和: ${money(state.cash)}`;
+    updateFormulaBar();
+  }
+
+  // --- Chart 1: Interactive Excel XY Scatter Network Topology Chart ---
+  function renderNetworkScatterChart(): string {
+    const v = state.vehicle;
+    const isMoving = v.status === 'traveling';
+    const dest = cb.getSelectedDest();
+    const progress = currentVehicleProgress(state);
+    const pct = Math.round(progress * 100);
+    const fPct = state.factory.built
+      ? Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100)
+      : 0;
+
+    // Event hotspot city (first high-demand hub for the event SKU)
+    const tipGood = state.marketTip ? GOODS[state.marketTip.goodId] : null;
+    const tipTargetCity: CityId | null = tipGood ? (tipGood.destinations[0] ?? null) : null;
+    const tipOriginCity: CityId | null = tipGood ? tipGood.origin : null;
+
+    // Gridlines (0, 20, 40, 60, 80, 100)
+    const ticks = [0, 20, 40, 60, 80, 100];
+    const gridHtml = ticks
+      .map((t) => {
+        const gx = PLOT_L + (t / 100) * PLOT_W;
+        const gy = PLOT_B - (t / 100) * PLOT_H;
+        return `
+          <line class="wb-gridline" x1="${PLOT_L}" y1="${gy.toFixed(1)}" x2="${PLOT_R}" y2="${gy.toFixed(1)}" />
+          <line class="wb-gridline" x1="${gx.toFixed(1)}" y1="${PLOT_T}" x2="${gx.toFixed(1)}" y2="${PLOT_B}" />
+          <text class="wb-axis-tick" x="${PLOT_L - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end">${t}</text>
+          <text class="wb-axis-tick" x="${gx.toFixed(1)}" y="${PLOT_B + 13}" text-anchor="middle">${t}</text>
+        `;
+      })
+      .join('');
+
+    // Base 6 corridors
+    const activePair = isMoving
+      ? pairKey(v.route.from, v.route.to)
+      : pairKey(v.currentCity, dest);
+    const tipPair = tipOriginCity && tipTargetCity ? pairKey(tipOriginCity, tipTargetCity) : '';
+
+    const corridorPaths = ROAD_LINKS.map((link) => {
+      const k = pairKey(link.from, link.to);
+      const summaryA = routeBestSummary(state, link.from, link.to);
+      const summaryB = routeBestSummary(state, link.to, link.from);
+      const maxHeat = Math.max(summaryA.heat, summaryB.heat);
+      const isSelectedOrActive = k === activePair;
+      const isTipCorridor = k === tipPair;
+      const kindCls = `is-${link.kind}`;
+      const heatCls = maxHeat >= 0.65 ? 'is-hot' : maxHeat >= 0.3 ? 'is-warm' : '';
+      const d = quadPathD(link.from, link.to);
+      return `<path class="wb-corridor ${kindCls} ${heatCls} ${isSelectedOrActive ? 'is-focus' : ''} ${isTipCorridor ? 'is-tip-link' : ''}" d="${d}" />`;
+    }).join('');
+
+    // Autopilot shuttle / loop or draft polygon overlay
+    let planOverlaySvg = '';
+    const planCities: CityId[] | null =
+      loopDraft && loopDraft.length >= 2
+        ? loopDraft
+        : v.autopilot?.mode === 'loop'
+          ? v.autopilot.cities
+          : v.autopilot?.mode === 'shuttle'
+            ? [v.autopilot.a, v.autopilot.b]
+            : null;
+    if (planCities && planCities.length >= 2) {
+      const segs: string[] = [];
+      const closeLoop = loopDraft === null;
+      const count = closeLoop ? planCities.length : planCities.length - 1;
+      for (let i = 0; i < count; i++) {
+        const a = planCities[i];
+        const b = planCities[(i + 1) % planCities.length];
+        if (a !== b) {
+          segs.push(`<path class="wb-plan-path" d="${quadPathD(a, b)}" />`);
+        }
+      }
+      planOverlaySvg = segs.join('');
+    }
+
+    // Selected route (when docked) OR live transit route + moving marker (when traveling)
+    let focusOverlaySvg = '';
+    if (isMoving) {
+      const d = quadPathD(v.route.from, v.route.to);
+      const { p0, ctrl, p1 } = corridorCurve(v.route.from, v.route.to);
+      const pos = evalQuad(p0, ctrl, p1, progress);
+      focusOverlaySvg = `
+        <path class="wb-transit-track" d="${d}" />
+        <path class="wb-transit-prog" data-wb-svg-transit-prog d="${d}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${Math.max(0, 100 - pct)}" />
+        <g class="wb-fleet-marker" data-wb-svg-fleet transform="translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})">
+          <polygon points="0,-6.5 6.5,0 0,6.5 -6.5,0" />
+          <rect class="wb-fleet-pill" x="9" y="-9" width="46" height="16" rx="2" />
+          <text class="wb-fleet-txt" data-wb-svg-fleet-txt x="32" y="2.5" text-anchor="middle">${FLEET_TAG[v.tier]} ${pct}%</text>
+        </g>
+      `;
+    } else if (v.currentCity !== dest && loopDraft === null) {
+      const d = quadPathD(v.currentCity, dest);
+      const { p0, ctrl, p1 } = corridorCurve(v.currentCity, dest);
+      const mid = evalQuad(p0, ctrl, p1, 0.52);
+      const trip = quoteTrip(state, dest);
+      const chosenGood = cb.getSelectedGood() ?? trip.best.goodId;
+      const picked = trip.goods.find((g) => g.goodId === chosenGood) ?? trip.best;
+      const callout = `+${money(picked.net)} · ${fmtSec(trip.durationMs)}`;
+      const pillW = Math.max(72, callout.length * 6.4 + 12);
+      focusOverlaySvg = `
+        <path class="wb-selected-path" d="${d}" />
+        <g class="wb-route-callout" transform="translate(${mid.x.toFixed(1)}, ${mid.y.toFixed(1)})">
+          <rect x="${(-pillW / 2).toFixed(1)}" y="-9" width="${pillW.toFixed(1)}" height="17" rx="2" />
+          <text x="0" y="3" text-anchor="middle">${callout}</text>
+        </g>
+      `;
+    }
+
+    // Native HTML <button> overlays positioned at exact SVG coordinates for full keyboard & click UX
+    const loopSequence =
+      loopDraft ?? (v.autopilot?.mode === 'loop' ? v.autopilot.cities : null);
+
+    const nodeButtons = CITY_IDS.map((cid) => {
+      const pt = cityPlotPoint(cid);
+      const leftPct = (pt.x / MAP_VB_W) * 100;
+      const topPct = (pt.y / MAP_VB_H) * 100;
+      const meta = HUB_META[cid];
+      const isCurrent = !isMoving && cid === v.currentCity;
+      const isOriginMoving = isMoving && cid === v.route.from;
+      const isTarget = isMoving ? cid === v.route.to : cid === dest;
+      const isTip = cid === tipTargetCity;
+      const loopIdx = loopSequence ? loopSequence.indexOf(cid) : -1;
+
+      let metricTag = '';
+      if (isCurrent) {
+        metricTag = '<span class="wb-node-sub is-here">当前驻留</span>';
+      } else if (isOriginMoving) {
+        metricTag = '<span class="wb-node-sub">起运仓</span>';
+      } else if (isMoving && isTarget) {
+        metricTag = '<span class="wb-node-sub is-target">在途目标</span>';
+      } else {
+        const q = quoteTrip(state, cid, false, isMoving ? v.route.to : v.currentCity);
+        metricTag = `<span class="wb-node-sub ${isTarget ? 'is-target' : ''}">+${money(q.best.net)}</span>`;
+      }
+
+      const badges: string[] = [];
+      if (cid === 'tidal' && state.factory.built) {
+        badges.push(`<span class="wb-node-badge is-fac" data-wb-node-factory>产线 ${fPct}%</span>`);
+      }
+      if (isTip) {
+        badges.push('<span class="wb-node-badge is-tip">▲ 溢价</span>');
+      }
+      if (loopIdx >= 0) {
+        badges.push(`<span class="wb-node-badge is-seq">#${loopIdx + 1}</span>`);
+      }
+
+      const cls = [
+        'wb-scatter-node',
+        isCurrent || isOriginMoving ? 'is-current' : '',
+        isTarget ? 'is-target' : '',
+        isTip ? 'is-tip' : '',
+        loopIdx >= 0 ? 'is-in-loop' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const ariaDesc = isCurrent
+        ? `${meta.code} ${meta.short}，当前驻留仓`
+        : `${meta.code} ${meta.short}${isTarget ? '，已选为目标仓，再次激活立即调拨' : '，选定为目标仓'}`;
+
+      return `
+        <button
+          type="button"
+          class="${cls}"
+          data-wb-node="${cid}"
+          data-label-pos="${meta.labelPos}"
+          style="left:${leftPct.toFixed(2)}%;top:${topPct.toFixed(2)}%"
+          aria-label="${ariaDesc}"
+          aria-pressed="${String(isTarget)}"
+        >
+          <span class="wb-node-dot" aria-hidden="true"></span>
+          <span class="wb-node-label">
+            <span class="wb-node-head"><b>${meta.code}</b> ${meta.short}</span>
+            <span class="wb-node-meta">${metricTag}${badges.join('')}</span>
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    const canEditLoop = state.progression.loopPurchased;
+    const modeChip = v.autopilot
+      ? v.autopilot.mode === 'shuttle'
+        ? '往返定班'
+        : v.autopilot.mode === 'loop'
+          ? `多仓环线(${v.autopilot.cities.length})`
+          : '智能巡航'
+      : isMoving
+        ? `在途 ${pct}%`
+        : '人工选路';
+
+    return `
+      <figure class="wb-chart-card wb-chart-map" aria-labelledby="wbMapChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbMapChartCap" class="wb-chart-title">图1：区域仓网拓扑与在途路线分布 (XY散点矩阵)</figcaption>
+          <div class="wb-chart-tools">
+            <span class="wb-chart-badge" data-wb-chart-mode-badge>${modeChip}</span>
+            ${
+              canEditLoop
+                ? `<button type="button" class="wb-chart-mini-btn ${loopDraft ? 'is-on' : ''}" data-wb-chart-act="toggle-loop" aria-pressed="${String(loopDraft !== null)}">${loopDraft ? '退出编排' : '编排环线'}</button>`
+                : ''
+            }
+            ${
+              !isMoving && loopDraft === null
+                ? `<button type="button" class="wb-chart-mini-btn is-primary" data-wb-chart-act="launch">调拨执行</button>`
+                : ''
+            }
+          </div>
+        </div>
+
+        <div class="wb-plot-wrap" data-wb-plot-wrap>
+          <svg class="wb-map-svg" viewBox="0 0 ${MAP_VB_W} ${MAP_VB_H}" aria-hidden="true">
+            <rect class="wb-plot-bg" x="${PLOT_L}" y="${PLOT_T}" width="${PLOT_W}" height="${PLOT_H}" />
+            ${gridHtml}
+            <line class="wb-axis-line" x1="${PLOT_L}" y1="${PLOT_B}" x2="${PLOT_R}" y2="${PLOT_B}" />
+            <line class="wb-axis-line" x1="${PLOT_L}" y1="${PLOT_T}" x2="${PLOT_L}" y2="${PLOT_B}" />
+            <text class="wb-axis-title" x="${(PLOT_L + PLOT_R) / 2}" y="${MAP_VB_H - 4}" text-anchor="middle">东向区位指数 (X)</text>
+            <text class="wb-axis-title" x="12" y="${(PLOT_T + PLOT_B) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(PLOT_T + PLOT_B) / 2})">北向指数 (Y)</text>
+            ${corridorPaths}
+            ${planOverlaySvg}
+            ${focusOverlaySvg}
+          </svg>
+          <div class="wb-node-layer">${nodeButtons}</div>
+        </div>
+
+        <div class="wb-chart-tip" id="wbChartTip">${buildNodeTipHtml(hoveredNode)}</div>
+
+        <div class="wb-chart-legend" aria-hidden="true">
+          <span><i class="wb-leg-dot is-here"></i>当前驻留</span>
+          <span><i class="wb-leg-dot is-sel"></i>目标节点</span>
+          <span><i class="wb-leg-dia"></i>在途运力</span>
+          <span><i class="wb-leg-line is-solid"></i>干线</span>
+          <span><i class="wb-leg-line is-dash"></i>专线/跨海</span>
+          <span><i class="wb-leg-tri"></i>异动溢价</span>
+        </div>
+      </figure>
+    `;
+  }
+
+  // --- Chart 2: Context-Aware Companion Excel BI Chart ---
+  function renderCompanionChart(): string {
+    if (activeTab === 'market') return renderMarketSpreadChart();
+    if (activeTab === 'factory') return renderFactoryMixChart();
+    if (activeTab === 'book') return renderLedgerTrendChart();
+    return renderDispatchComboChart();
+  }
+
+  function renderDispatchComboChart(): string {
+    const v = state.vehicle;
+    const isMoving = v.status === 'traveling';
+    const dest = cb.getSelectedDest();
+    const recs = recommendedDestinations(state);
+    const maxRate = niceAxisMax(Math.max(...recs.map((r) => r.best.netPerMin)), 200);
+
+    const W = 400;
+    const H = 176;
+    const L = 46;
+    const R = 360;
+    const T = 20;
+    const B = 142;
+    const pw = R - L;
+    const ph = B - T;
+
+    const yGrid = [0, 0.25, 0.5, 0.75, 1]
+      .map((f) => {
+        const y = B - f * ph;
+        const val = Math.round(maxRate * f);
+        const hPct = Math.round(f * 100);
+        return `
+          <line class="wb-gridline" x1="${L}" y1="${y.toFixed(1)}" x2="${R}" y2="${y.toFixed(1)}" />
+          <text class="wb-axis-tick" x="${L - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end">${val}</text>
+          <text class="wb-axis-tick" x="${R + 5}" y="${(y + 3).toFixed(1)}" text-anchor="start">${hPct}%</text>
+        `;
+      })
+      .join('');
+
+    const slotW = pw / recs.length;
+    const barW = Math.min(46, slotW * 0.44);
+    const heatPts: string[] = [];
+
+    const barsSvg = recs
+      .map((r, i) => {
+        const cx = L + slotW * (i + 0.5);
+        const barH = Math.max(3, (r.best.netPerMin / maxRate) * ph);
+        const by = B - barH;
+        const isSel = isMoving ? r.to === v.route.to : r.to === dest;
+        const heatPct = Math.round(r.best.heat * 100);
+        const hy = B - (Math.min(100, heatPct) / 100) * ph;
+        heatPts.push(`${cx.toFixed(1)},${hy.toFixed(1)}`);
+        return `
+          <rect class="wb-bar ${isSel ? 'is-sel' : ''}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="1" />
+          <text class="wb-bar-val" x="${cx.toFixed(1)}" y="${Math.max(T - 4, by - 4).toFixed(1)}" text-anchor="middle">${money(r.best.netPerMin)}</text>
+          <text class="wb-bar-cat" x="${cx.toFixed(1)}" y="${B + 14}" text-anchor="middle">${HUB_META[r.to].code} ${HUB_META[r.to].short}</text>
+          <text class="wb-bar-sub" x="${cx.toFixed(1)}" y="${B + 26}" text-anchor="middle">${fmtSec(r.durationMs)} · 热度${heatPct}%</text>
+        `;
+      })
+      .join('');
+
+    const heatLineSvg = `
+      <polyline class="wb-heat-line" points="${heatPts.join(' ')}" />
+      ${heatPts
+        .map((p) => {
+          const [x, y] = p.split(',');
+          return `<circle class="wb-heat-dot" cx="${x}" cy="${y}" r="3.4" />`;
+        })
+        .join('')}
+    `;
+
+    // Interactive native HTML buttons overlaid per column for 1-click destination pick
+    const barBtns = recs
+      .map((r, i) => {
+        const leftPct = ((L + slotW * i) / W) * 100;
+        const widthPct = (slotW / W) * 100;
+        const isSel = isMoving ? r.to === v.route.to : r.to === dest;
+        return `
+          <button
+            type="button"
+            class="wb-bar-hit ${isSel ? 'is-sel' : ''}"
+            data-wb-pick-dest="${r.to}"
+            style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%"
+            aria-label="选定 ${HUB_META[r.to].short}，分钟产出 ${money(r.best.netPerMin)}，热度 ${Math.round(r.best.heat * 100)}%"
+            ${isMoving ? 'disabled' : ''}
+          ></button>
+        `;
+      })
+      .join('');
+
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：候选路线分钟产出 (¥/分) 与渠道饱和度组合图</figcaption>
+          <span class="wb-chart-note">左轴 ¥/分 · 右轴 饱和%</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            ${yGrid}
+            <line class="wb-axis-line" x1="${L}" y1="${B}" x2="${R}" y2="${B}" />
+            ${barsSvg}
+            ${heatLineSvg}
+          </svg>
+          <div class="wb-bar-hit-layer">${barBtns}</div>
+        </div>
+        <div class="wb-chart-legend" aria-hidden="true">
+          <span><i class="wb-leg-box is-sel"></i>选定路径产出</span>
+          <span><i class="wb-leg-box"></i>备选路径产出</span>
+          <span><i class="wb-leg-line is-heat"></i>渠道饱和度 (%)</span>
+        </div>
+      </figure>
+    `;
+  }
+
+  function renderMarketSpreadChart(): string {
+    const items = GOOD_IDS.map((gid) => {
+      const prices = CITY_IDS.map((cid) =>
+        getRouteQuote(cid, cid === 'alley' ? 'tidal' : 'alley', gid, state.simTimeMs).buy,
+      );
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const pct = Math.round(((maxP - minP) / Math.max(1, minP)) * 100);
+      return { gid, name: SKU_META[gid].name, pct };
+    }).sort((a, b) => b.pct - a.pct);
+
+    const maxPct = niceAxisMax(Math.max(...items.map((x) => x.pct)), 40);
+    const W = 400;
+    const H = 188;
+    const L = 88;
+    const R = 358;
+    const T = 10;
+    const rowH = 20;
+
+    const bars = items
+      .map((item, i) => {
+        const y = T + i * rowH;
+        const bw = Math.max(4, (item.pct / maxPct) * (R - L));
+        return `
+          <text class="wb-hbar-lbl" x="${L - 6}" y="${y + 12}" text-anchor="end">${item.name}</text>
+          <rect class="wb-bar ${item.pct >= 35 ? 'is-sel' : ''}" x="${L}" y="${y + 3}" width="${bw.toFixed(1)}" height="12" rx="1" />
+          <text class="wb-bar-val" x="${(L + bw + 5).toFixed(1)}" y="${y + 12}" text-anchor="start">+${item.pct}%</text>
+        `;
+      })
+      .join('');
+
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：全区 8 类 SKU 跨仓最高溢价率排名 (%)</figcaption>
+          <span class="wb-chart-note">绿色 ≥ 35% 高溢价</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            <line class="wb-axis-line" x1="${L}" y1="${T}" x2="${L}" y2="${T + items.length * rowH}" />
+            ${bars}
+          </svg>
+        </div>
+      </figure>
+    `;
+  }
+
+  function renderFactoryMixChart(): string {
+    const b = batchQuote(state.simTimeMs, true);
+    const tradeNet = Math.max(0, state.lifetimeNet - state.factory.lifetimeNet);
+    const facNet = state.factory.lifetimeNet;
+    // 12h offline steady industrial baseline estimate (75% efficiency)
+    const offline12h = state.factory.built
+      ? Math.round((12 * 60) * b.net * PHASE_A.offlineEfficiency)
+      : Math.round((12 * 60) * b.net * PHASE_A.offlineEfficiency);
+
+    const rows = [
+      { label: '调拨累计净利', val: tradeNet, hi: false },
+      { label: '产线累计净利', val: facNet, hi: true },
+      { label: '12h离线产线基线', val: offline12h, hi: true },
+    ];
+    const maxVal = niceAxisMax(Math.max(...rows.map((r) => r.val)), 2000);
+    const W = 400;
+    const H = 148;
+    const L = 104;
+    const R = 330;
+
+    const bars = rows
+      .map((row, i) => {
+        const y = 24 + i * 38;
+        const bw = Math.max(4, (row.val / maxVal) * (R - L));
+        return `
+          <text class="wb-hbar-lbl" x="${L - 8}" y="${y + 13}" text-anchor="end">${row.label}</text>
+          <rect class="wb-bar ${row.hi ? 'is-sel' : ''}" x="${L}" y="${y + 2}" width="${bw.toFixed(1)}" height="16" rx="1" />
+          <text class="wb-bar-val" x="${(L + bw + 6).toFixed(1)}" y="${y + 13}" text-anchor="start">${money(row.val)}</text>
+        `;
+      })
+      .join('');
+
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：累计收益构成与 12h 离线稳健基线测算 (¥)</figcaption>
+          <span class="wb-chart-note">${state.factory.built ? '产线运转中' : '投产前预估'}</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            <line class="wb-axis-line" x1="${L}" y1="14" x2="${L}" y2="132" />
+            ${bars}
+          </svg>
+        </div>
+      </figure>
+    `;
+  }
+
+  function renderLedgerTrendChart(): string {
+    const raw = state.feed
+      .filter((e) => typeof e.amount === 'number')
+      .slice(0, 12)
+      .reverse();
+    const W = 400;
+    const H = 166;
+    const L = 52;
+    const R = 382;
+    const T = 18;
+    const B = 136;
+
+    if (raw.length === 0) {
+      return `
+        <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+          <div class="wb-chart-head">
+            <figcaption id="wbSubChartCap" class="wb-chart-title">图2：近期单据现金流净额走势 (¥)</figcaption>
+          </div>
+          <div class="wb-chart-empty">暂无已结算单据，完成首次调拨后自动绘制走势折线。</div>
+        </figure>
+      `;
+    }
+
+    const vals = raw.map((e) => e.amount ?? 0);
+    const minV = Math.min(0, ...vals);
+    const maxV = Math.max(100, ...vals);
+    const span = Math.max(1, maxV - minV);
+    const zeroY = B - ((0 - minV) / span) * (B - T);
+
+    const pts = raw.map((e, i) => {
+      const x = raw.length === 1 ? (L + R) / 2 : L + (i / (raw.length - 1)) * (R - L);
+      const y = B - (((e.amount ?? 0) - minV) / span) * (B - T);
+      return { x, y, amt: e.amount ?? 0, id: e.id };
+    });
+
+    const polyline = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const dots = pts
+      .map(
+        (p) => `
+          <circle class="wb-trend-dot ${p.amt < 0 ? 'is-neg' : 'is-pos'}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" />
+        `,
+      )
+      .join('');
+
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：近期 ${raw.length} 笔单据现金流净额走势 (¥)</figcaption>
+          <span class="wb-chart-note">绿点 净流入 · 红点 CAPEX</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            <line class="wb-gridline" x1="${L}" y1="${T}" x2="${R}" y2="${T}" />
+            <line class="wb-gridline" x1="${L}" y1="${zeroY.toFixed(1)}" x2="${R}" y2="${zeroY.toFixed(1)}" />
+            <line class="wb-axis-line" x1="${L}" y1="${T}" x2="${L}" y2="${B}" />
+            <line class="wb-axis-line" x1="${L}" y1="${B}" x2="${R}" y2="${B}" />
+            <text class="wb-axis-tick" x="${L - 6}" y="${T + 4}" text-anchor="end">${money(maxV)}</text>
+            <text class="wb-axis-tick" x="${L - 6}" y="${zeroY.toFixed(1)}" text-anchor="end">¥0</text>
+            <polyline class="wb-trend-line" points="${polyline}" />
+            ${dots}
+          </svg>
+        </div>
+      </figure>
+    `;
+  }
+
+  function renderChartPane(): string {
+    return `
+      <aside class="wb-chart-pane" aria-label="嵌入式数据图表区">
+        <div class="wb-chart-colbar" aria-hidden="true">
+          ${CHART_COLS.map((c) => `<span>${c}</span>`).join('')}
+        </div>
+        <div class="wb-chart-canvas">
+          ${renderNetworkScatterChart()}
+          ${renderCompanionChart()}
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderDispatchSheet(): string {
+    const v = state.vehicle;
+    const p = state.progression;
+    const spec = vehicleSpec(state);
+    const nextCar = nextVehicle(state);
+    const nextCarGap = nextCar ? shortfall(state, nextCar.price) : 0;
+    const recs = recommendedDestinations(state);
+    const dest = cb.getSelectedDest();
+    const trip = quoteTrip(state, dest);
+    const pickedGood = cb.getSelectedGood() ?? trip.best.goodId;
+    const pct = Math.round(currentVehicleProgress(state) * 100);
+    const isMoving = v.status === 'traveling';
+    const fPct = state.factory.built
+      ? Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100)
+      : 0;
+
+    const autoLabel = v.autopilot
+      ? v.autopilot.mode === 'shuttle'
+        ? `往返定班 (${HUB_META[v.autopilot.a].short}⇄${HUB_META[v.autopilot.b].short})`
+        : v.autopilot.mode === 'smart'
+          ? '全网智能巡航'
+          : `多仓环线 (${v.autopilot.cities.length}节点)`
+      : '人工核准';
+
+    const routeRows = recs
+      .map((r, i) => {
+        const rowNum = 5 + i;
+        const link = getRoadLink(v.currentCity, r.to);
+        const isTransitTarget = isMoving && v.route.to === r.to;
+        const isSelected = !isMoving ? r.to === dest : isTransitTarget;
+        const heatPct = Math.round(r.best.heat * 100);
+        const statusCell = isTransitTarget
+          ? `<div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+               <span class="wb-databar-fill" data-wb-transit-fill style="width:${pct}%"></span>
+               <b class="wb-databar-txt" data-wb-transit-label>${pct}% · 剩 ${timer(v.durationMs - v.progressMs)}</b>
+             </div>`
+          : isMoving
+            ? '<span class="wb-muted">队列等待</span>'
+            : `<button type="button" class="wb-cell-act" data-wb-pick-dest="${r.to}">${isSelected ? '● 已选定' : '选定'}</button>`;
+
+        return `
+          <tr class="${isSelected ? 'is-selected-row' : ''}" data-wb-row-dest="${r.to}">
+            <th scope="row">${rowNum}</th>
+            <td class="mono">TR-260${i + 1}</td>
+            <td>${HUB_META[v.currentCity].short}</td>
+            <td class="${isSelected ? 'is-active-cell' : ''}">
+              <button type="button" class="wb-cell-link" data-wb-pick-dest="${r.to}">${HUB_META[r.to].name}</button>
+            </td>
+            <td>${ROAD_KIND_CORP[link.kind]}</td>
+            <td>${SKU_META[r.best.goodId].name}</td>
+            <td class="num ${highlightMargins && i === 0 ? 'wb-hi-pos' : ''}">+${money(r.best.net)}</td>
+            <td class="num">${fmtSec(r.durationMs)}</td>
+            <td class="num">${money(r.best.netPerMin)}/分</td>
+            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}">${heatPct}%</td>
+            <td>${statusCell}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const skuRows = trip.goods
+      .map((g, idx) => {
+        const rowNum = 10 + idx;
+        const def = GOODS[g.goodId];
+        const isPicked = g.goodId === pickedGood;
+        const isOrigin = def.origin === v.currentCity;
+        const isDemand = def.destinations.includes(dest);
+        const attr = isOrigin && isDemand ? '源产/高需' : isOrigin ? '本仓源产' : isDemand ? '目标紧缺' : '常规流通';
+        const heatPct = Math.round(g.heat * 100);
+        const canSend = !isMoving && g.quantity > 0;
+        const actHtml = isMoving
+          ? v.cargoGoodId === g.goodId
+            ? '<span class="wb-tag-run">在途装运</span>'
+            : '<span class="wb-muted">—</span>'
+          : isPicked
+            ? `<button type="button" class="wb-cell-confirm" data-wb-act="launch" ${canSend ? '' : 'disabled'}>${canSend ? '确认调拨 ↵' : '资金不足'}</button>`
+            : `<button type="button" class="wb-cell-act" data-wb-pick-good="${g.goodId}">切换配载</button>`;
+
+        return `
+          <tr class="${isPicked ? 'is-selected-row' : ''}">
+            <th scope="row">${rowNum}</th>
+            <td class="mono">${SKU_META[g.goodId].code}</td>
+            <td class="${isPicked ? 'is-active-cell' : ''}">
+              <button type="button" class="wb-cell-link" data-wb-pick-good="${g.goodId}">${SKU_META[g.goodId].name}</button>
+            </td>
+            <td>${attr}</td>
+            <td class="num">${money(g.buy)}</td>
+            <td class="num">${money(g.sell)}</td>
+            <td class="num">${g.quantity} 托</td>
+            <td class="num ${highlightMargins && g.net >= trip.best.net * 0.9 ? 'wb-hi-pos' : ''}">+${money(g.net)}</td>
+            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}">${heatPct}%</td>
+            <td class="num">${money(g.netPerMin)}/分</td>
+            <td>${actHtml}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const row18Html = isMoving
+      ? `<tr>
+           <th scope="row">18</th>
+           <td class="mono">TRANSIT</td>
+           <td colspan="2">当前单据：${HUB_META[v.route.from].short} → ${HUB_META[v.route.to].short}</td>
+           <td colspan="2">${v.cargoGoodId ? `${SKU_META[v.cargoGoodId].name} ×${v.cargoQuantity}托` : '空车调配'}</td>
+           <td class="num wb-hi-pos">+${money(v.lockedProfit)}</td>
+           <td colspan="3">
+             <div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+               <span class="wb-databar-fill" data-wb-transit-fill style="width:${pct}%"></span>
+               <b class="wb-databar-txt" data-wb-transit-label>${pct}% · 剩 ${timer(v.durationMs - v.progressMs)}</b>
+             </div>
+           </td>
+           <td><span class="wb-tag-run">核销在途</span></td>
+         </tr>`
+      : `<tr>
+           <th scope="row">18</th>
+           <td class="mono">RELOC</td>
+           <td colspan="2">空车调配至 ${HUB_META[dest].short}</td>
+           <td colspan="2">零货款占用 · ${fmtSec(trip.durationMs)}</td>
+           <td class="num">¥0</td>
+           <td class="num">0%</td>
+           <td class="num">—</td>
+           <td>调仓备选</td>
+           <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">执行空调</button></td>
+         </tr>`;
+
+    const fleetRow = nextCar
+      ? `<tr>
+           <th scope="row">20</th>
+           <td class="mono">CAPEX-1</td>
+           <td colspan="2">运力扩容：${FLEET_LABEL[nextCar.id]}（${nextCar.capacity}托）</td>
+           <td colspan="2">预算：${money(nextCar.price)}</td>
+           <td class="num">${nextCarGap > 0 ? `缺 ${money(nextCarGap)}` : '就绪'}</td>
+           <td colspan="3">单趟吞吐提升 ${Math.round(((nextCar.capacity - spec.capacity) / spec.capacity) * 100)}%</td>
+           <td>
+             <button type="button" class="wb-cell-act" data-wb-act="upgrade-car" ${nextCarGap > 0 ? 'disabled' : ''}>
+               ${nextCarGap > 0 ? '预算不足' : '审批扩容'}
+             </button>
+           </td>
+         </tr>`
+      : `<tr>
+           <th scope="row">20</th>
+           <td class="mono">CAPEX-1</td>
+           <td colspan="8">当前车队已配置最高等级干线运力（${FLEET_LABEL[spec.id]} · ${spec.capacity} 托/趟）</td>
+           <td><span class="wb-muted">已满配</span></td>
+         </tr>`;
+
+    let autoCellActions = '';
+    let autoDesc = '';
+    if (v.autopilot) {
+      autoDesc = `策略：${autoLabel}（按稳健口径自动核准调拨）`;
+      autoCellActions = `<button type="button" class="wb-cell-act" data-wb-act="take-over">切回人工</button>`;
+    } else if (!p.shuttlePurchased) {
+      const gap = shortfall(state, PHASE_A.shuttleCost);
+      autoDesc = p.shuttleUnlocked
+        ? `L1 往返定班模块已达标，开通费 ${money(PHASE_A.shuttleCost)}`
+        : `L1 解锁条件：完成 ${state.deliveries}/${PHASE_A.shuttleUnlockDeliveries} 批 或 累计净利 ${money(state.lifetimeNet)}/${money(PHASE_A.shuttleUnlockNet)}`;
+      autoCellActions = p.shuttleUnlocked
+        ? `<button type="button" class="wb-cell-act" data-wb-act="buy-shuttle" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '开通L1'}</button>`
+        : '<span class="wb-muted">未达标</span>';
+    } else if (!p.loopPurchased) {
+      const gap = shortfall(state, PHASE_A.loopCost);
+      autoDesc = p.loopUnlocked
+        ? `L1 可用；L2 全网环线排班已达标（开通费 ${money(PHASE_A.loopCost)}）`
+        : `L1 往返就绪；L2 需扩容至城配厢车或累计净利达 ${money(PHASE_A.loopUnlockNet)}`;
+      autoCellActions = p.loopUnlocked
+        ? `<button type="button" class="wb-cell-act" data-wb-act="start-shuttle">启L1</button> <button type="button" class="wb-cell-act" data-wb-act="buy-loop" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? '资金不足' : '开L2'}</button>`
+        : `<button type="button" class="wb-cell-act" data-wb-act="start-shuttle">启往返</button>`;
+    } else {
+      autoDesc = `L1 往返 & L2 环线/全网智能排班已授权，支持在右侧散点图编排环线`;
+      autoCellActions = `<button type="button" class="wb-cell-act" data-wb-act="start-smart">智能</button> <button type="button" class="wb-cell-act" data-wb-chart-act="toggle-loop">环线</button> <button type="button" class="wb-cell-act" data-wb-act="start-shuttle">往返</button>`;
+    }
+
+    const autoRow = `
+      <tr>
+        <th scope="row">21</th>
+        <td class="mono">AUTO-01</td>
+        <td colspan="2">自动排班策略</td>
+        <td colspan="6">${autoDesc}</td>
+        <td class="wb-multi-act">${autoCellActions}</td>
+      </tr>
+    `;
+
+    const tipRow = state.marketTip
+      ? `<tr class="wb-alert-row">
+           <th scope="row">22</th>
+           <td class="mono">NOTICE</td>
+           <td colspan="2"><strong>${sanitizeCorpText(state.marketTip.title)}</strong></td>
+           <td colspan="6">${sanitizeCorpText(state.marketTip.detail)}</td>
+           <td><button type="button" class="wb-cell-confirm" data-wb-act="follow-event">采纳调拨</button></td>
+         </tr>`
+      : `<tr>
+           <th scope="row">22</th>
+           <td class="mono">NOTICE</td>
+           <td colspan="2">区域市场简报</td>
+           <td colspan="6" class="wb-muted">挂牌价平稳运行；自研产线状态：${state.factory.built ? `运转中 (${fPct}%)` : '未立项（见工作表3）'}</td>
+           <td><button type="button" class="wb-cell-act" data-wb-jump="factory">查看产线</button></td>
+         </tr>`;
+
+    return `
+      <table class="wb-table">
+        <caption id="wbTableCap">2026 Q4 区域仓配调拨与毛利核算工作表</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="7"><strong>2026 Q4 区域仓配调拨与单车毛利核算表（CNY / 实时口径）</strong></td>
+            <td colspan="3" class="num wb-muted">v3.5 · 自动保存${cb.getSaveOk() ? '正常' : '只读'}</td>
+          </tr>
+          <tr class="wb-kpi-row">
+            <th scope="row">2</th>
+            <td class="wb-kpi-k">流动资金</td>
+            <td class="num wb-kpi-v">${money(state.cash)}</td>
+            <td class="wb-kpi-k">累计净利</td>
+            <td class="num wb-kpi-v wb-hi-pos">+${money(state.lifetimeNet)}</td>
+            <td class="wb-kpi-k">完成批次</td>
+            <td class="num wb-kpi-v">${state.deliveries}</td>
+            <td class="wb-kpi-k">当前运力</td>
+            <td>${FLEET_LABEL[spec.id]} (${spec.capacity}托)</td>
+            <td class="wb-kpi-k">驻留仓</td>
+            <td>${HUB_META[v.currentCity].short}</td>
+          </tr>
+          <tr class="wb-sec-row">
+            <th scope="row">3</th>
+            <td colspan="7">一、备选路径测算（点击行或右侧散点图节点切换目标仓）</td>
+            <td colspan="3" class="num">排班：${autoLabel}</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">4</th>
+            <td>单号</td>
+            <td>起运仓</td>
+            <td>目标节点</td>
+            <td>干道</td>
+            <td>推荐物料</td>
+            <td class="num">满载净利</td>
+            <td class="num">时效</td>
+            <td class="num">分钟产出</td>
+            <td class="num">饱和度</td>
+            <td>执行状态</td>
+          </tr>
+          ${routeRows}
+          <tr class="wb-sec-row">
+            <th scope="row">8</th>
+            <td colspan="7">二、目标仓「${HUB_META[dest].name}」SKU 配载核算（点“确认调拨”或 Enter 执行）</td>
+            <td colspan="3" class="num">含 ${Math.round(PHASE_A.operatingCostRate * 100)}% 综合运杂费</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">9</th>
+            <td>SKU</td>
+            <td>品名规格</td>
+            <td>供需属性</td>
+            <td class="num">采购价</td>
+            <td class="num">目标价</td>
+            <td class="num">可配量</td>
+            <td class="num">预计净利</td>
+            <td class="num">热度</td>
+            <td class="num">单位时薪</td>
+            <td>操作</td>
+          </tr>
+          ${skuRows}
+          ${row18Html}
+          <tr class="wb-sec-row">
+            <th scope="row">19</th>
+            <td colspan="10">三、运力资本开支（CAPEX）、自动排班与行情通报</td>
+          </tr>
+          ${fleetRow}
+          ${autoRow}
+          ${tipRow}
+          ${emptyRowsHtml(23, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderMarketSheet(): string {
+    const rows = GOOD_IDS.map((gid, idx) => {
+      const g = GOODS[gid];
+      const prices = CITY_IDS.map((cid) =>
+        getRouteQuote(cid, cid === 'alley' ? 'tidal' : 'alley', gid, state.simTimeMs).buy,
+      );
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const pctSpread = Math.round(((maxP - minP) / Math.max(1, minP)) * 100);
+      const cells = CITY_IDS.map((cid, ci) => {
+        const isOrigin = g.origin === cid;
+        const isDemand = g.destinations.includes(cid);
+        const cls = highlightMargins
+          ? isOrigin
+            ? 'num wb-hi-pos'
+            : isDemand
+              ? 'num wb-hi-warn'
+              : 'num'
+          : 'num';
+        const tag = isOrigin ? '(产)' : isDemand ? '(需)' : '';
+        return `<td class="${cls}">${money(prices[ci])}${tag}</td>`;
+      }).join('');
+
+      return `
+        <tr>
+          <th scope="row">${3 + idx}</th>
+          <td class="mono">${SKU_META[gid].code}</td>
+          <td>${SKU_META[gid].name}</td>
+          <td>${SKU_META[gid].cat}</td>
+          ${cells}
+          <td class="num">${money(minP)}</td>
+          <td class="num">${money(maxP)}</td>
+          <td class="num ${pctSpread >= 35 ? 'wb-hi-pos' : ''}">+${pctSpread}%</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <table class="wb-table">
+        <caption id="wbTableCap">全区四仓八类物料实时挂牌报价对照表</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="10"><strong>全区四仓 8 类 SKU 实时挂牌价与跨仓价差矩阵（(产)=低价源头仓，(需)=高溢价终端仓）</strong></td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">2</th>
+            <td>SKU</td>
+            <td>品名规格</td>
+            <td>类目</td>
+            <td class="num">${HUB_META.alley.short}</td>
+            <td class="num">${HUB_META.tidal.short}</td>
+            <td class="num">${HUB_META.glass.short}</td>
+            <td class="num">${HUB_META.night.short}</td>
+            <td class="num">最低采购</td>
+            <td class="num">最高挂牌</td>
+            <td class="num">溢价率</td>
+          </tr>
+          ${rows}
+          ${emptyRowsHtml(11, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderFactorySheet(): string {
+    const f = state.factory;
+    const b = batchQuote(state.simTimeMs);
+    const gap = shortfall(state, PHASE_A.factoryCost);
+    const pct = Math.round((f.progressMs / PHASE_A.factoryCycleMs) * 100);
+
+    return `
+      <table class="wb-table">
+        <caption id="wbTableCap">自研便携储能产线排产与离线结算核算表</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="10"><strong>自研便携储能组装产线（PCBA-01）资本开支与稳健产出核算表</strong></td>
+          </tr>
+          <tr class="wb-kpi-row">
+            <th scope="row">2</th>
+            <td class="wb-kpi-k">立项投资</td>
+            <td class="num wb-kpi-v">${money(PHASE_A.factoryCost)}</td>
+            <td class="wb-kpi-k">单批净利</td>
+            <td class="num wb-kpi-v wb-hi-pos">+${money(b.net)}</td>
+            <td class="wb-kpi-k">排产周期</td>
+            <td class="num wb-kpi-v">60s</td>
+            <td class="wb-kpi-k">累计产出</td>
+            <td class="num wb-kpi-v">${f.batches}批/${money(f.lifetimeNet)}</td>
+            <td class="wb-kpi-k">状态</td>
+            <td>${f.built ? '运转中' : '未立项'}</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">3</th>
+            <td>产线号</td>
+            <td colspan="2">项目名称</td>
+            <td class="num">单批产值</td>
+            <td colspan="4">当前批次排产进度</td>
+            <td>结算口径</td>
+            <td>审批操作</td>
+          </tr>
+          <tr>
+            <th scope="row">4</th>
+            <td class="mono">LINE-01</td>
+            <td colspan="2">便携储能自动化组装线</td>
+            <td class="num wb-hi-pos">+${money(b.net)}</td>
+            <td colspan="4">
+              ${
+                f.built
+                  ? `<div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                       <span class="wb-databar-fill" data-wb-factory-fill style="width:${pct}%"></span>
+                       <b class="wb-databar-txt" data-wb-factory-label>${pct}% (${timer(PHASE_A.factoryCycleMs - f.progressMs)})</b>
+                     </div>`
+                  : '<span class="wb-muted">尚未立项投产</span>'
+              }
+            </td>
+            <td>自动入账</td>
+            <td>
+              ${
+                f.built
+                  ? '<span class="wb-tag-run">运行正常</span>'
+                  : `<button type="button" class="wb-cell-confirm" data-wb-act="build-factory" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '立项投产'}</button>`
+              }
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">5</th>
+            <td class="mono">RULE-12H</td>
+            <td colspan="9" class="wb-muted">离线补算口径：闭市/离线最长累计 12 小时，按稳健实业基线 75% 自动核销入账，不产生额外亏损或弹窗提醒。</td>
+          </tr>
+          ${emptyRowsHtml(6, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderBookSheet(): string {
+    const entries = state.feed.slice(0, 20);
+    const ledgerRows = entries
+      .map((entry, i) => {
+        const cleanText = sanitizeCorpText(entry.text);
+        const amt = entry.amount;
+        const amtCell =
+          amt !== undefined
+            ? `<td class="num ${amt >= 0 ? 'wb-hi-pos' : 'wb-hi-neg'}">${amt >= 0 ? '+' : '−'}${money(Math.abs(amt))}</td>`
+            : '<td class="num wb-muted">—</td>';
+        return `
+          <tr>
+            <th scope="row">${5 + i}</th>
+            <td class="mono">JV-${String(entry.id).padStart(4, '0')}</td>
+            <td colspan="5">${cleanText}</td>
+            ${amtCell}
+            <td>${entry.kind === 'delivery' ? '调拨结算' : entry.kind === 'factory' ? '产线入账' : entry.kind === 'event' ? '行情响应' : '系统记账'}</td>
+            <td>已复核</td>
+            <td class="mono wb-muted">OK</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const fillStart = 5 + entries.length;
+    return `
+      <table class="wb-table">
+        <caption id="wbTableCap">区域现金流明细与账套维护记录表</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="10"><strong>现金流凭证流水明细与本地账套管理（Schema v2）</strong></td>
+          </tr>
+          <tr class="wb-kpi-row">
+            <th scope="row">2</th>
+            <td class="wb-kpi-k">账户余额</td>
+            <td class="num wb-kpi-v">${money(state.cash)}</td>
+            <td class="wb-kpi-k">累计净利</td>
+            <td class="num wb-kpi-v wb-hi-pos">+${money(state.lifetimeNet)}</td>
+            <td class="wb-kpi-k">完成批次</td>
+            <td class="num wb-kpi-v">${state.deliveries}</td>
+            <td colspan="2"><button type="button" class="wb-cell-act" data-wb-act="export-json">复制账套JSON</button></td>
+            <td><button type="button" class="wb-cell-act" data-wb-act="reset-save">重置账套</button></td>
+            <td><button type="button" class="wb-cell-act" data-wb-act="exit-sheet">图形视图</button></td>
+          </tr>
+          <tr class="wb-sec-row">
+            <th scope="row">3</th>
+            <td colspan="10">最近 20 笔业务记账凭证（按时间倒序）</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">4</th>
+            <td>凭证号</td>
+            <td colspan="5">业务摘要</td>
+            <td class="num">发生金额</td>
+            <td>科目类型</td>
+            <td>核销状态</td>
+            <td>校验</td>
+          </tr>
+          ${ledgerRows}
+          ${emptyRowsHtml(fillStart, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function handleChartNodePick(cid: CityId) {
+    if (loopDraft !== null) {
+      const last = loopDraft[loopDraft.length - 1];
+      if (last === cid) {
+        setStatusMessage('不能连续选择同一仓储节点');
+        return;
+      }
+      if (loopDraft.length >= 2 && loopDraft[0] === cid) {
+        confirmLoopDraft();
+        return;
+      }
+      if (loopDraft.includes(cid)) {
+        loopDraft = loopDraft.filter((c) => c !== cid);
+      } else {
+        loopDraft = [...loopDraft, cid];
+      }
+      sync(true);
+      return;
+    }
+
+    if (state.vehicle.status === 'traveling') {
+      hoveredNode = cid;
+      updateNodeTipInPlace();
+      setStatusMessage(`在途查看：${HUB_META[cid].name}`);
+      return;
+    }
+
+    if (cid === state.vehicle.currentCity) {
+      setStatusMessage(`当前运力驻留于 ${HUB_META[cid].short}，请点选其他目标仓`);
+      return;
+    }
+
+    if (cid === cb.getSelectedDest()) {
+      cb.launchSelected();
+      return;
+    }
+
+    cb.setSelectedDest(cid);
+    hoveredNode = cid;
+    sync(true);
+  }
+
+  function confirmLoopDraft() {
+    if (!loopDraft || loopDraft.length < 2) {
+      setStatusMessage('多仓环线至少需选定 2 个不同节点');
+      return;
+    }
+    const cities = [...loopDraft];
+    loopDraft = null;
+    cb.act({ type: 'set-autopilot', autopilot: { mode: 'loop', cities, index: 0 } });
+    sync(true);
+  }
+
+  function toggleLoopDraft() {
+    if (!state.progression.loopPurchased) {
+      setStatusMessage('需先开通 L2 排班授权方可编排多仓环线');
+      return;
+    }
+    if (loopDraft !== null) {
+      loopDraft = null;
+      setStatusMessage('已取消环线编排');
+    } else {
+      if (!showCharts) {
+        showCharts = true;
+        chartsBtn?.setAttribute('aria-pressed', 'true');
+      }
+      loopDraft = [state.vehicle.currentCity];
+      setStatusMessage('请在右侧散点图依次点选仓储节点编排环线');
+    }
+    sync(true);
+  }
+
+  function sync(force = false) {
+    if (document.documentElement.dataset.skin !== 'sheet') return;
+
+    const v = state.vehicle;
+    const dest = cb.getSelectedDest();
+    const good = cb.getSelectedGood() ?? '';
+    const autoSig = !v.autopilot
+      ? 'manual'
+      : v.autopilot.mode === 'loop'
+        ? `loop:${v.autopilot.cities.join(',')}`
+        : v.autopilot.mode === 'shuttle'
+          ? `shuttle:${v.autopilot.a}-${v.autopilot.b}`
+          : 'smart';
+
+    const sig = [
+      activeTab,
+      highlightMargins ? 1 : 0,
+      showCharts ? 1 : 0,
+      loopDraft ? loopDraft.join(',') : 'no-draft',
+      v.currentCity,
+      v.status,
+      v.tier,
+      v.route.from,
+      v.route.to,
+      autoSig,
+      dest,
+      good,
+      Math.floor(state.cash / 5),
+      state.deliveries,
+      state.factory.built ? state.factory.batches : -1,
+      state.marketTip ? state.marketTip.id : 0,
+      Math.floor(state.simTimeMs / 4000),
+    ].join(':');
+
+    if (force || sig !== lastRenderSig) {
+      lastRenderSig = sig;
+      const scrollTop = gridHost.scrollTop;
+      const scrollLeft = gridHost.scrollLeft;
+      const tableHtml =
+        activeTab === 'dispatch'
+          ? renderDispatchSheet()
+          : activeTab === 'market'
+            ? renderMarketSheet()
+            : activeTab === 'factory'
+              ? renderFactorySheet()
+              : renderBookSheet();
+
+      gridHost.innerHTML = `
+        <div class="wb-workspace" data-show-charts="${showCharts ? 'true' : 'false'}">
+          <div class="wb-table-pane">${tableHtml}</div>
+          ${showCharts ? renderChartPane() : ''}
+        </div>
+      `;
+      gridHost.scrollTop = scrollTop;
+      gridHost.scrollLeft = scrollLeft;
+    }
+
+    updateLiveBarsOnly();
+  }
+
+  // Hover & keyboard focus updates for Chart 1 series inspector (zero full-DOM re-render)
+  gridHost.addEventListener('mouseover', (e) => {
+    const nodeBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-wb-node]');
+    if (!nodeBtn) return;
+    const cid = nodeBtn.dataset.wbNode as CityId;
+    if (hoveredNode !== cid) {
+      hoveredNode = cid;
+      updateNodeTipInPlace();
+    }
+  });
+
+  gridHost.addEventListener('focusin', (e) => {
+    const nodeBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-wb-node]');
+    if (!nodeBtn) return;
+    const cid = nodeBtn.dataset.wbNode as CityId;
+    if (hoveredNode !== cid) {
+      hoveredNode = cid;
+      updateNodeTipInPlace();
+    }
+  });
+
+  gridHost.addEventListener('mouseout', (e) => {
+    const wrap = (e.target as HTMLElement).closest('[data-wb-plot-wrap]');
+    if (!wrap) return;
+    const rel = e.relatedTarget as HTMLElement | null;
+    if (rel && wrap.contains(rel)) return;
+    if (hoveredNode !== null) {
+      hoveredNode = null;
+      updateNodeTipInPlace();
+    }
+  });
+
+  // Event delegation inside spreadsheet grid + embedded charts
+  gridHost.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (btn && !btn.disabled) {
+      if (btn.dataset.wbNode) {
+        handleChartNodePick(btn.dataset.wbNode as CityId);
+        return;
+      }
+      if (btn.dataset.wbChartAct) {
+        switch (btn.dataset.wbChartAct) {
+          case 'launch':
+            cb.launchSelected();
+            return;
+          case 'toggle-loop':
+            toggleLoopDraft();
+            return;
+          case 'confirm-loop':
+            confirmLoopDraft();
+            return;
+          case 'cancel-loop':
+            loopDraft = null;
+            sync(true);
+            return;
+        }
+      }
+      if (btn.dataset.wbPickDest) {
+        cb.setSelectedDest(btn.dataset.wbPickDest as CityId);
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbPickGood) {
+        cb.setSelectedGood(btn.dataset.wbPickGood as GoodId);
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbJump) {
+        setActiveTab(btn.dataset.wbJump as SheetTabId);
+        return;
+      }
+      switch (btn.dataset.wbAct) {
+        case 'launch':
+          cb.launchSelected();
+          return;
+        case 'launch-empty':
+          cb.act({ type: 'dispatch', to: cb.getSelectedDest(), goodId: null });
+          return;
+        case 'upgrade-car': {
+          const nc = nextVehicle(state);
+          if (nc) cb.act({ type: 'buy-vehicle', tier: nc.id as Exclude<VehicleTier, 'trike'> });
+          return;
+        }
+        case 'buy-shuttle':
+          cb.act({ type: 'purchase-automation', tier: 'shuttle' });
+          return;
+        case 'buy-loop':
+          cb.act({ type: 'purchase-automation', tier: 'loop' });
+          return;
+        case 'start-shuttle':
+          cb.act({
+            type: 'set-autopilot',
+            autopilot: { mode: 'shuttle', a: state.vehicle.currentCity, b: cb.getSelectedDest() },
+          });
+          return;
+        case 'start-smart':
+          cb.act({ type: 'set-autopilot', autopilot: { mode: 'smart' } });
+          return;
+        case 'take-over':
+          cb.act({ type: 'take-over' });
+          return;
+        case 'follow-event':
+          cb.act({ type: 'follow-event' });
+          return;
+        case 'build-factory':
+          cb.act({ type: 'build-factory' });
+          return;
+        case 'export-json':
+          try {
+            await navigator.clipboard.writeText(JSON.stringify(state, null, 2));
+            setStatusMessage('已复制账套 JSON 到剪贴板');
+          } catch {
+            setStatusMessage('剪贴板受限，无法自动复制');
+          }
+          return;
+        case 'reset-save':
+          if (window.confirm('确认清空当前账套并重新初始化？')) {
+            cb.onResetSave();
+          }
+          return;
+        case 'exit-sheet':
+          cb.onExitSheet();
+          return;
+      }
+    }
+
+    const row = (e.target as HTMLElement).closest<HTMLTableRowElement>('tr[data-wb-row-dest]');
+    if (row && state.vehicle.status !== 'traveling') {
+      cb.setSelectedDest(row.dataset.wbRowDest as CityId);
+      sync(true);
+    }
+  });
+
+  // Bind Ribbon Menu & Toolbar actions
+  root.querySelectorAll<HTMLButtonElement>('[data-wb-menu]').forEach((m) => {
+    m.onclick = () => {
+      const k = m.dataset.wbMenu;
+      if (k === 'file') setActiveTab('book');
+      else if (k === 'home') setActiveTab('dispatch');
+      else if (k === 'data') setActiveTab('market');
+      else if (k === 'insert') {
+        showCharts = !showCharts;
+        chartsBtn?.setAttribute('aria-pressed', String(showCharts));
+        sync(true);
+        setStatusMessage(showCharts ? '已插入嵌入式分析图表' : '已隐藏嵌入式分析图表');
+      } else if (k === 'formula') {
+        highlightMargins = !highlightMargins;
+        highlightBtn.setAttribute('aria-pressed', String(highlightMargins));
+        sync(true);
+        setStatusMessage(highlightMargins ? '已开启条件格式高亮' : '已关闭条件格式高亮');
+      } else if (k === 'view') {
+        cb.onExitSheet();
+      } else {
+        setStatusMessage('当前工作表已校对');
+      }
+    };
+  });
+
+  root.querySelector<HTMLButtonElement>('#wbDispatchBtn')?.addEventListener('click', () => {
+    cb.launchSelected();
+  });
+
+  highlightBtn.addEventListener('click', () => {
+    highlightMargins = !highlightMargins;
+    highlightBtn.setAttribute('aria-pressed', String(highlightMargins));
+    sync(true);
+  });
+
+  chartsBtn?.addEventListener('click', () => {
+    showCharts = !showCharts;
+    chartsBtn.setAttribute('aria-pressed', String(showCharts));
+    sync(true);
+    setStatusMessage(showCharts ? '已显示嵌入式数据图表' : '已切换纯表格视图');
+  });
+
+  root.querySelector<HTMLButtonElement>('#wbRefreshBtn')?.addEventListener('click', () => {
+    sync(true);
+    setStatusMessage('全表与图表数据已重新核算');
+  });
+
+  root.querySelector<HTMLButtonElement>('#wbSchemeBtn')?.addEventListener('click', () => {
+    cb.onToggleScheme();
+  });
+
+  root.querySelector<HTMLButtonElement>('#wbViewNormalBtn')?.addEventListener('click', () => {
+    setActiveTab('dispatch');
+  });
+
+  root.querySelector<HTMLButtonElement>('#wbViewVisualBtn')?.addEventListener('click', () => {
+    cb.onExitSheet();
+  });
+
+  tabBtns.forEach((btn) => {
+    btn.onclick = () => setActiveTab((btn.dataset.wbTab ?? 'dispatch') as SheetTabId);
+  });
+
+  return {
+    sync,
+    setStatusMessage,
+    setActiveTab,
+  };
+}

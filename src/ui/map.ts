@@ -35,6 +35,10 @@ export interface MapControllerApi {
   drawFrame: (timeMs: number, ambience: AmbienceId, reducedMotion: boolean) => void;
   syncUi: (force?: boolean) => void;
   fitViewport: () => void;
+  getSelectedDest: () => CityId;
+  setSelectedDest: (cityId: CityId) => void;
+  getSelectedGood: () => GoodId | null;
+  setSelectedGood: (goodId: GoodId) => void;
   selectCityByRank: (rankIndex: number) => void;
   launchSelected: () => boolean;
   cancelLoopEdit: () => void;
@@ -62,8 +66,11 @@ export function createMapController(
   const canvas = document.getElementById('bayMap') as HTMLCanvasElement;
 
   function fitViewport() {
-    const fw = Math.max(0, mapFrame.clientWidth - 12);
-    const fh = Math.max(0, mapFrame.clientHeight - 12);
+    const cs = getComputedStyle(mapFrame);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const fw = Math.max(0, mapFrame.clientWidth - padX);
+    const fh = Math.max(0, mapFrame.clientHeight - padY);
     if (!fw || !fh) return;
     const ratio = 16 / 9;
     let vw = fw;
@@ -850,6 +857,21 @@ export function createMapController(
     },
     syncUi,
     fitViewport,
+    getSelectedDest: () => {
+      ensureValidSelection();
+      return selectedDest;
+    },
+    setSelectedDest(cityId) {
+      pickDestination(cityId);
+    },
+    getSelectedGood: () => {
+      ensureValidSelection();
+      return selectedGood;
+    },
+    setSelectedGood(goodId) {
+      selectedGood = goodId;
+      syncUi(true);
+    },
     selectCityByRank(rankIndex) {
       const recs = recommendedDestinations(state);
       const target = recs[rankIndex];

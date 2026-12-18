@@ -30,6 +30,7 @@ import { illustrate } from './render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from './render/lighting';
 import { roadRenderer } from './render/scene';
 import { createMapController } from './ui/map';
+import { createSheetWorkbook, type SheetWorkbookApi } from './ui/sheetWorkbook';
 import {
   createDrawerController,
   el,
@@ -41,6 +42,7 @@ import {
 import './styles/game.css';
 import './styles/map.css';
 import './styles/compact.css';
+import './styles/sheet.css';
 
 const store: StorageLike = {
   getItem: (k) => localStorage.getItem(k),
@@ -67,19 +69,21 @@ function readStoredScheme(): SchemePref {
   try {
     const val = localStorage.getItem(schemeKey);
     if (val === 'light' || val === 'dark') return val;
-    if (val === 'light dark') return 'system';
   } catch {
     // ignore storage blocked
   }
-  return 'light';
+  return 'system';
 }
 
 function loadPrefs() {
   try {
     const raw = JSON.parse(store.getItem(prefKey) ?? '{}');
     const savedAmb: AmbienceId = AMBIENCE_CYCLE.includes(raw.ambience) ? raw.ambience : 'sunlit';
+    const rawSkin = localStorage.getItem(skinKey);
     const savedSkin: UiSkin =
-      localStorage.getItem(skinKey) === 'pixel-hud' ? 'pixel-hud' : 'modern';
+      rawSkin === 'modern' || rawSkin === 'pixel-hud' || rawSkin === 'sheet'
+        ? rawSkin
+        : 'pixel-hud';
     return {
       mini: raw.mini === true,
       moving: !reduceMotionMq.matches && raw.moving !== false,
@@ -95,12 +99,13 @@ function loadPrefs() {
       ambience: 'sunlit' as AmbienceId,
       autoCycle: false,
       shaderEnabled: true,
-      skin: 'modern' as UiSkin,
+      skin: 'pixel-hud' as UiSkin,
     };
   }
 }
 
 let { mini, moving, ambience, autoCycle, shaderEnabled, skin } = loadPrefs();
+let lastGameSkin: Exclude<UiSkin, 'sheet'> = skin === 'modern' ? 'modern' : 'pixel-hud';
 let schemePref: SchemePref = readStoredScheme();
 let lastCycleSwitchMono = performance.now();
 let miniMapOpen = false;
@@ -143,7 +148,10 @@ illustrate();
 
 function savePrefs() {
   try {
-    store.setItem(prefKey, JSON.stringify({ mini, moving, ambience, autoCycle, shaderEnabled }));
+    store.setItem(
+      prefKey,
+      JSON.stringify({ mini, moving, ambience, autoCycle, shaderEnabled }),
+    );
     localStorage.setItem(skinKey, skin);
   } catch {
     // ignore storage quota errors
@@ -158,7 +166,7 @@ function applyColorScheme(next: SchemePref, persistStorage = true) {
 
   if (persistStorage) {
     try {
-      if (next === 'system') localStorage.setItem(schemeKey, 'light dark');
+      if (next === 'system') localStorage.removeItem(schemeKey);
       else localStorage.setItem(schemeKey, next);
     } catch {
       // ignore storage failure while still applying visually
@@ -169,12 +177,16 @@ function applyColorScheme(next: SchemePref, persistStorage = true) {
   const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeMeta) {
     themeMeta.content = effectiveDark
-      ? skin === 'pixel-hud'
-        ? '#101822'
-        : '#101319'
-      : skin === 'pixel-hud'
-        ? '#D8E3EC'
-        : '#F3F5F8';
+      ? skin === 'sheet'
+        ? '#181B20'
+        : skin === 'pixel-hud'
+          ? '#0F1722'
+          : '#101319'
+      : skin === 'sheet'
+        ? '#1F6E43'
+        : skin === 'pixel-hud'
+          ? '#CEDCE6'
+          : '#F3F5F8';
   }
   const btn = el('schemeBtn');
   btn.title = effectiveDark ? '当前深色界面（点击切浅色）' : '当前浅色界面（点击切深色）';
@@ -188,14 +200,37 @@ function toggleQuickScheme() {
   notify(target === 'dark' ? '已切换为深色界面' : '已切换为浅色界面');
 }
 
+let sheetWb: SheetWorkbookApi | undefined;
+
 function applySkin(next: UiSkin) {
   skin = next;
+  if (next !== 'sheet') lastGameSkin = next;
   document.documentElement.dataset.skin = next;
   document.querySelectorAll<HTMLButtonElement>('[data-skin-pick]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.skinPick === next));
   });
+
+  const titleEl = el('brandTitle');
+  if (next === 'sheet') {
+    drawerCtrl?.close();
+    document.title = '2026Q4_区域仓配调拨与毛利核算_v3.xlsx';
+  } else {
+    titleEl.innerHTML = '千禧<span>淘金路</span>';
+    document.title = `千禧淘金路 · ${AMBIENCES[ambience].label}`;
+  }
+
   applyColorScheme(schemePref, false);
   savePrefs();
+  requestAnimationFrame(() => {
+    if (next === 'sheet') {
+      sheetWb?.sync(true);
+    } else {
+      mapCtrl?.fitViewport();
+      mapCtrl?.syncUi(true);
+      drawOnce();
+    }
+    syncRenderLoop();
+  });
 }
 
 function applyAmbience(next: AmbienceId) {
@@ -203,6 +238,9 @@ function applyAmbience(next: AmbienceId) {
   lastCycleSwitchMono = performance.now();
   document.documentElement.dataset.ambience = next;
   text('ambienceLabel', AMBIENCES[next].label);
+  if (skin !== 'sheet') {
+    document.title = `千禧淘金路 · ${AMBIENCES[next].label}`;
+  }
   const btn = el('ambienceBtn');
   const icon = next === 'night' ? Moon : next === 'golden' || next === 'dusk' ? Sunset : Sun;
   const oldSvg = btn.querySelector('svg');
@@ -274,6 +312,10 @@ function playChime(kind: 'earn' | 'depart' = 'earn') {
 }
 
 function notify(message: string) {
+  if (skin === 'sheet') {
+    sheetWb?.setStatusMessage(message);
+    return;
+  }
   clearTimeout(toastTimer);
   const toast = el('toast');
   toast.textContent = message;
@@ -294,7 +336,7 @@ function persist() {
 }
 
 function triggerArrivalJuice(net: number, cityName: string) {
-  if (document.hidden || net <= 0) return;
+  if (document.hidden || net <= 0 || skin === 'sheet') return;
 
   const bedPos = road.getBedViewportPos();
   const walletRect = walletPill.getBoundingClientRect();
@@ -423,6 +465,10 @@ function updateHud() {
     text('eventHeadline', s.marketTip.title);
     tipBtn.title = `${s.marketTip.detail}（点击响应）`;
   }
+
+  if (skin === 'sheet') {
+    sheetWb?.sync(false);
+  }
 }
 
 let mapCtrl!: ReturnType<typeof createMapController>;
@@ -447,6 +493,7 @@ function act(cmd: Command): boolean {
   }
   notify(result.message);
   mapCtrl?.syncUi(true);
+  sheetWb?.sync(true);
   drawerCtrl?.refresh();
   return result.ok;
 }
@@ -467,7 +514,13 @@ drawerCtrl = createDrawerController(
     getSkin: () => skin,
     setSkin: (next) => {
       applySkin(next);
-      notify(next === 'pixel-hud' ? '已切换为「精致现代像素 HUD」' : '已切换为「现代极简轻质感」');
+      notify(
+        next === 'sheet'
+          ? '已切换为「通用电子表格伪装」(按 H 切纯表静默 / 按 B 快速切回)'
+          : next === 'pixel-hud'
+            ? '已切换为「海湾像素游戏风」'
+            : '已切换为「现代极简工具风」',
+      );
     },
     getScheme: () => schemePref,
     setScheme: (next) => {
@@ -518,6 +571,28 @@ mapCtrl = createMapController(
   assetPack,
 );
 
+sheetWb = createSheetWorkbook(el('sheetWorkbook'), s, {
+  act,
+  getSelectedDest: () => mapCtrl.getSelectedDest(),
+  setSelectedDest: (id) => mapCtrl.setSelectedDest(id),
+  getSelectedGood: () => mapCtrl.getSelectedGood(),
+  setSelectedGood: (id) => mapCtrl.setSelectedGood(id),
+  launchSelected: () => mapCtrl.launchSelected(),
+  onExitSheet: () => applySkin(lastGameSkin),
+  onToggleScheme: toggleQuickScheme,
+  getSaveOk: () => saveOk,
+  onResetSave: () => {
+    isResetting = true;
+    try {
+      localStorage.removeItem('millennium-trade-road.phase-a.v2');
+      localStorage.removeItem('millennium-trade-road.phase-a.v1');
+    } catch {
+      // ignore storage blocked
+    }
+    location.reload();
+  },
+});
+
 let prevMono = performance.now();
 function tick() {
   const now = Date.now();
@@ -543,7 +618,12 @@ function tick() {
   if (s.deliveries > prevDeliveries && !asleep) {
     const city = s.vehicle.lastDeliveryCity ? CITIES[s.vehicle.lastDeliveryCity].name : '';
     triggerArrivalJuice(s.vehicle.lastDeliveryNet, city);
-    playChime('earn');
+    if (skin === 'sheet') {
+      sheetWb?.setStatusMessage(`已入账 +${money(s.vehicle.lastDeliveryNet)}`);
+      sheetWb?.sync(true);
+    } else {
+      playChime('earn');
+    }
     mapCtrl.syncUi(true);
     drawerCtrl.refresh();
   }
@@ -568,13 +648,18 @@ let lastDrawMono = 0;
 let rafId = 0;
 let roadSkipped = false;
 
+function isStealthPaused(): boolean {
+  return skin === 'sheet';
+}
+
 function drawOnce(now = performance.now()) {
-  if (document.hidden) return;
+  if (document.hidden || isStealthPaused()) return;
+  const compact = mini || narrowBarMq.matches;
+
   const dt = Math.min(now - lastFrameMono, 100);
   lastFrameMono = now;
   if (moving && !reduceMotionMq.matches) animMs += dt;
 
-  const compact = mini || narrowBarMq.matches;
   const reduced = !moving || reduceMotionMq.matches;
 
   if (!roadSkipped) {
@@ -588,7 +673,8 @@ function drawOnce(now = performance.now()) {
 
 function rafLoop(now: number) {
   rafId = 0;
-  if (document.hidden || !moving || reduceMotionMq.matches) return;
+  const compact = mini || narrowBarMq.matches;
+  if (document.hidden || !moving || reduceMotionMq.matches || isStealthPaused()) return;
 
   // 60 FPS when focused; gentle ~30 FPS throttle when unfocused to protect office-laptop battery
   const minInterval = document.hasFocus() ? 15 : 33;
@@ -596,7 +682,6 @@ function rafLoop(now: number) {
     drawOnce(now);
   }
 
-  const compact = mini || narrowBarMq.matches;
   const mapVisible = !compact || miniMapOpen;
   if (!roadSkipped || mapVisible) {
     rafId = requestAnimationFrame(rafLoop);
@@ -606,7 +691,12 @@ function rafLoop(now: number) {
 function syncRenderLoop() {
   const compact = mini || narrowBarMq.matches;
   const mapVisible = !compact || miniMapOpen;
-  const shouldRun = !document.hidden && moving && !reduceMotionMq.matches && (!roadSkipped || mapVisible);
+  const shouldRun =
+    !document.hidden &&
+    moving &&
+    !reduceMotionMq.matches &&
+    !isStealthPaused() &&
+    (!roadSkipped || mapVisible);
   if (shouldRun && !rafId) {
     lastFrameMono = performance.now();
     rafId = requestAnimationFrame(rafLoop);
@@ -685,9 +775,15 @@ document.querySelectorAll<HTMLButtonElement>('[data-skin-pick]').forEach((btn) =
     const next = btn.dataset.skinPick as UiSkin;
     if (next === skin) return;
     applySkin(next);
-    notify(next === 'pixel-hud' ? '界面已切换为「精致现代像素 HUD」' : '界面已切换为「现代极简轻质感」');
+    if (next !== 'sheet') {
+      notify(next === 'pixel-hud' ? '已切换为「海湾像素游戏风」' : '已切换为「现代极简工具风」');
+    }
   };
 });
+
+installToolbarFallback(el('wbRibbonTools'));
+installToolbarFallback(el('wbTablist'));
+installToolbarFallback(el('wbMenubar'));
 
 el('ambienceBtn').onclick = () => {
   autoCycle = false;
@@ -737,18 +833,26 @@ window.addEventListener('storage', (e) => {
   }
 });
 
-// Keyboard shortcuts: 1-3 pick destination, Enter launch, M toggle mini-map, Esc close/cancel
+// Keyboard shortcuts: 1-3 pick destination, Enter launch, B boss-sheet toggle, H pure-table stealth, M mini-map, Esc close
 window.addEventListener('keydown', (e) => {
   const drawer = el<HTMLDialogElement>('drawer');
   if (drawer.open) return;
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
+  const k = e.key.toLowerCase();
   if (e.key === '1' || e.key === '2' || e.key === '3') {
     mapCtrl.selectCityByRank(Number(e.key) - 1);
-  } else if (e.key === 'Enter' && document.activeElement === document.body) {
+    sheetWb?.sync(true);
+  } else if (e.key === 'Enter' && (document.activeElement === document.body || document.activeElement === el('wbGridHost'))) {
     mapCtrl.launchSelected();
-  } else if (e.key.toLowerCase() === 'm' && (mini || narrowBarMq.matches)) {
+  } else if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const targetSkin: UiSkin = skin === 'sheet' ? lastGameSkin : 'sheet';
+    applySkin(targetSkin);
+    if (targetSkin !== 'sheet') {
+      notify('已恢复游戏界面');
+    }
+  } else if (k === 'm' && skin !== 'sheet' && (mini || narrowBarMq.matches)) {
     setMiniMapOpen(!miniMapOpen);
   } else if (e.key === 'Escape') {
     if (mapCtrl.isEditingLoop()) mapCtrl.cancelLoopEdit();

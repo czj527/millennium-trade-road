@@ -246,25 +246,68 @@ function strokePixelCurve(
 }
 
 /**
- * Draws a fine 6x7 LP layered diorama tree cluster on the 640x360 bay map.
+ * Draws a fine layered 2.5D diorama tree on the 640x360 bay map (broadleaf, pine, or coastal palm).
  */
-function drawMapTree(ctx: Ctx, tx: number, ty: number, night: boolean, golden: boolean, pine: boolean): void {
+function drawMapTree(
+  ctx: Ctx,
+  tx: number,
+  ty: number,
+  night: boolean,
+  golden: boolean,
+  kind: 'broad' | 'pine' | 'palm',
+): void {
   const put = brush(ctx);
-  put(tx - 2, ty + 2, 5, 2, night ? 'rgba(6,12,24,0.45)' : 'rgba(28,54,78,0.22)');
+  put(tx - 2, ty + 2, 6, 2, night ? 'rgba(6,12,24,0.45)' : 'rgba(26,52,72,0.22)');
+  const cDeep = night ? '#0E2028' : golden ? '#2F5C30' : '#2C6634';
   const cDark = night ? '#152C32' : golden ? '#3E7238' : '#3C7E3B';
   const cMid = night ? '#1E3E44' : golden ? '#5E9844' : '#5EA84C';
   const cLit = night ? '#326068' : golden ? '#9AC85E' : '#96D668';
-  if (pine) {
-    put(tx, ty - 4, 1, 1, cLit);
-    put(tx - 1, ty - 3, 3, 2, cMid);
-    put(tx - 2, ty - 1, 5, 2, cDark);
-    put(tx, ty - 3, 2, 2, cLit);
-    put(tx, ty + 1, 1, 1, '#4C3624');
+  const cRim = night ? '#4C848E' : golden ? '#D4E47C' : '#C8F088';
+
+  if (kind === 'pine') {
+    put(tx, ty - 6, 1, 1, cRim);
+    put(tx - 1, ty - 5, 3, 2, cLit);
+    put(tx - 2, ty - 3, 5, 2, cMid);
+    put(tx - 3, ty - 1, 7, 2, cDark);
+    put(tx - 2, ty, 5, 1, cDeep);
+    put(tx, ty - 4, 2, 2, cLit);
+    put(tx, ty + 1, 1, 2, '#4C3624');
+  } else if (kind === 'palm') {
+    put(tx, ty - 3, 1, 5, night ? '#48382C' : '#96704C');
+    put(tx - 1, ty - 1, 1, 2, night ? '#3A2C22' : '#B88E62');
+    put(tx - 3, ty - 5, 7, 1, cMid);
+    put(tx - 2, ty - 6, 5, 2, cLit);
+    put(tx - 4, ty - 4, 2, 1, cDark);
+    put(tx + 3, ty - 4, 2, 1, cDark);
+    put(tx - 1, ty - 6, 2, 1, cRim);
   } else {
-    put(tx - 2, ty - 2, 5, 4, cDark);
-    put(tx - 1, ty - 3, 4, 3, cMid);
-    put(tx, ty - 3, 2, 2, cLit);
-    put(tx + 1, ty - 3, 1, 1, night ? '#4C848E' : '#C8F088');
+    put(tx - 3, ty - 2, 7, 4, cDeep);
+    put(tx - 2, ty - 3, 6, 4, cDark);
+    put(tx - 2, ty - 4, 5, 3, cMid);
+    put(tx - 1, ty - 4, 3, 2, cLit);
+    put(tx, ty - 4, 2, 1, cRim);
+    put(tx, ty + 1, 1, 2, '#4C3624');
+  }
+}
+
+/**
+ * Draws a miniature 2.5D sunlit coastal cottage/warehouse roof cluster for rural warmth.
+ */
+function drawMapCottage(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  night: boolean,
+  roofColor: string,
+): void {
+  const put = brush(ctx);
+  put(cx - 4, cy + 2, 9, 2, night ? 'rgba(6,12,24,0.45)' : 'rgba(26,52,72,0.24)');
+  put(cx - 3, cy - 2, 7, 5, night ? '#242E3E' : '#564438');
+  put(cx - 2, cy - 1, 5, 3, night ? '#5A6678' : '#F4E8D2');
+  put(cx - 4, cy - 4, 9, 3, roofColor);
+  put(cx - 3, cy - 4, 7, 1, night ? '#7A889A' : '#FFF0D4');
+  if (night) {
+    put(cx - 1, cy, 2, 1, '#FFE084');
   }
 }
 
@@ -428,14 +471,15 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
 
   const put = brush(ctx);
 
-  // Sunlit terraced farmlands in West Valley
+  // Sunlit terraced farmlands in West Valley with crisp irrigation borders
   const farms = [
-    { x: 64, y: 124, w: 36, h: 22 },
-    { x: 108, y: 98, w: 30, h: 18 },
-    { x: 38, y: 162, w: 34, h: 20 },
-    { x: 166, y: 202, w: 34, h: 18 },
+    { x: 60, y: 120, w: 38, h: 22 },
+    { x: 106, y: 94, w: 32, h: 18 },
+    { x: 34, y: 158, w: 36, h: 22 },
+    { x: 162, y: 196, w: 36, h: 18 },
   ];
   for (const f of farms) {
+    put(f.x - 1, f.y - 1, f.w + 2, f.h + 2, isNight ? '#1C2C2E' : isDusk ? '#687A62' : '#7BA256');
     put(f.x, f.y, f.w, f.h, isNight ? '#283A38' : isDusk ? '#8E9876' : '#D4DA82');
     put(f.x, f.y, f.w, 1, isNight ? '#3A504C' : '#EFF0AC');
     for (let ry = f.y + 3; ry < f.y + f.h; ry += 4) {
@@ -443,21 +487,88 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
     }
   }
 
-  // Lush fine-pixel forest groves across hills & coves (clear of city footprints)
-  const r = dice(739);
-  for (let i = 0; i < 210; i++) {
-    const tx = 14 + r(MAP_W - 28);
-    const ty = 14 + r(MAP_H - 28);
-    const idx = ty * MAP_W + tx;
-    if (!geo.land[idx] || geo.inlandDist[idx] < 7) continue;
-    let nearCity = false;
-    for (const cid of CITY_IDS) {
-      if (Math.hypot(tx - CITY_LP[cid].x, ty - CITY_LP[cid].y) < 42) nearCity = true;
-    }
-    if (Math.hypot(tx - 170, ty - 210) < 24) nearCity = true; // factory industrial plot
-    if (nearCity) continue;
-    drawMapTree(ctx, tx, ty, isNight, isGolden, i % 3 === 0);
+  // Rural coastal hamlet cottages tucked near farmlands & hillside coves
+  const cottages: Array<[number, number, string]> = [
+    [94, 152, isNight ? '#5C3034' : '#C8563E'],
+    [106, 156, isNight ? '#3A4E62' : '#4E82A4'],
+    [48, 194, isNight ? '#5C3034' : '#C8563E'],
+    [144, 86, isNight ? '#584434' : '#D68438'],
+    [224, 246, isNight ? '#5C3034' : '#C8563E'],
+    [562, 198, isNight ? '#3A4E62' : '#4A88A8'],
+  ];
+  for (const [cx, cy, roof] of cottages) {
+    drawMapCottage(ctx, cx, cy, isNight, roof);
   }
+
+  // Lush Y-sorted clustered forest groves (natural dense woodland pockets + coastal palms!)
+  const r = dice(739);
+  const trees: Array<{ x: number; y: number; kind: 'broad' | 'pine' | 'palm' }> = [];
+
+  const canPlaceTree = (tx: number, ty: number) => {
+    if (tx < 8 || tx >= MAP_W - 8 || ty < 8 || ty >= MAP_H - 8) return false;
+    const idx = ty * MAP_W + tx;
+    if (!geo.land[idx] || geo.inlandDist[idx] < 5) return false;
+    for (const cid of CITY_IDS) {
+      if (Math.hypot(tx - CITY_LP[cid].x, ty - CITY_LP[cid].y) < 40) return false;
+    }
+    if (Math.hypot(tx - 170, ty - 210) < 26) return false; // workshop industrial plot
+    for (const f of farms) {
+      if (tx >= f.x - 4 && tx <= f.x + f.w + 4 && ty >= f.y - 4 && ty <= f.y + f.h + 4) return false;
+    }
+    for (const [cx, cy] of cottages) {
+      if (Math.hypot(tx - cx, ty - cy) < 11) return false;
+    }
+    return true;
+  };
+
+  // Seed 44 organic grove centers with 4..7 tightly clustered trees each
+  for (let g = 0; g < 44; g++) {
+    const gx = 16 + r(MAP_W - 32);
+    const gy = 16 + r(MAP_H - 32);
+    if (!canPlaceTree(gx, gy)) continue;
+    const count = 4 + r(4);
+    const gKind: 'broad' | 'pine' | 'palm' =
+      geo.inlandDist[gy * MAP_W + gx] <= 11
+        ? 'palm'
+        : g % 3 === 0
+          ? 'pine'
+          : 'broad';
+    for (let k = 0; k < count; k++) {
+      const tx = gx + r(22) - 11;
+      const ty = gy + r(16) - 8;
+      if (canPlaceTree(tx, ty)) {
+        const kind =
+          geo.inlandDist[ty * MAP_W + tx] <= 10
+            ? 'palm'
+            : k === 0 && g % 2 === 0
+              ? 'pine'
+              : gKind;
+        trees.push({ x: tx, y: ty, kind });
+      }
+    }
+  }
+  // Sprinkle accent palms on scenic emerald islets & sandy east-island bays
+  for (const [px, py] of [
+    [438, 300], [446, 303], [426, 35], [435, 37],
+    [500, 108], [508, 178], [588, 72], [608, 176], [248, 294], [156, 304],
+  ]) {
+    if (px < MAP_W - 6 && py < MAP_H - 6 && geo.land[py * MAP_W + px]) {
+      trees.push({ x: px, y: py, kind: 'palm' });
+    }
+  }
+
+  // Sort strictly by Y so southern canopies naturally overlap northern trunks in 2.5D!
+  trees.sort((a, b) => a.y - b.y);
+  for (const t of trees) {
+    drawMapTree(ctx, t.x, t.y, isNight, isGolden, t.kind);
+  }
+
+  // Cozy southern wooden marina pier & moored fishing boats near Alley/Tidal cove
+  put(196, 306, 4, 15, isNight ? '#44382C' : '#A67C52');
+  put(197, 306, 2, 14, isNight ? '#5C4C3E' : '#D4AE7C');
+  put(192, 315, 12, 3, isNight ? '#44382C' : '#B68A5E');
+  put(186, 316, 5, 2, '#FBF8F1');
+  put(205, 318, 6, 2, '#D9583B');
 
   // Concrete Quays, Seawall Plazas & Urban Aprons beneath the 4 Districts
   for (const cid of CITY_IDS) {
@@ -541,7 +652,7 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
       strokePixelCurve(ctx, rl.from, rl.to, 4, isNight ? '#525E6E' : '#E2D2AA', 0.004);
       for (let t = 0.2; t <= 0.82; t += 0.12) {
         const pt = routeCurvePoint(rl.from, rl.to, t);
-        drawMapTree(ctx, Math.round(pt.x), Math.round(pt.y) - 6, isNight, isGolden, false);
+        drawMapTree(ctx, Math.round(pt.x), Math.round(pt.y) - 6, isNight, isGolden, 'palm');
       }
     } else {
       if (key === 'night:tidal') {
@@ -963,6 +1074,36 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
   let lastArrivalCity: CityId | null = null;
   let arrivalRippleUntil = 0;
   let lastDeliveries = -1;
+  let hasPainted = false;
+  let lastIsNight = false;
+
+  function presentOffscreen(isNight: boolean) {
+    if (!canvas.width || !canvas.height) return;
+    const srcW = MAP_W / view.zoom;
+    const srcH = MAP_H / view.zoom;
+    const srcX = MAP_W / 2 + view.panX - srcW / 2;
+    const srcY = MAP_H / 2 + view.panY - srcH / 2;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(offCanvas, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
+
+    // Gentle atmospheric corner sheen (sun warmth by day, cool moon sheen by night)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const sg = ctx.createRadialGradient(
+      canvas.width * 0.88,
+      canvas.height * 0.08,
+      8,
+      canvas.width * 0.88,
+      canvas.height * 0.08,
+      canvas.width * 0.55,
+    );
+    sg.addColorStop(0, rgb(lastProfile.sunColor, isNight ? 0.1 : 0.16));
+    sg.addColorStop(1, rgb(lastProfile.sunColor, 0));
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
 
   function clampView(next: MapViewState): MapViewState {
     const zoom = Math.max(1, Math.min(2.2, Math.round(next.zoom * 100) / 100));
@@ -977,7 +1118,7 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
 
   const ensureCanvasSize = () => {
     const parent = canvas.parentElement;
-    if (!parent) return;
+    if (!parent || parent.clientWidth === 0 || parent.clientHeight === 0) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const maxW = Math.max(320, parent.clientWidth);
     const maxH = Math.max(180, parent.clientHeight);
@@ -987,6 +1128,7 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
     if (canvas.width !== dw || canvas.height !== dh) {
       canvas.width = dw;
       canvas.height = dh;
+      if (hasPainted) presentOffscreen(lastIsNight);
     }
   };
 
@@ -1259,30 +1401,10 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
       );
 
       // 9. Blit Zoomed/Panned Region of 640x360 Atlas to Display Canvas with Razor-Sharp Pixels
-      const srcW = MAP_W / view.zoom;
-      const srcH = MAP_H / view.zoom;
-      const srcX = MAP_W / 2 + view.panX - srcW / 2;
-      const srcY = MAP_H / 2 + view.panY - srcH / 2;
-
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(offCanvas, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
-
-      // Gentle atmospheric corner sheen (sun warmth by day, cool moon sheen by night)
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const sg = ctx.createRadialGradient(
-        canvas.width * 0.88,
-        canvas.height * 0.08,
-        8,
-        canvas.width * 0.88,
-        canvas.height * 0.08,
-        canvas.width * 0.55,
-      );
-      sg.addColorStop(0, rgb(lastProfile.sunColor, isNight ? 0.1 : 0.16));
-      sg.addColorStop(1, rgb(lastProfile.sunColor, 0));
-      ctx.fillStyle = sg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
+      hasPainted = true;
+      lastIsNight = isNight;
+      ensureCanvasSize();
+      presentOffscreen(isNight);
     },
   };
 }
