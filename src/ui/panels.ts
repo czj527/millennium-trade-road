@@ -9,6 +9,7 @@ import {
 } from '../core/balance';
 import { shortfall } from '../core/commands';
 import { batchQuote, getRouteQuote, msUntilNextMarketTick, routeKey } from '../core/economy';
+import type { DesktopSnapshot } from '../desktop/tauriBridge';
 import type { Command, GameState } from '../core/types';
 import { paintGoodIcons } from '../render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from '../render/lighting';
@@ -29,10 +30,18 @@ export interface DrawerThemeCallbacks {
   toggleAutoCycle: () => void;
   getShaderEnabled: () => boolean;
   toggleShader: () => void;
+  getLowPower: () => boolean;
+  toggleLowPower: () => void;
   getMuted: () => boolean;
   toggleMuted: () => void;
   onRequestResetSave: () => void;
   onDrawerStateChange?: (openTab: DrawerTab | null) => void;
+  desktop?: {
+    getSnapshot: () => DesktopSnapshot | null;
+    toggleClickThrough: () => void;
+    hideToTray: () => void;
+    realignDock: () => void;
+  };
 }
 
 const TITLES: Record<DrawerTab, string> = {
@@ -242,7 +251,41 @@ export function createDrawerController(
     const curAmb = theme.getAmbience();
     const autoCycle = theme.getAutoCycle();
     const shaderOn = theme.getShaderEnabled();
+    const lowPowerOn = theme.getLowPower();
     const isMuted = theme.getMuted();
+    const desktopSnap = theme.desktop?.getSnapshot() ?? null;
+    const desktopHtml = theme.desktop
+      ? `
+      <div class="auto-box">
+        <div class="sec-head">
+          <strong>Windows 桌面壳控制（Tauri 2）</strong>
+          <span>${
+            desktopSnap
+              ? `${desktopSnap.windowMode === 'dock' ? '168px 贴底' : desktopSnap.windowMode === 'dock-map' ? '底栏+地图' : '完整窗口'} · ${desktopSnap.bounds.scaleFactor}× DPI`
+              : '桌面壳已连接'
+          }</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="${desktopSnap?.ignoreCursorEvents ? 'btn-primary' : 'btn-secondary'}" id="desktopPassBtn">
+            ${desktopSnap?.ignoreCursorEvents ? '解除鼠标穿透 (Ctrl+Alt+T)' : '开启鼠标穿透 (Ctrl+Alt+T)'}
+          </button>
+          <button type="button" class="btn-secondary" id="desktopBossBtn">
+            老板键隐藏到托盘 (Ctrl+Alt+H)
+          </button>
+          <button type="button" class="btn-secondary" id="desktopRealignBtn">
+            重新贴底对齐
+          </button>
+        </div>
+        <p class="dim-note" style="margin-top:6px;font-size:12px">
+          ${
+            desktopSnap
+              ? `物理 ${desktopSnap.bounds.outerSize.width}×${desktopSnap.bounds.outerSize.height}px（逻辑 ${Math.round(desktopSnap.bounds.logicalOuterSize.width)}×${Math.round(desktopSnap.bounds.logicalOuterSize.height)}px） · 托盘${desktopSnap.trayReady ? '就绪' : '未启用'} · 热键 ${desktopSnap.hotkeysRegistered.length ? desktopSnap.hotkeysRegistered.join(' / ') : '无'}`
+              : '全局快捷键：Ctrl+Alt+H 老板键，Ctrl+Alt+T 鼠标穿透，Ctrl+Alt+D 切底栏/完整窗。'
+          }
+        </p>
+      </div>
+      `
+      : '';
 
     body.innerHTML = `
       <div class="auto-box">
@@ -287,8 +330,13 @@ export function createDrawerController(
           <button type="button" class="btn-secondary" id="toggleShaderBtn">
             ${shaderOn ? '像素光影着色器：开' : '像素光影着色器：关'}
           </button>
+          <button type="button" class="${lowPowerOn ? 'btn-primary' : 'btn-secondary'}" id="toggleLowPowerBtn">
+            ${lowPowerOn ? '低功耗底栏 (15 FPS)：开' : '低功耗底栏 (15 FPS)：关'}
+          </button>
         </div>
       </div>
+
+      ${desktopHtml}
 
       <div class="auto-box">
         <div class="sec-head"><strong>音效、动效与本地存档（Schema v2）</strong><span>${getSaveOk() ? '自动保存正常' : '只读恢复态'}</span></div>
@@ -343,6 +391,38 @@ export function createDrawerController(
     if (shaderBtn) {
       shaderBtn.onclick = () => {
         theme.toggleShader();
+        renderBody();
+      };
+    }
+
+    const lowPowerBtn = body.querySelector<HTMLButtonElement>('#toggleLowPowerBtn');
+    if (lowPowerBtn) {
+      lowPowerBtn.onclick = () => {
+        theme.toggleLowPower();
+        renderBody();
+      };
+    }
+
+    const desktopPassBtn = body.querySelector<HTMLButtonElement>('#desktopPassBtn');
+    if (desktopPassBtn && theme.desktop) {
+      desktopPassBtn.onclick = () => {
+        theme.desktop!.toggleClickThrough();
+        renderBody();
+      };
+    }
+
+    const desktopBossBtn = body.querySelector<HTMLButtonElement>('#desktopBossBtn');
+    if (desktopBossBtn && theme.desktop) {
+      desktopBossBtn.onclick = () => {
+        dialog.close();
+        theme.desktop!.hideToTray();
+      };
+    }
+
+    const desktopRealignBtn = body.querySelector<HTMLButtonElement>('#desktopRealignBtn');
+    if (desktopRealignBtn && theme.desktop) {
+      desktopRealignBtn.onclick = () => {
+        theme.desktop!.realignDock();
         renderBody();
       };
     }

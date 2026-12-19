@@ -1,18 +1,19 @@
-# Tauri 2 Technical Probe (`src-tauri/`)
+# Tauri 2 Desktop Shell & Hardware Probe (`src-tauri/`)
 
-This is an isolated technical probe for the desktop shell of Millennium Trade Road. It deliberately contains no stocks, room, AI, economy, save, tray, global-hotkey, or game logic. It is not the production desktop architecture.
+This crate hosts the Windows desktop shell for Millennium Trade Road (`frontendDist = ../dist`, `devUrl = http://127.0.0.1:5173`) while preserving the isolated diagnostic fixture (`tauri.probe.conf.json` -> `probe/`).
 
-The probe checks five things on real Windows hardware:
+Implemented desktop capabilities:
 
-1. A transparent, borderless, always-on-top, non-taskbar bottom bar.
-2. Whole-window `ignore-cursor-events` toggling through a Start/Stop command and fixture button.
-3. Focus and visibility state reporting.
-4. Physical/logical window bounds and monitor/work-area/scale diagnostics.
-5. Startup placement at the bottom of the primary monitor work area.
+1. **`168px` borderless transparent bottom dock (`dock`)**: aligned to the primary/current monitor work area at `round(168 * scaleFactor)` physical height, always-on-top, non-taskbar, non-focus-stealing startup and restore.
+2. **Anchored transparent mini-map expansion (`dock-map`)**: expands upward from the bottom edge to `min(648 * scaleFactor, work_area.height - 24)` without stealing focus; surrounding margins remain transparent over desktop apps.
+3. **Standard desktop window (`full`)**: native decorations, taskbar entry, resizable, non-topmost, centered (`1280×760` logical clamped to work area) for full management and the Commercial Data Workbench (`sheet`).
+4. **Recoverable whole-window click-through**: `WS_EX_TRANSPARENT | WS_EX_LAYERED` toggle via UI, global hotkey **`Ctrl+Alt+T`**, or **single left-click on the system tray icon** (plus auto-release when expanding to `dock-map` or `full`).
+5. **Boss-key hide/restore (`Ctrl+Alt+H`) & System Tray**: hides the window and emits `desktop-action: boss-hidden` so frontend rendering immediately drops to `0 FPS` while wall-clock simulation continues at 1Hz; restoring in dock mode does not steal foreground focus.
+6. **Global mode toggle (`Ctrl+Alt+D`) & DPI re-pin**: toggles `dock ↔ full` and re-aligns docked bounds on `ScaleFactorChanged`.
 
-> **Scope warning:** click-through is **whole-window only** (`WebviewWindow::set_ignore_cursor_events`). True per-region / per-pixel hit testing is **unresolved** and is not implemented by this probe. The fixture labels this in its header and in every snapshot (`clickThroughScope: "whole-window-only"`, `localHitRegionTesting: "unresolved"`).
+> **Scope note:** click-through uses **whole-window pass-through + guaranteed global hotkey (`Ctrl+Alt+T`) & tray recovery** rather than fragile per-pixel hit testing.
 
-> **Hardware warning:** Windows 10 compatibility, mixed-DPI multi-monitor placement, focus-steal counts, and sustained performance/soak behavior have **not** been validated by this implementation. They require real target hardware and the manual matrix below.
+> **Hardware coverage note:** Windows 11 single-display (`1920×1080 @ 125%`) functional & short-window performance baselines are recorded below. Windows 10, `150%/200%` scaling, multi-monitor mixed DPI, non-auto-hide taskbar work-area exclusion, 30+ minute soak stability, and MSVC production builds remain **unvalidated**.
 
 ---
 
@@ -227,6 +228,29 @@ Run this on real hardware. Record OS build, WebView2 version, GPU, display layou
 ---
 
 ## Validation actually performed in this environment
+
+### Round 2 — Live Phase A Frontend Embedded in Release Shell (2026-12-18)
+
+Environment: Windows 11 Home (Chinese), version `10.0.26300`, build `26300`; `13th Gen Intel Core i7-13700HX` (16C/24T); `Intel UHD Graphics` + `RTX 4060 Laptop`; single `1920×1080` display at `125%` scaling; WebView2 Runtime `159.0.4402.55`; Release build (`windows_subsystem = "windows"`, no console window) compiled via `stable-x86_64-pc-windows-gnu` with `-C link-self-contained=yes` + local mingw binutils (no VS Build Tools installed on this machine).
+
+- **Geometry & DPI**: `dock` launched at `(0, 870)` with physical size `1920×210` (`1536.0×168.0` logical @ `1.25×`), `setupWarnings: []`, `trayReady: true`, and all 3 hotkeys (`Ctrl+Alt+H`, `Ctrl+Alt+T`, `Ctrl+Alt+D`) registered. (An earlier run discovered `Ctrl+Alt+M` conflicted with another app on this machine, so the toggle hotkey was switched to `Ctrl+Alt+D`.)
+- **Transparency**: Visually inspected desktop screenshots of both `168px` dock and `dock-map` popover — desktop applications show cleanly through transparent margins above/beside the mini-map popover with zero artifacts.
+- **Zero Focus Stealing (OS `GetForegroundWindow` check)**:
+  - Startup launch over an active foreground guard window (50 polls × 50ms): **0 focus steals**.
+  - 10 consecutive boss-key (`Ctrl+Alt+H`) hide/restore cycles: **10/10 passed, 0 focus steals**.
+- **Recoverable Click-Through & Mode Switch**:
+  - `Ctrl+Alt+T` switched extended window style `0x00040118 -> 0x000C0138` (`WS_EX_TRANSPARENT | WS_EX_LAYERED`) and restored cleanly back to `0x00040118` on second press.
+  - `Ctrl+Alt+D` cleanly cycled `dock (1536×168)` → `full (1294.4×797.6)` → `dock (1536×168)`.
+- **Short-window Resource Baseline (7 processes: 1 Rust host + 6 `msedgewebview2.exe`, 5s warmup + 12s sampling)**:
+  - `dock-standard` (168px, shaders on, 24–30 FPS): CPU `1.22%` avg (`1.60%` peak), GPU `0.81%` avg (`0.82%` peak), Task Manager `WorkingSetPrivate` **`111.6 MiB`** (host `2.0 MiB` + WebView2 `109.6 MiB`), `PrivateCommit` `296.4 MiB`.
+  - `dock-lowpower` (168px, 15 FPS, no shader): CPU `0.71%` avg (`0.87%` peak), GPU `0.42%` avg (`0.43%` peak), `WorkingSetPrivate` **`133.7 MiB`**, `PrivateCommit` `283.9 MiB`.
+  - `dock-map-popover`: CPU `1.90%`, GPU `2.35%`, `WorkingSetPrivate` `183.6 MiB`.
+  - `full-pixel` (1280×760 map + road): CPU `3.58%`, GPU `4.61%`, `WorkingSetPrivate` `179.1 MiB`, `PrivateCommit` `436.0 MiB`.
+  - `sheet-workbench` (0 FPS pixel render): CPU `0.22%`, GPU `0.20%`, `WorkingSetPrivate` `150.6 MiB`.
+  - `boss-hidden` (0 FPS render, 1Hz sim): CPU **`0.04%`** (`0.13%` peak), GPU **`0.04%`** (`0.12%` peak), `WorkingSetPrivate` **`140.0 MiB`**.
+- **Still unvalidated**: MSVC production build, Windows 10, `100%/150%/200%` scaling, multi-monitor/mixed DPI, non-auto-hide taskbar work-area exclusion, 30+ minute soak test, and lower-core-count thin-and-light laptops (note: `1.22%` on a 24-thread i7-13700HX scales to ~`2.5%–4%` on a 4–8 thread office laptop).
+
+### Round 1 — Isolated Fixture Debug Probe (Archived Baseline)
 
 Environment: Windows 11 Home (Chinese), version `10.0.26200`, build 26200; one 1920x1080 display at 125% scaling (120 DPI); WebView2 Runtime `159.0.4402.55`.
 

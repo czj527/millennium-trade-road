@@ -1,10 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Millennium Trade Road Probe",
+  "productName": "Millennium Trade Road",
   "version": "0.1.0",
-  "identifier": "com.millenniumtraderoad.probe",
+  "identifier": "com.millenniumtraderoad.desktop",
   "build": {
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://127.0.0.1:5173",
     "frontendDist": "../dist"
   },
   "app": {
@@ -12,9 +12,9 @@
     "windows": [
       {
         "label": "main",
-        "title": "Millennium Trade Road Probe",
-        "width": 960,
-        "height": 160,
+        "title": "千禧淘金路 · 桌面商路",
+        "width": 1280,
+        "height": 168,
         "resizable": false,
         "maximizable": false,
         "minimizable": false,
@@ -34,6 +34,9 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": false,
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }

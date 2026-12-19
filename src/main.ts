@@ -2,10 +2,12 @@ import {
   BarChart3,
   BookOpen,
   createIcons,
+  EyeOff,
   Factory,
   Map as MapIcon,
   Maximize2,
   Minus,
+  MousePointerClick,
   PanelBottom,
   Plus,
   Radio,
@@ -24,6 +26,11 @@ import {
 import { backupAndClearSave, loadGame, saveGame, type StorageLike } from './core/save';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './core/simulation';
 import type { Command, VehicleTier } from './core/types';
+import {
+  createDesktopBridge,
+  type DesktopSnapshot,
+  type DesktopWindowMode,
+} from './desktop/tauriBridge';
 import { createAssetPackRegistry } from './render/assetPack';
 import { illustrate } from './render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from './render/lighting';
@@ -65,6 +72,11 @@ const prefKey = 'millennium-trade-road.display.v4';
 const skinKey = 'millennium-trade-road.skin';
 const schemeKey = 'color-scheme';
 
+const desktop = createDesktopBridge();
+if (desktop.isDesktop) {
+  document.documentElement.classList.add('is-tauri');
+}
+
 function readStoredScheme(): SchemePref {
   try {
     const val = localStorage.getItem(schemeKey);
@@ -82,31 +94,36 @@ function loadPrefs() {
     const rawSkin = localStorage.getItem(skinKey);
     const savedSkin: UiSkin = rawSkin === 'sheet' ? 'sheet' : 'pixel-hud';
     return {
-      mini: raw.mini === true,
+      mini: desktop.isDesktop ? raw.mini !== false : raw.mini === true,
       moving: !reduceMotionMq.matches && raw.moving !== false,
       ambience: savedAmb,
       autoCycle: raw.autoCycle === true,
       shaderEnabled: raw.shaderEnabled !== false,
+      lowPower: raw.lowPower === true,
       skin: savedSkin,
     };
   } catch {
     return {
-      mini: false,
+      mini: desktop.isDesktop,
       moving: !reduceMotionMq.matches,
       ambience: 'sunlit' as AmbienceId,
       autoCycle: false,
       shaderEnabled: true,
+      lowPower: false,
       skin: 'pixel-hud' as UiSkin,
     };
   }
 }
 
-let { mini, moving, ambience, autoCycle, shaderEnabled, skin } = loadPrefs();
+let { mini, moving, ambience, autoCycle, shaderEnabled, lowPower, skin } = loadPrefs();
 let schemePref: SchemePref = readStoredScheme();
 let lastCycleSwitchMono = performance.now();
 let lastMarketEpoch = marketEpoch(s.simTimeMs);
 let lastVehicleTier: VehicleTier = s.vehicle.tier;
 let miniMapOpen = false;
+let desktopHidden = false;
+let suppressPrefSave = false;
+let lastDesktopModeSent: DesktopWindowMode | null = null;
 let muted = true;
 let lastSave = 0;
 let saveOk = true;
@@ -133,6 +150,8 @@ createIcons({
     Radio,
     Map: MapIcon,
     Maximize2,
+    EyeOff,
+    MousePointerClick,
     Plus,
     Minus,
     X,
@@ -141,15 +160,42 @@ createIcons({
 illustrate();
 
 function savePrefs() {
+  if (suppressPrefSave) return;
   try {
     store.setItem(
       prefKey,
-      JSON.stringify({ mini, moving, ambience, autoCycle, shaderEnabled }),
+      JSON.stringify({ mini, moving, ambience, autoCycle, shaderEnabled, lowPower }),
     );
     localStorage.setItem(skinKey, skin);
   } catch {
     // ignore storage quota errors
   }
+}
+
+function desiredDesktopMode(): DesktopWindowMode {
+  if (skin === 'sheet') return 'full';
+  if (!mini) return 'full';
+  return miniMapOpen ? 'dock-map' : 'dock';
+}
+
+function syncDesktopWindow(force = false, focus = false) {
+  if (!desktop.isDesktop) return;
+  const target = desiredDesktopMode();
+  const transparent = target !== 'full';
+  document.documentElement.classList.toggle('tauri-transparent', transparent);
+  if (!force && target === lastDesktopModeSent) return;
+  lastDesktopModeSent = target;
+  void desktop.setWindowMode(target, focus);
+}
+
+function syncDesktopButtons(snap: DesktopSnapshot | null) {
+  const passBtn = el('compactPassBtn');
+  if (!passBtn) return;
+  const active = Boolean(snap?.ignoreCursorEvents);
+  passBtn.setAttribute('aria-pressed', String(active));
+  passBtn.title = active
+    ? '鼠标穿透已开启（按 Ctrl+Alt+T 或点击系统托盘图标恢复）'
+    : '开启鼠标穿透（Ctrl+Alt+T 或点击系统托盘恢复）';
 }
 
 function applyColorScheme(next: SchemePref, persistStorage = true) {
@@ -215,6 +261,7 @@ function applySkin(next: UiSkin) {
 
   applyColorScheme(schemePref, false);
   savePrefs();
+  syncDesktopWindow(false, next === 'sheet');
   requestAnimationFrame(() => {
     if (next === 'sheet') {
       sheetWb?.sync(true);
@@ -690,12 +737,43 @@ drawerCtrl = createDrawerController(
       drawOnce();
       notify(shaderEnabled ? '已开启像素氛围光影着色器' : '已切换为轻省电无光影模式');
     },
+    getLowPower: () => lowPower,
+    toggleLowPower: () => {
+      lowPower = !lowPower;
+      savePrefs();
+      syncRenderLoop();
+      notify(lowPower ? '已开启低功耗底栏（15 FPS 节能）' : '已恢复标准底栏帧率（24–30 FPS）');
+    },
     getMuted: () => muted,
     toggleMuted,
     onRequestResetSave: () => {
       drawerCtrl.close();
       openResetModal();
     },
+    desktop: desktop.isDesktop
+      ? {
+          getSnapshot: () => desktop.getSnapshot(),
+          toggleClickThrough: () => {
+            const cur = Boolean(desktop.getSnapshot()?.ignoreCursorEvents);
+            void desktop.setIgnoreCursorEvents(!cur).then((snap) => {
+              syncDesktopButtons(snap);
+              if (snap) {
+                notify(
+                  snap.ignoreCursorEvents
+                    ? '已开启鼠标穿透：按 Ctrl+Alt+T 或点击系统托盘恢复交互'
+                    : '已解除鼠标穿透',
+                );
+              }
+            });
+          },
+          hideToTray: () => {
+            void desktop.setBossHidden(true);
+          },
+          realignDock: () => {
+            void desktop.realignDock().then(() => notify('已按当前显示器工作区重新贴底对齐'));
+          },
+        }
+      : undefined,
   },
 );
 
@@ -779,7 +857,7 @@ function tick() {
     persist();
   }
 
-  if (!document.hidden) {
+  if (!document.hidden && !desktopHidden) {
     updateHud();
     mapCtrl.syncUi(false);
   }
@@ -787,7 +865,12 @@ function tick() {
 
 // =========================================================================
 // Efficient Background-Aware rAF Render Loop (`efficient-background-processing`)
-// Pauses WebGL2/Canvas rendering when hidden or in 0-FPS Workbench mode.
+// Performance tiers:
+// - Hidden / Boss-hidden / Workbench (`sheet`): 0 FPS
+// - Low-power dock: ~15 FPS (66ms)
+// - Dock unfocused / full unfocused: ~24 FPS (40ms)
+// - Dock focused: ~30 FPS (32ms)
+// - Main full window focused: ~60 FPS (15ms)
 // =========================================================================
 let animMs = 0;
 let lastFrameMono = performance.now();
@@ -795,12 +878,12 @@ let lastDrawMono = 0;
 let rafId = 0;
 let roadSkipped = false;
 
-function isStealthPaused(): boolean {
-  return skin === 'sheet';
+function isRenderPaused(): boolean {
+  return document.hidden || desktopHidden || skin === 'sheet';
 }
 
 function drawOnce(now = performance.now()) {
-  if (document.hidden || isStealthPaused()) return;
+  if (isRenderPaused()) return;
   const compact = mini || narrowBarMq.matches;
 
   const dt = Math.min(now - lastFrameMono, 100);
@@ -818,13 +901,18 @@ function drawOnce(now = performance.now()) {
   lastDrawMono = now;
 }
 
+function targetFrameIntervalMs(compact: boolean): number {
+  if (lowPower && compact) return 66; // ~15 FPS low-power dock
+  if (compact) return document.hasFocus() ? 32 : 40; // ~30 FPS active dock, ~24 FPS ambient dock
+  return document.hasFocus() ? 15 : 40; // ~60 FPS active main window, ~24 FPS unfocused
+}
+
 function rafLoop(now: number) {
   rafId = 0;
   const compact = mini || narrowBarMq.matches;
-  if (document.hidden || !moving || reduceMotionMq.matches || isStealthPaused()) return;
+  if (isRenderPaused() || !moving || reduceMotionMq.matches) return;
 
-  // 60 FPS when focused; gentle ~30 FPS throttle when unfocused to protect office-laptop battery
-  const minInterval = document.hasFocus() ? 15 : 33;
+  const minInterval = targetFrameIntervalMs(compact);
   if (now - lastDrawMono >= minInterval) {
     drawOnce(now);
   }
@@ -839,10 +927,9 @@ function syncRenderLoop() {
   const compact = mini || narrowBarMq.matches;
   const mapVisible = !compact || miniMapOpen;
   const shouldRun =
-    !document.hidden &&
+    !isRenderPaused() &&
     moving &&
     !reduceMotionMq.matches &&
-    !isStealthPaused() &&
     (!roadSkipped || mapVisible);
   if (shouldRun && !rafId) {
     lastFrameMono = performance.now();
@@ -884,6 +971,7 @@ function setMiniMapOpen(open: boolean) {
   const shown = compact && miniMapOpen;
   document.body.classList.toggle('mini-map-open', shown);
   el('closeMiniMap').hidden = !shown;
+  syncDesktopWindow(false, false);
   if (shown) {
     mapCtrl.fitViewport();
     mapCtrl.syncUi(true);
@@ -892,8 +980,8 @@ function setMiniMapOpen(open: boolean) {
   syncRenderLoop();
 }
 
-function syncDisplayMode() {
-  const compact = mini || narrowBarMq.matches;
+function syncDisplayMode(focusDesktop = false) {
+  const compact = mini || (!desktop.isDesktop && narrowBarMq.matches);
   document.body.classList.toggle('mini', compact);
   if (!compact) {
     miniMapOpen = false;
@@ -901,9 +989,12 @@ function syncDisplayMode() {
   }
   el('compactCash').hidden = !compact;
   el('compactMapBtn').hidden = !compact;
+  el('compactPassBtn').hidden = !(compact && desktop.isDesktop);
+  el('compactHideBtn').hidden = !(compact && desktop.isDesktop);
   el('compactExpandBtn').hidden = !compact;
   el('closeMiniMap').hidden = !(compact && miniMapOpen);
   el('compactBtn').setAttribute('aria-pressed', String(compact));
+  syncDesktopWindow(false, focusDesktop);
   if (!compact) {
     requestAnimationFrame(() => {
       mapCtrl.fitViewport();
@@ -923,13 +1014,33 @@ el('workbenchBtn').onclick = () => {
 el('compactBtn').onclick = () => {
   mini = !mini;
   savePrefs();
-  syncDisplayMode();
+  syncDisplayMode(!mini);
 };
 
 el('compactExpandBtn').onclick = () => {
   mini = false;
   savePrefs();
-  syncDisplayMode();
+  syncDisplayMode(true);
+};
+
+el('compactPassBtn').onclick = () => {
+  if (!desktop.isDesktop) return;
+  const cur = Boolean(desktop.getSnapshot()?.ignoreCursorEvents);
+  void desktop.setIgnoreCursorEvents(!cur).then((snap) => {
+    syncDesktopButtons(snap);
+    if (snap) {
+      notify(
+        snap.ignoreCursorEvents
+          ? '鼠标穿透已开：按 Ctrl+Alt+T 或点击系统托盘恢复'
+          : '已解除鼠标穿透',
+      );
+    }
+  });
+};
+
+el('compactHideBtn').onclick = () => {
+  if (!desktop.isDesktop) return;
+  void desktop.setBossHidden(true);
 };
 
 el('compactMapBtn').onclick = () => setMiniMapOpen(!miniMapOpen);
@@ -982,7 +1093,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-narrowBarMq.onchange = syncDisplayMode;
+narrowBarMq.onchange = () => syncDisplayMode(false);
 reduceMotionMq.onchange = () => {
   moving = !reduceMotionMq.matches;
   document.body.classList.toggle('still', !moving);
@@ -1005,13 +1116,119 @@ document.addEventListener('visibilitychange', () => {
   syncRenderLoop();
 });
 
+// Desktop shell event sync (tray menu & global hotkeys Ctrl+Alt+H / T / M)
+if (desktop.isDesktop) {
+  desktop.subscribe({
+    onSnapshot(snap) {
+      const wasHidden = desktopHidden;
+      desktopHidden = snap.bossHidden || !snap.visible;
+      syncDesktopButtons(snap);
+      if (wasHidden !== desktopHidden) {
+        if (!desktopHidden) {
+          tick();
+          drawOnce();
+        }
+        syncRenderLoop();
+      }
+      drawerCtrl.refresh();
+    },
+    onAction(ev) {
+      if (ev.action === 'boss-hidden') {
+        desktopHidden = true;
+        persist();
+        syncRenderLoop();
+      } else if (ev.action === 'boss-restored') {
+        desktopHidden = false;
+        tick();
+        drawOnce();
+        syncRenderLoop();
+      } else if (ev.action === 'mode-dock') {
+        if (skin === 'sheet') applySkin('pixel-hud');
+        mini = true;
+        miniMapOpen = false;
+        savePrefs();
+        syncDisplayMode(false);
+      } else if (ev.action === 'mode-full') {
+        mini = false;
+        miniMapOpen = false;
+        savePrefs();
+        syncDisplayMode(true);
+      } else if (ev.action === 'toggle-workbench') {
+        const nextSkin: UiSkin = skin === 'sheet' ? 'pixel-hud' : 'sheet';
+        if (nextSkin === 'sheet') mini = false;
+        applySkin(nextSkin);
+        syncDisplayMode(nextSkin === 'sheet');
+      } else if (ev.action === 'toggle-click-through') {
+        const snap = ev.snapshot ?? desktop.getSnapshot();
+        syncDesktopButtons(snap);
+        if (snap) {
+          notify(
+            snap.ignoreCursorEvents
+              ? '鼠标穿透已开（Ctrl+Alt+T 或点击托盘恢复）'
+              : '已恢复窗口鼠标交互',
+          );
+        }
+      } else if (ev.action === 'realigned') {
+        notify('已按当前屏幕工作区重新贴底对齐');
+      }
+    },
+  });
+
+  // Apply CLI startup overrides (for reproducible benchmark / hardware probe modes)
+  void desktop.getStartupConfig().then((cfg) => {
+    if (!cfg) {
+      void desktop.refreshSnapshot().then(syncDesktopButtons);
+      return;
+    }
+    const hasCliOverride =
+      cfg.mode !== null ||
+      cfg.skin !== null ||
+      cfg.lowPower !== null ||
+      cfg.shaderEnabled !== null ||
+      cfg.bossHidden;
+    if (hasCliOverride) suppressPrefSave = true;
+
+    if (cfg.shaderEnabled !== null) {
+      shaderEnabled = cfg.shaderEnabled;
+      road.setShaderEnabled(shaderEnabled);
+    }
+    if (cfg.lowPower !== null) {
+      lowPower = cfg.lowPower;
+    }
+    if (cfg.skin) {
+      applySkin(cfg.skin);
+    } else if (cfg.bossHidden && skin === 'sheet') {
+      applySkin('pixel-hud');
+    }
+    if (cfg.bossHidden) {
+      desktopHidden = true;
+      syncRenderLoop();
+    }
+    if (cfg.mode === 'dock') {
+      mini = true;
+      miniMapOpen = false;
+      syncDisplayMode(false);
+    } else if (cfg.mode === 'dock-map') {
+      mini = true;
+      miniMapOpen = true;
+      syncDisplayMode(false);
+      setMiniMapOpen(true);
+    } else if (cfg.mode === 'full') {
+      mini = false;
+      miniMapOpen = false;
+      syncDisplayMode(false);
+    }
+    void desktop.refreshSnapshot().then(syncDesktopButtons);
+  });
+}
+
 // Boot
 applySkin(skin);
 applyColorScheme(schemePref, false);
 applyAmbience(ambience);
 document.body.classList.toggle('still', !moving);
 void assetPack.load('/assets/pack-ai').then(() => drawOnce());
-syncDisplayMode();
+syncDisplayMode(false);
 tick();
 mapCtrl.syncUi(true);
 drawOnce();
@@ -1023,9 +1240,16 @@ if (recovered) {
   notify(`离线实业结算 +${money(receipt.netEarned)}${receipt.capped ? '（已达 12h 上限）' : ''}`);
 }
 
-setInterval(tick, 250);
+let hiddenTickDiv = 0;
 setInterval(() => {
-  if (!document.hidden) {
+  if (desktopHidden || document.hidden) {
+    hiddenTickDiv = (hiddenTickDiv + 1) % 4;
+    if (hiddenTickDiv !== 0) return; // 1Hz simulation tick while hidden to minimize CPU
+  }
+  tick();
+}, 250);
+setInterval(() => {
+  if (!document.hidden && !desktopHidden) {
     drawerCtrl.refresh();
     if (!moving) drawOnce();
   }
