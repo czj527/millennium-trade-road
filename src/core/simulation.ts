@@ -1,4 +1,13 @@
-import { CITIES, CITY_IDS, GOODS, GOOD_IDS, PHASE_A, type CityId, type GoodId } from './balance';
+import {
+  CITIES,
+  CITY_IDS,
+  GOODS,
+  GOOD_IDS,
+  PHASE_A,
+  PHASE_B,
+  type CityId,
+  type GoodId,
+} from './balance';
 import {
   afterFees,
   batchQuote,
@@ -8,6 +17,7 @@ import {
   routeKey,
   vehicleSpec,
 } from './economy';
+import { rocketPhaseDurationMs, syncStocks, triggerStockNews } from './phaseB';
 import type { CommandResult, FeedKind, GameState, OfflineReceipt } from './types';
 
 export function log(state: GameState, kind: FeedKind, text: string, amount?: number) {
@@ -32,6 +42,10 @@ export function updateProgression(state: GameState) {
   ) {
     state.progression.loopUnlocked = true;
     log(state, 'system', '达标解锁「多城环线与智能巡航」，可付费开通高阶调度！');
+  }
+  if (state.factory.built && !state.rocket.unlocked) {
+    state.rocket.unlocked = true;
+    log(state, 'rocket', '工坊投产达标，解锁时代二「可回收火箭计划」！');
   }
 }
 
@@ -186,6 +200,9 @@ function deliver(state: GameState, offline: boolean) {
     v.lastDeliveryAtMs = state.simTimeMs;
     if (!offline) {
       log(state, 'delivery', `${GOODS[goodId].name} × ${v.cargoQuantity} 已送达${CITIES[to].name}`, net);
+      if (state.deliveries % 10 === 0) {
+        triggerStockNews(state, 'bay-logistics', 0.04, `累计完成 ${state.deliveries} 单货运，海湾快运订单走强`);
+      }
     }
   } else {
     v.lastDeliveryNet = 0;
@@ -234,7 +251,63 @@ function manufacture(state: GameState, offline: boolean) {
   state.factory.lifetimeNet += net;
   state.cash += net;
   state.lifetimeNet += net;
-  if (!offline) log(state, 'factory', `工坊售出便携电源 × ${PHASE_A.factoryUnits}`, net);
+  if (!offline) {
+    log(state, 'factory', `工坊售出便携电源 × ${PHASE_A.factoryUnits}`, net);
+    if (state.factory.batches % 10 === 0) {
+      triggerStockNews(
+        state,
+        'aero-dynamics',
+        0.05,
+        `工坊累计交付 ${state.factory.batches} 批电源，星穹动力产能受关注`,
+      );
+    }
+  }
+}
+
+function advanceRocketPhase(state: GameState, offline: boolean) {
+  const r = state.rocket;
+  if (r.phase === 'countdown') {
+    r.phase = 'launching';
+    r.phaseElapsedMs = 0;
+    if (!offline) log(state, 'rocket', '可回收火箭点火升空！');
+    return;
+  }
+  if (r.phase === 'launching') {
+    r.phase = 'landing';
+    r.phaseElapsedMs = 0;
+    if (!offline) log(state, 'rocket', '一子级分离返航，开始垂直回收减速。');
+    return;
+  }
+  if (r.phase === 'landing') {
+    const isFirst = r.launches === 0;
+    const reward = isFirst ? PHASE_B.rocketFirstLaunchReward : PHASE_B.rocketRelaunchReward;
+    const launchCost = isFirst ? 0 : PHASE_B.rocketRelaunchCost;
+    const netReward = reward - launchCost;
+    r.phase = 'idle';
+    r.phaseElapsedMs = 0;
+    r.cooldownRemainingMs = PHASE_B.rocketCooldownMs;
+    r.launches++;
+    r.lifetimeRewards += reward;
+    r.lastLaunchAtMs = state.simTimeMs;
+    state.cash += reward;
+    state.lifetimeNet += netReward;
+    if (!offline) {
+      log(
+        state,
+        'rocket',
+        isFirst
+          ? `首枚可回收火箭成功垂直回收！获商业航天里程碑赏金`
+          : `第 ${r.launches} 次可回收火箭复用着陆成功！`,
+        netReward,
+      );
+      triggerStockNews(
+        state,
+        'aero-dynamics',
+        isFirst ? 0.12 : 0.06,
+        isFirst ? '星穹动力首飞垂直回收成功！' : `第 ${r.launches} 次火箭复用任务圆满完成`,
+      );
+    }
+  }
 }
 
 function newTip(state: GameState) {
@@ -248,6 +321,10 @@ function newTip(state: GameState) {
     detail: `货郎捎了张订单：${CITIES[good.origin].name}现货可提。`,
     expiresAtMs: state.simTimeMs + PHASE_A.eventLifetimeMs,
   };
+  const current = state.stocks.news;
+  if (!current || current.expiresAtMs <= state.simTimeMs || Math.abs(current.impact) < 0.05) {
+    triggerStockNews(state, 'bay-logistics', 0.02, `${CITIES[good.destinations[0]].name}急调${good.name}，运力走俏`);
+  }
 }
 
 /** Advance to the next settlement boundary, not the next animation frame. */
@@ -255,6 +332,7 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
   if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return;
   const v = state.vehicle;
   const factory = state.factory;
+  const rocket = state.rocket;
   const end = state.simTimeMs + Math.floor(elapsedMs);
 
   while (state.simTimeMs < end) {
@@ -263,12 +341,21 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
     }
 
     const untilEvent = PHASE_A.eventIntervalMs - (state.simTimeMs % PHASE_A.eventIntervalMs);
+    const untilMarketTick = PHASE_A.marketTickMs - (state.simTimeMs % PHASE_A.marketTickMs);
     const vehicleWait =
       v.status === 'traveling'
         ? Math.max(0, v.durationMs - v.progressMs)
         : v.status === 'arriving'
           ? Math.max(0, PHASE_A.arrivingDurationMs - v.arrivingMs)
           : Infinity;
+    const rocketPhaseWait =
+      rocket.phase !== 'idle'
+        ? Math.max(0, rocketPhaseDurationMs(rocket.phase) - rocket.phaseElapsedMs)
+        : Infinity;
+    const rocketCooldownWait =
+      rocket.phase === 'idle' && rocket.cooldownRemainingMs > 0
+        ? rocket.cooldownRemainingMs
+        : Infinity;
 
     const step = Math.min(
       end - state.simTimeMs,
@@ -276,7 +363,10 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
       factory.built && factory.progressMs < PHASE_A.factoryCycleMs
         ? PHASE_A.factoryCycleMs - factory.progressMs
         : Infinity,
+      rocketPhaseWait,
+      rocketCooldownWait,
       offline ? Infinity : untilEvent,
+      offline ? Infinity : untilMarketTick,
     );
 
     if (step > 0) {
@@ -285,6 +375,11 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
       else if (v.status === 'arriving') v.arrivingMs += step;
       if (factory.built) {
         factory.progressMs = Math.min(PHASE_A.factoryCycleMs, factory.progressMs + step);
+      }
+      if (rocket.phase !== 'idle') {
+        rocket.phaseElapsedMs += step;
+      } else if (rocket.cooldownRemainingMs > 0) {
+        rocket.cooldownRemainingMs = Math.max(0, rocket.cooldownRemainingMs - step);
       }
       for (const key in state.saturation) {
         const heat =
@@ -305,13 +400,20 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
       manufacture(state, offline);
     }
 
+    if (rocket.phase !== 'idle' && rocket.phaseElapsedMs >= rocketPhaseDurationMs(rocket.phase)) {
+      advanceRocketPhase(state, offline);
+    }
+
     if (v.status === 'docked' && v.autopilot !== null) {
       autopilotDepart(state, offline);
     }
 
     if (state.marketTip && state.marketTip.expiresAtMs <= state.simTimeMs) state.marketTip = null;
     if (!offline && step === untilEvent) newTip(state);
+    if (!offline && step === untilMarketTick) syncStocks(state, false);
   }
+
+  syncStocks(state, offline);
 }
 
 export function applyOfflineCatchUp(state: GameState, now = Date.now()): OfflineReceipt {

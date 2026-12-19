@@ -19,6 +19,7 @@ const WINDOW_LABEL: &str = "main";
 const PROBE_STATE_EVENT: &str = "probe-state";
 const DESKTOP_ACTION_EVENT: &str = "desktop-action";
 
+const QUIET_HEIGHT_LOGICAL_PX: f64 = 32.0;
 const BAR_HEIGHT_LOGICAL_PX: f64 = 168.0;
 const DOCK_MAP_HEIGHT_LOGICAL_PX: f64 = 648.0;
 const FULL_WIDTH_LOGICAL_PX: f64 = 1280.0;
@@ -27,9 +28,19 @@ const FULL_HEIGHT_LOGICAL_PX: f64 = 760.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum WindowMode {
+    DockQuiet,
     Dock,
     DockMap,
     Full,
+}
+
+fn dock_height_for_mode(mode: WindowMode) -> Option<f64> {
+    match mode {
+        WindowMode::DockQuiet => Some(QUIET_HEIGHT_LOGICAL_PX),
+        WindowMode::Dock => Some(BAR_HEIGHT_LOGICAL_PX),
+        WindowMode::DockMap => Some(DOCK_MAP_HEIGHT_LOGICAL_PX),
+        WindowMode::Full => None,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,6 +179,7 @@ impl StartupConfig {
         for arg in std::env::args().skip(1) {
             if let Some(val) = arg.strip_prefix("--start-mode=") {
                 mode = match val {
+                    "dock-quiet" => Some(WindowMode::DockQuiet),
                     "dock" => Some(WindowMode::Dock),
                     "dock-map" => Some(WindowMode::DockMap),
                     "full" => Some(WindowMode::Full),
@@ -573,6 +585,14 @@ fn apply_window_mode(
     state.set_mode(mode);
 
     match mode {
+        WindowMode::DockQuiet => {
+            let _ = window.set_decorations(false);
+            let _ = window.set_shadow(false);
+            let _ = window.set_resizable(false);
+            let _ = window.set_skip_taskbar(true);
+            let _ = window.set_always_on_top(true);
+            place_docked(window, state, QUIET_HEIGHT_LOGICAL_PX, prefer_primary)?;
+        }
         WindowMode::Dock => {
             let _ = window.set_decorations(false);
             let _ = window.set_shadow(false);
@@ -643,21 +663,10 @@ fn apply_boss_hidden(
         Ok(snapshot)
     } else {
         let mode = state.current_mode();
-        if mode == WindowMode::Dock || mode == WindowMode::DockMap {
-            let _ = place_docked(
-                window,
-                state,
-                if mode == WindowMode::DockMap {
-                    DOCK_MAP_HEIGHT_LOGICAL_PX
-                } else {
-                    BAR_HEIGHT_LOGICAL_PX
-                },
-                false,
-            );
-            show_without_focus(window)?;
-        } else {
-            show_without_focus(window)?;
+        if let Some(h) = dock_height_for_mode(mode) {
+            let _ = place_docked(window, state, h, false);
         }
+        show_without_focus(window)?;
         let snapshot = build_snapshot(window, state)?;
         let _ = app.emit(PROBE_STATE_EVENT, snapshot.clone());
         let _ = app.emit(
@@ -677,11 +686,8 @@ fn sync_snapshot_on_window_event(app: &AppHandle, event: &WindowEvent) {
         WindowEvent::Focused(focused) => record_focus_event(state.inner(), *focused),
         WindowEvent::ScaleFactorChanged { .. } => {
             if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-                let mode = state.current_mode();
-                if mode == WindowMode::Dock {
-                    let _ = place_docked(&window, state.inner(), BAR_HEIGHT_LOGICAL_PX, false);
-                } else if mode == WindowMode::DockMap {
-                    let _ = place_docked(&window, state.inner(), DOCK_MAP_HEIGHT_LOGICAL_PX, false);
+                if let Some(h) = dock_height_for_mode(state.current_mode()) {
+                    let _ = place_docked(&window, state.inner(), h, false);
                 }
             }
         }
@@ -814,14 +820,10 @@ fn setup_tray(app: &AppHandle, state: &ProbeState) -> Result<(), String> {
                     let _ = apply_boss_hidden(app, &window, state.inner(), next);
                 }
                 "tray-realign" => {
-                    let mode = state.current_mode();
-                    let h = if mode == WindowMode::DockMap {
-                        DOCK_MAP_HEIGHT_LOGICAL_PX
-                    } else {
-                        BAR_HEIGHT_LOGICAL_PX
-                    };
-                    let _ = place_docked(&window, state.inner(), h, true);
-                    emit_action(app, "realigned");
+                    if let Some(h) = dock_height_for_mode(state.current_mode()) {
+                        let _ = place_docked(&window, state.inner(), h, true);
+                        emit_action(app, "realigned");
+                    }
                 }
                 "tray-quit" => {
                     app.exit(0);
@@ -1071,13 +1073,9 @@ fn realign_dock(
     window: WebviewWindow,
     state: State<'_, ProbeState>,
 ) -> Result<ProbeSnapshot, String> {
-    let mode = state.current_mode();
-    let h = if mode == WindowMode::DockMap {
-        DOCK_MAP_HEIGHT_LOGICAL_PX
-    } else {
-        BAR_HEIGHT_LOGICAL_PX
-    };
-    place_docked(&window, state.inner(), h, true)?;
+    if let Some(h) = dock_height_for_mode(state.current_mode()) {
+        place_docked(&window, state.inner(), h, true)?;
+    }
     let snapshot = build_snapshot(&window, state.inner())?;
     let _ = app.emit(PROBE_STATE_EVENT, snapshot.clone());
     Ok(snapshot)

@@ -1,5 +1,28 @@
-import { CITIES, CITY_IDS, GOOD_IDS, GOODS, PHASE_A, formatMoney } from './balance';
+import {
+  CITIES,
+  CITY_IDS,
+  GOOD_IDS,
+  GOODS,
+  PHASE_A,
+  PHASE_B,
+  ROCKET_STAGES,
+  ROCKET_STAGE_SPECS,
+  ROOM_SLOTS,
+  STOCKS,
+  STOCK_IDS,
+  formatMoney,
+} from './balance';
 import { availableCapital, nextVehicle, quoteTrip } from './economy';
+import {
+  allRocketStagesBuilt,
+  canAffordStockBuy,
+  getRoomItem,
+  getRoomItemLockReason,
+  nextRocketStage,
+  stockTradeFee,
+  syncStocks,
+  triggerStockNews,
+} from './phaseB';
 import { autopilotDepart, log, startTrip, updateProgression } from './simulation';
 import type { AutopilotPlan, Command, CommandResult, GameState, RoutePlan } from './types';
 
@@ -175,8 +198,11 @@ export function dispatchCommand(state: GameState, command: Command): CommandResu
       if (shortage) return fail(`建造还差 ${formatMoney(shortage)}`);
       state.cash -= PHASE_A.factoryCost;
       state.factory.built = true;
-      log(state, 'system', '便携电源工坊建成', -PHASE_A.factoryCost);
-      return ok('工坊已建成，开始自动生产');
+      state.rocket.unlocked = true;
+      log(state, 'system', '便携电源工坊建成，已解锁时代二火箭计划', -PHASE_A.factoryCost);
+      triggerStockNews(state, 'aero-dynamics', 0.08, '便携电源工坊正式投产，星穹动力估值上修');
+      syncStocks(state, false);
+      return ok('工坊已建成，开始自动生产并解锁火箭研发');
     }
     case 'dismiss-event':
       state.marketTip = null;
@@ -207,6 +233,141 @@ export function dispatchCommand(state: GameState, command: Command): CommandResu
           ? `已装最优货前往${CITIES[to].name}提取${good.name}`
           : `已空车前往${CITIES[to].name}提取${good.name}`,
       );
+    }
+    case 'buy-stock': {
+      if (!STOCK_IDS.includes(command.stockId)) return fail('无效的实业标的');
+      if (!Number.isSafeInteger(command.shares) || command.shares <= 0) {
+        return fail('买入股数须为正整数');
+      }
+      syncStocks(state, false);
+      const price = state.stocks.prices[command.stockId];
+      const cost = command.shares * price;
+      const fee = stockTradeFee(cost);
+      const check = canAffordStockBuy(state, cost, fee);
+      if (!check.ok) return fail(check.reason ?? '无法买入');
+
+      state.cash -= cost + fee;
+      const pos = state.stocks.positions[command.stockId];
+      pos.shares += command.shares;
+      pos.costBasis += cost;
+      pos.avgCost = Math.round(pos.costBasis / pos.shares);
+      state.stocks.totalBuys += cost;
+      state.stocks.lifetimeFees += fee;
+      const spec = STOCKS[command.stockId];
+      log(
+        state,
+        'stock',
+        `买入 ${spec.name}(${spec.ticker}) × ${command.shares}（含手续费 ${formatMoney(fee)}）`,
+        -(cost + fee),
+      );
+      return ok(`已买入 ${spec.name} × ${command.shares} 股（均价 ${formatMoney(pos.avgCost)}）`);
+    }
+    case 'sell-stock': {
+      if (!STOCK_IDS.includes(command.stockId)) return fail('无效的实业标的');
+      if (!Number.isSafeInteger(command.shares) || command.shares <= 0) {
+        return fail('卖出股数须为正整数');
+      }
+      const pos = state.stocks.positions[command.stockId];
+      if (command.shares > pos.shares) {
+        return fail('持仓股数不足');
+      }
+      syncStocks(state, false);
+      const price = state.stocks.prices[command.stockId];
+      const soldBasis =
+        command.shares === pos.shares
+          ? pos.costBasis
+          : Math.round((pos.costBasis * command.shares) / pos.shares);
+      const gross = command.shares * price;
+      const fee = stockTradeFee(gross);
+      const proceeds = Math.max(0, gross - fee);
+      const pnl = proceeds - soldBasis;
+
+      state.cash += proceeds;
+      pos.shares -= command.shares;
+      pos.costBasis -= soldBasis;
+      pos.avgCost = pos.shares > 0 ? Math.round(pos.costBasis / pos.shares) : 0;
+      state.stocks.realizedPnl += pnl;
+      state.stocks.totalSells += gross;
+      state.stocks.lifetimeFees += fee;
+      const spec = STOCKS[command.stockId];
+      log(
+        state,
+        'stock',
+        `卖出 ${spec.name}(${spec.ticker}) × ${command.shares}（已实现 ${pnl >= 0 ? '+' : '-'}${formatMoney(Math.abs(pnl))}）`,
+        proceeds,
+      );
+      return ok(
+        `已卖出 ${spec.name} × ${command.shares} 股，到账 ${formatMoney(proceeds)}`,
+      );
+    }
+    case 'buy-room-item': {
+      const item = getRoomItem(command.itemId);
+      if (!item) return fail('未知的空间装扮物品');
+      if (state.room.owned.includes(item.id)) return fail('已拥有该物品');
+      const lockReason = getRoomItemLockReason(state, item);
+      if (lockReason) return fail(lockReason);
+      const shortage = shortfall(state, item.price);
+      if (shortage) return fail(`购买还差 ${formatMoney(shortage)}`);
+      state.cash -= item.price;
+      state.room.owned.push(item.id);
+      state.room.equipped[item.slot] = item.id;
+      state.room.lifetimeSpent += item.price;
+      log(state, 'room', `购置并启用「${item.name}」`, -item.price);
+      return ok(`已购置并换上「${item.name}」`);
+    }
+    case 'equip-room-item': {
+      if (!ROOM_SLOTS.includes(command.slot)) return fail('无效的装修槽位');
+      const item = getRoomItem(command.itemId);
+      if (!item || item.slot !== command.slot) return fail('物品与槽位不匹配');
+      if (!state.room.owned.includes(item.id)) return fail('尚未拥有该物品');
+      state.room.equipped[command.slot] = item.id;
+      return ok(`已切换为「${item.name}」`);
+    }
+    case 'advance-rocket-stage': {
+      if (!state.rocket.unlocked) return fail('请先建造便携电源工坊以解锁火箭计划');
+      const stage = command.stage ?? nextRocketStage(state);
+      if (!stage || !ROCKET_STAGES.includes(stage)) return fail('火箭全部建造阶段已完成');
+      if (state.rocket.stages[stage]) return fail('该阶段已建造完成');
+      const spec = ROCKET_STAGE_SPECS[stage];
+      if (spec.prereq && !state.rocket.stages[spec.prereq]) {
+        return fail(`需先完成「${ROCKET_STAGE_SPECS[spec.prereq].name}」`);
+      }
+      if (state.deliveries < spec.minDeliveries) {
+        return fail(`需累计完成 ${spec.minDeliveries} 单货运里程碑`);
+      }
+      if (state.factory.batches < spec.minFactoryBatches) {
+        return fail(`需工坊累计生产 ${spec.minFactoryBatches} 批便携电源`);
+      }
+      const shortage = shortfall(state, spec.cost);
+      if (shortage) return fail(`建造还差 ${formatMoney(shortage)}`);
+      state.cash -= spec.cost;
+      state.rocket.stages[stage] = true;
+      state.rocket.lifetimeSpent += spec.cost;
+      log(state, 'rocket', `火箭工程进度：「${spec.name}」已落成`, -spec.cost);
+      triggerStockNews(state, 'aero-dynamics', 0.07, `火箭「${spec.name}」验收通过，星穹动力利好`);
+      syncStocks(state, false);
+      return ok(`已完成火箭阶段「${spec.name}」`);
+    }
+    case 'launch-rocket': {
+      const r = state.rocket;
+      if (!r.unlocked) return fail('请先建造便携电源工坊以解锁火箭计划');
+      if (!allRocketStagesBuilt(state)) return fail('需先完成全部 3 个建造阶段');
+      if (r.phase !== 'idle') return fail('火箭发射任务正在执行中');
+      if (r.cooldownRemainingMs > 0) {
+        return fail(`塔架整备冷却中（剩余 ${Math.ceil(r.cooldownRemainingMs / 1000)}s）`);
+      }
+      const fee = r.launches > 0 ? PHASE_B.rocketRelaunchCost : 0;
+      if (fee > 0) {
+        const shortage = shortfall(state, fee);
+        if (shortage) return fail(`加注与复检还差 ${formatMoney(shortage)}`);
+        state.cash -= fee;
+        r.lifetimeSpent += fee;
+        log(state, 'rocket', '火箭复用燃料加注与复检完成', -fee);
+      }
+      r.phase = 'countdown';
+      r.phaseElapsedMs = 0;
+      log(state, 'rocket', '进入 T-3 秒发射倒计时！');
+      return ok(r.launches === 0 ? '首枚可回收火箭进入倒计时！' : '复用发射任务进入倒计时！');
     }
   }
 }

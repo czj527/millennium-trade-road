@@ -13,8 +13,9 @@ import type { DesktopSnapshot } from '../desktop/tauriBridge';
 import type { Command, GameState } from '../core/types';
 import { paintGoodIcons } from '../render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from '../render/lighting';
+import type { DrawerTab, PanelCtx, PanelModule } from './panelTypes';
 
-export type DrawerTab = 'market' | 'factory' | 'book' | 'options';
+export type { DrawerTab };
 export type UiSkin = 'pixel-hud' | 'sheet';
 export type SchemePref = 'light' | 'dark' | 'system';
 
@@ -34,6 +35,10 @@ export interface DrawerThemeCallbacks {
   toggleLowPower: () => void;
   getMuted: () => boolean;
   toggleMuted: () => void;
+  isCompact: () => boolean;
+  getPanelCtx: () => PanelCtx;
+  modules?: Partial<Record<'rocket' | 'stocks' | 'room', PanelModule>>;
+  saveModule?: PanelModule;
   onRequestResetSave: () => void;
   onDrawerStateChange?: (openTab: DrawerTab | null) => void;
   desktop?: {
@@ -47,6 +52,9 @@ export interface DrawerThemeCallbacks {
 const TITLES: Record<DrawerTab, string> = {
   market: '全城实时行情与收购价',
   factory: '便携电源工坊',
+  rocket: '航天研发与发射',
+  stocks: '实业联动盘口',
+  room: '个人小屋与陈列',
   book: '经营账本与电台日志',
   options: '视图、光影、音效与存档',
 };
@@ -79,14 +87,102 @@ export function createDrawerController(
 
   let activeTab: DrawerTab = 'market';
   let marketOrigin: CityId | null = null;
+  let mountedModule: PanelModule | null = null;
+  let mountedKind: DrawerTab | 'save' | null = null;
+  let suppressCloseEvent = false;
+  let presentedModal: boolean | null = null;
 
-  function renderBody() {
+  function unmountActiveModule() {
+    if (mountedModule) {
+      mountedModule.unmount();
+      mountedModule = null;
+      mountedKind = null;
+    }
+  }
+
+  function syncTabMeta() {
+    const stocksUnlocked = state.factory.built;
     text('drawerHeading', TITLES[activeTab]);
     tabs.forEach((btn) => {
-      const sel = btn.dataset.tab === activeTab;
+      const tabId = btn.dataset.tab as DrawerTab;
+      const sel = tabId === activeTab;
       btn.setAttribute('aria-selected', String(sel));
       btn.toggleAttribute('focusgroupstart', sel);
+      if (tabId === 'stocks') {
+        if (stocksUnlocked) {
+          btn.removeAttribute('data-locked');
+          btn.title = '实业联动盘口';
+        } else {
+          btn.setAttribute('data-locked', 'true');
+          btn.title = '建成便携电源工坊后解锁';
+        }
+      }
     });
+  }
+
+  function desktopModeLabel(snap: DesktopSnapshot | null): string {
+    if (!snap) return '桌面壳已连接';
+    const modeLabel =
+      snap.windowMode === 'dock-quiet'
+        ? '32px 静默条'
+        : snap.windowMode === 'dock'
+          ? '168px 贴底'
+          : snap.windowMode === 'dock-map'
+            ? '底栏+弹窗'
+            : '完整窗口';
+    return `${modeLabel} · ${snap.bounds.scaleFactor}× DPI`;
+  }
+
+  function renderOptionsDesktopStatus() {
+    const snap = theme.desktop?.getSnapshot() ?? null;
+    const modeSpan = body.querySelector('#optDesktopMode');
+    if (modeSpan) modeSpan.textContent = desktopModeLabel(snap);
+    const passBtn = body.querySelector<HTMLButtonElement>('#desktopPassBtn');
+    if (passBtn) {
+      const active = Boolean(snap?.ignoreCursorEvents);
+      passBtn.className = active ? 'btn-primary' : 'btn-secondary';
+      passBtn.textContent = active
+        ? '解除鼠标穿透 (Ctrl+Alt+T)'
+        : '开启鼠标穿透 (Ctrl+Alt+T)';
+    }
+    const note = body.querySelector('#optDesktopNote');
+    if (note) {
+      note.textContent = snap
+        ? `物理 ${snap.bounds.outerSize.width}×${snap.bounds.outerSize.height}px（逻辑 ${Math.round(snap.bounds.logicalOuterSize.width)}×${Math.round(snap.bounds.logicalOuterSize.height)}px） · 托盘${snap.trayReady ? '就绪' : '未启用'} · 热键 ${snap.hotkeysRegistered.length ? snap.hotkeysRegistered.join(' / ') : '无'}`
+        : '全局快捷键：Ctrl+Alt+H 老板键，Ctrl+Alt+T 鼠标穿透，Ctrl+Alt+D 切底栏/完整窗。';
+    }
+  }
+
+  function renderBody(preserveModule = false) {
+    syncTabMeta();
+
+    if (activeTab === 'rocket' || activeTab === 'stocks' || activeTab === 'room') {
+      const mod = theme.modules?.[activeTab] ?? null;
+      if (preserveModule && mountedKind === activeTab && mountedModule) {
+        mountedModule.update();
+        return;
+      }
+      unmountActiveModule();
+      body.innerHTML = '';
+      if (mod) {
+        mountedModule = mod;
+        mountedKind = activeTab;
+        mod.mount(body, theme.getPanelCtx());
+      } else {
+        body.innerHTML = `<div class="auto-box"><span class="auto-hint">模块加载中…</span></div>`;
+      }
+      return;
+    }
+
+    if (activeTab === 'options' && preserveModule && mountedKind === 'save' && body.querySelector('#saveSlot')) {
+      renderOptionsDesktopStatus();
+      mountedModule?.update();
+      return;
+    }
+
+    if (activeTab !== 'options') {
+      unmountActiveModule();
+    }
 
     if (activeTab === 'market') {
       const fromCity: CityId = marketOrigin ?? state.vehicle.currentCity;
@@ -259,11 +355,7 @@ export function createDrawerController(
       <div class="auto-box">
         <div class="sec-head">
           <strong>Windows 桌面壳控制（Tauri 2）</strong>
-          <span>${
-            desktopSnap
-              ? `${desktopSnap.windowMode === 'dock' ? '168px 贴底' : desktopSnap.windowMode === 'dock-map' ? '底栏+地图' : '完整窗口'} · ${desktopSnap.bounds.scaleFactor}× DPI`
-              : '桌面壳已连接'
-          }</span>
+          <span id="optDesktopMode">${desktopModeLabel(desktopSnap)}</span>
         </div>
         <div class="btn-row">
           <button type="button" class="${desktopSnap?.ignoreCursorEvents ? 'btn-primary' : 'btn-secondary'}" id="desktopPassBtn">
@@ -276,7 +368,7 @@ export function createDrawerController(
             重新贴底对齐
           </button>
         </div>
-        <p class="dim-note" style="margin-top:6px;font-size:12px">
+        <p class="dim-note" id="optDesktopNote" style="margin-top:6px;font-size:12px">
           ${
             desktopSnap
               ? `物理 ${desktopSnap.bounds.outerSize.width}×${desktopSnap.bounds.outerSize.height}px（逻辑 ${Math.round(desktopSnap.bounds.logicalOuterSize.width)}×${Math.round(desktopSnap.bounds.logicalOuterSize.height)}px） · 托盘${desktopSnap.trayReady ? '就绪' : '未启用'} · 热键 ${desktopSnap.hotkeysRegistered.length ? desktopSnap.hotkeysRegistered.join(' / ') : '无'}`
@@ -286,6 +378,9 @@ export function createDrawerController(
       </div>
       `
       : '';
+
+    const prevSaveSlot =
+      mountedKind === 'save' ? body.querySelector<HTMLElement>('#saveSlot') : null;
 
     body.innerHTML = `
       <div class="auto-box">
@@ -339,7 +434,7 @@ export function createDrawerController(
       ${desktopHtml}
 
       <div class="auto-box">
-        <div class="sec-head"><strong>音效、动效与本地存档（Schema v2）</strong><span>${getSaveOk() ? '自动保存正常' : '只读恢复态'}</span></div>
+        <div class="sec-head"><strong>音效、动效与本地存档（Schema v3）</strong><span>${getSaveOk() ? '自动保存正常' : '只读恢复态'}</span></div>
         <div class="btn-row">
           <button type="button" class="btn-secondary" id="toggleSoundOptBtn">
             ${isMuted ? '提示音效：关' : '提示音效：开'}
@@ -351,12 +446,27 @@ export function createDrawerController(
             光影标杆页
           </a>
         </div>
+        <div id="saveSlot"></div>
         <div class="btn-row">
-          <button type="button" class="btn-secondary" id="exportSaveBtn">复制存档 JSON</button>
           <button type="button" class="btn-secondary" id="resetSaveBtn">重置全新开局…</button>
         </div>
       </div>
     `;
+
+    const newSaveSlot = body.querySelector<HTMLElement>('#saveSlot');
+    if (newSaveSlot) {
+      if (prevSaveSlot && mountedKind === 'save') {
+        newSaveSlot.replaceWith(prevSaveSlot);
+        mountedModule?.update();
+      } else {
+        unmountActiveModule();
+        if (theme.saveModule) {
+          mountedModule = theme.saveModule;
+          mountedKind = 'save';
+          theme.saveModule.mount(newSaveSlot, theme.getPanelCtx());
+        }
+      }
+    }
 
     body.querySelectorAll<HTMLButtonElement>('[data-pick-skin]').forEach((b) => {
       b.onclick = () => {
@@ -407,14 +517,13 @@ export function createDrawerController(
     if (desktopPassBtn && theme.desktop) {
       desktopPassBtn.onclick = () => {
         theme.desktop!.toggleClickThrough();
-        renderBody();
       };
     }
 
     const desktopBossBtn = body.querySelector<HTMLButtonElement>('#desktopBossBtn');
     if (desktopBossBtn && theme.desktop) {
       desktopBossBtn.onclick = () => {
-        dialog.close();
+        close();
         theme.desktop!.hideToTray();
       };
     }
@@ -423,7 +532,6 @@ export function createDrawerController(
     if (desktopRealignBtn && theme.desktop) {
       desktopRealignBtn.onclick = () => {
         theme.desktop!.realignDock();
-        renderBody();
       };
     }
 
@@ -443,20 +551,6 @@ export function createDrawerController(
       };
     }
 
-    const exportBtn = body.querySelector<HTMLButtonElement>('#exportSaveBtn');
-    if (exportBtn) {
-      exportBtn.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(JSON.stringify(state, null, 2));
-          msg.textContent = '已复制 v2 存档 JSON 到剪贴板';
-          msg.hidden = false;
-        } catch {
-          msg.textContent = '剪贴板不可用，请从开发者工具读取 localStorage';
-          msg.hidden = false;
-        }
-      };
-    }
-
     const resetBtn = body.querySelector<HTMLButtonElement>('#resetSaveBtn');
     if (resetBtn) {
       resetBtn.onclick = () => {
@@ -465,29 +559,80 @@ export function createDrawerController(
     }
   }
 
+  function presentDialog(wantModal: boolean) {
+    if (dialog.open && presentedModal === wantModal) return;
+    if (dialog.open) {
+      suppressCloseEvent = true;
+      dialog.close();
+      suppressCloseEvent = false;
+    }
+    presentedModal = wantModal;
+    if (wantModal) {
+      dialog.showModal();
+    } else {
+      dialog.show();
+    }
+  }
+
   function open(tab: DrawerTab) {
     activeTab = tab;
     if (tab === 'market') marketOrigin = state.vehicle.currentCity;
     msg.hidden = true;
-    renderBody();
-    if (!dialog.open) dialog.showModal();
+    renderBody(false);
+    presentDialog(!theme.isCompact());
+    if (document.hasFocus()) {
+      tabs.find((btn) => btn.dataset.tab === activeTab)?.focus();
+    }
     theme.onDrawerStateChange?.(activeTab);
   }
 
   function close() {
+    unmountActiveModule();
+    presentedModal = null;
     if (dialog.open) dialog.close();
     theme.onDrawerStateChange?.(null);
   }
 
+  function reSyncPresentation() {
+    if (!dialog.open) return;
+    presentDialog(!theme.isCompact());
+  }
+
   dialog.addEventListener('close', () => {
+    if (suppressCloseEvent) return;
+    unmountActiveModule();
+    presentedModal = null;
     theme.onDrawerStateChange?.(null);
+  });
+
+  // Non-modal dock drawer Esc dismiss
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dialog.open && presentedModal === false) {
+      e.preventDefault();
+      close();
+    }
+  });
+
+  // Dismiss dock drawer when clicking outside both #drawer and #roadStrip
+  document.addEventListener('pointerdown', (e) => {
+    if (!dialog.open || presentedModal !== false) return;
+    const target = e.target as Node | null;
+    if (!target) return;
+    if (dialog.contains(target)) return;
+    const roadStrip = document.getElementById('roadStrip');
+    if (roadStrip?.contains(target)) return;
+    const actionModal = document.getElementById('actionModal');
+    if (actionModal?.contains(target)) return;
+    close();
   });
 
   tabs.forEach((btn) => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab as DrawerTab;
       if (activeTab === 'market') marketOrigin = state.vehicle.currentCity;
-      renderBody();
+      msg.hidden = true;
+      renderBody(false);
+      theme.onDrawerStateChange?.(activeTab);
     };
   });
   el('drawerClose').onclick = close;
@@ -495,9 +640,16 @@ export function createDrawerController(
   return {
     open,
     close,
+    reSyncPresentation,
+    getActiveTab: () => (dialog.open ? activeTab : null),
     isOpen: () => dialog.open,
+    notify(message: string) {
+      if (!dialog.open) return;
+      msg.textContent = message;
+      msg.hidden = false;
+    },
     refresh() {
-      if (dialog.open) renderBody();
+      if (dialog.open) renderBody(true);
     },
   };
 }

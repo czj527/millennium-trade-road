@@ -5,12 +5,26 @@ import {
   GOOD_IDS,
   PHASE_A,
   ROAD_LINKS,
+  ROCKET_STAGES,
+  ROOM_SLOTS,
+  ROOM_SLOT_LABELS,
+  STOCK_IDS,
   formatMoney as money,
   getRoadLink,
   type CityId,
   type GoodId,
+  type StockId,
 } from '../core/balance';
 import { shortfall } from '../core/commands';
+import {
+  getIndustrialValuation,
+  getRocketStatus,
+  getRoomItem,
+  getStockQuotes,
+  isStocksUnlocked,
+  stockTradeFee,
+} from '../core/phaseB';
+import { exportSaveJson } from '../core/save';
 import {
   batchQuote,
   cityGoodsProfile,
@@ -26,8 +40,9 @@ import {
 import { currentVehicleProgress } from '../core/simulation';
 import type { Command, GameState, VehicleTier } from '../core/types';
 import { timer } from './panels';
+import { renderTextTrend } from './sparkline';
 
-export type SheetTabId = 'dispatch' | 'market' | 'factory' | 'book';
+export type SheetTabId = 'dispatch' | 'market' | 'factory' | 'book' | 'invest' | 'capex';
 
 export interface SheetWorkbookCallbacks {
   act: (cmd: Command) => boolean;
@@ -102,7 +117,10 @@ function sanitizeCorpText(raw: string): string {
     .replace(/跑商/g, '调拨')
     .replace(/发车/g, '调拨执行')
     .replace(/游戏/g, '图形视图')
-    .replace(/伪装/g, '工作簿');
+    .replace(/伪装/g, '工作簿')
+    .replace(/股票|盘口/g, '投资配置')
+    .replace(/火箭/g, '航天工程')
+    .replace(/小屋/g, '办公环境');
 }
 
 const ROAD_KIND_CORP: Record<'highway' | 'bridge' | 'coastal', string> = {
@@ -213,6 +231,7 @@ export function createSheetWorkbook(
   let showCharts = true;
   let hoveredNode: CityId | null = null;
   let loopDraft: CityId[] | null = null;
+  let selectedStockId: StockId = STOCK_IDS[0];
   let activeCellRef = 'C5';
   let activeFormula = '=ROUND(SUM(F5:F7), 0)';
   let statusNote = '就绪';
@@ -225,6 +244,53 @@ export function createSheetWorkbook(
   const statusAvgEl = root.querySelector<HTMLElement>('#wbStatusAvg')!;
   const statusCountEl = root.querySelector<HTMLElement>('#wbStatusCount')!;
   const statusSumEl = root.querySelector<HTMLElement>('#wbStatusSum')!;
+  const tablistEl = root.querySelector<HTMLElement>('#wbTablist');
+  const ribbonEl = root.querySelector<HTMLElement>('#wbRibbonTools');
+  const statusBarEl = root.querySelector<HTMLElement>('.wb-status-bar');
+
+  // Inject Phase B workbook tabs dynamically (zero index.html edit, zero canvas)
+  if (tablistEl && !tablistEl.querySelector('[data-wb-tab="invest"]')) {
+    const investBtn = document.createElement('button');
+    investBtn.type = 'button';
+    investBtn.setAttribute('role', 'tab');
+    investBtn.className = 'wb-tab';
+    investBtn.dataset.wbTab = 'invest';
+    investBtn.setAttribute('aria-selected', 'false');
+    investBtn.textContent = '投资台账';
+    tablistEl.appendChild(investBtn);
+  }
+  if (tablistEl && !tablistEl.querySelector('[data-wb-tab="capex"]')) {
+    const capexBtn = document.createElement('button');
+    capexBtn.type = 'button';
+    capexBtn.setAttribute('role', 'tab');
+    capexBtn.className = 'wb-tab';
+    capexBtn.dataset.wbTab = 'capex';
+    capexBtn.setAttribute('aria-selected', 'false');
+    capexBtn.textContent = '资本项目';
+    tablistEl.appendChild(capexBtn);
+  }
+
+  // Inject contextual ribbon group for 投资台账 / 资本项目
+  let ctxRibbonEl = root.querySelector<HTMLElement>('#wbCtxRibbon');
+  if (!ctxRibbonEl && ribbonEl) {
+    ctxRibbonEl = document.createElement('div');
+    ctxRibbonEl.id = 'wbCtxRibbon';
+    ctxRibbonEl.className = 'wb-rib-ctx';
+    ctxRibbonEl.setAttribute('role', 'group');
+    ctxRibbonEl.setAttribute('aria-label', '资本与投资操作');
+    ribbonEl.appendChild(ctxRibbonEl);
+  }
+
+  // Inject status-bar metric: 投资占用 xx%
+  let statusInvestEl = root.querySelector<HTMLElement>('#wbStatusInvest');
+  if (!statusInvestEl && statusBarEl) {
+    statusInvestEl = document.createElement('span');
+    statusInvestEl.id = 'wbStatusInvest';
+    statusInvestEl.className = 'wb-status-metric wb-status-phaseb';
+    const viewIcons = statusBarEl.querySelector('.wb-view-icons');
+    statusBarEl.insertBefore(statusInvestEl, viewIcons);
+  }
+
   const tabBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-wb-tab]')];
   const highlightBtn = root.querySelector<HTMLButtonElement>('#wbHighlightBtn')!;
   const chartsBtn = root.querySelector<HTMLButtonElement>('#wbChartsBtn');
@@ -244,6 +310,12 @@ export function createSheetWorkbook(
     } else if (tab === 'factory') {
       activeCellRef = 'E4';
       activeFormula = `=IF(F2="运转中", TEXT(E4,"0%"), "待立项")`;
+    } else if (tab === 'invest') {
+      activeCellRef = 'F5';
+      activeFormula = '=SUM(F5:F6)/MAX(1,D2)';
+    } else if (tab === 'capex') {
+      activeCellRef = 'E5';
+      activeFormula = '=COUNTIF(E5:E7,"已验收")&"/3"';
     } else {
       activeCellRef = 'C5';
       activeFormula = `=SUM(C5:C24)`;
@@ -398,6 +470,40 @@ export function createSheetWorkbook(
     statusAvgEl.textContent = `平均值: ${money(avg)}`;
     statusCountEl.textContent = `计数: ${state.deliveries}`;
     statusSumEl.textContent = `求和: ${money(state.cash)}`;
+    if (statusInvestEl) {
+      if (isStocksUnlocked(state)) {
+        const val = getIndustrialValuation(state);
+        const pctCap = val.stockCap > 0 ? Math.round((val.stockInvested / val.stockCap) * 100) : 0;
+        statusInvestEl.textContent = `投资占用 ${pctCap}%`;
+      } else {
+        statusInvestEl.textContent = '投资未开通';
+      }
+    }
+    if (ctxRibbonEl) {
+      const parts: string[] = [];
+      const rk = getRocketStatus(state);
+      if (activeTab === 'invest' && isStocksUnlocked(state)) {
+        const quotes = getStockQuotes(state);
+        const q = quotes.find((item) => item.stockId === selectedStockId) ?? quotes[0];
+        parts.push(`<span class="wb-rib-sep" role="separator" aria-orientation="vertical"></span>`);
+        parts.push(
+          `<button type="button" class="wb-rib-btn" data-wb-ctx="invest-buy-5" ${q.maxBuyableShares >= 5 ? '' : 'disabled'} title="申购 1 手 = 5 股">申购 ${q.ticker} (5股)</button>`,
+        );
+        parts.push(
+          `<button type="button" class="wb-rib-btn" data-wb-ctx="invest-sell-5" ${q.sharesOwned >= 5 ? '' : 'disabled'} title="赎回 1 手 = 5 股">赎回 ${q.ticker} (5股)</button>`,
+        );
+      }
+      if (rk.canLaunch) {
+        parts.push(`<span class="wb-rib-sep" role="separator" aria-orientation="vertical"></span>`);
+        parts.push(
+          `<button type="button" class="wb-rib-btn wb-rib-primary" data-wb-ctx="capex-launch" title="执行资本项目复用任务">执行任务</button>`,
+        );
+      }
+      const nextHtml = parts.join('');
+      if (ctxRibbonEl.innerHTML !== nextHtml) {
+        ctxRibbonEl.innerHTML = nextHtml;
+      }
+    }
     updateFormulaBar();
   }
 
@@ -643,7 +749,88 @@ export function createSheetWorkbook(
     if (activeTab === 'market') return renderMarketSpreadChart();
     if (activeTab === 'factory') return renderFactoryMixChart();
     if (activeTab === 'book') return renderLedgerTrendChart();
+    if (activeTab === 'invest') return renderInvestAllocChart();
+    if (activeTab === 'capex') return renderCapexSummaryChart();
     return renderDispatchComboChart();
+  }
+
+  function renderInvestAllocChart(): string {
+    const val = getIndustrialValuation(state);
+    const quotes = getStockQuotes(state);
+    const rows = [
+      ...quotes.map((q) => ({ label: `${q.ticker} 持仓`, val: q.costBasis, hi: q.stockId === selectedStockId })),
+      { label: '剩余额度', val: val.stockRemainingCap, hi: false },
+    ];
+    const maxV = niceAxisMax(Math.max(...rows.map((r) => r.val), val.stockCap), 1000);
+    const W = 400;
+    const H = 148;
+    const L = 96;
+    const R = 330;
+    const bars = rows
+      .map((row, i) => {
+        const y = 24 + i * 38;
+        const bw = Math.max(4, (row.val / maxV) * (R - L));
+        return `
+          <text class="wb-hbar-lbl" x="${L - 8}" y="${y + 13}" text-anchor="end">${row.label}</text>
+          <rect class="wb-bar ${row.hi ? 'is-sel' : ''}" x="${L}" y="${y + 2}" width="${bw.toFixed(1)}" height="16" rx="1" />
+          <text class="wb-bar-val" x="${(L + bw + 6).toFixed(1)}" y="${y + 13}" text-anchor="start">${money(row.val)}</text>
+        `;
+      })
+      .join('');
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：投资额度分配与持仓占用 (CNY)</figcaption>
+          <span class="wb-chart-note">上限 ${money(val.stockCap)}</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            <line class="wb-axis-line" x1="${L}" y1="14" x2="${L}" y2="132" />
+            ${bars}
+          </svg>
+        </div>
+      </figure>
+    `;
+  }
+
+  function renderCapexSummaryChart(): string {
+    const rk = getRocketStatus(state);
+    const builtBudget = rk.stages.filter((s) => s.built).reduce((sum, s) => sum + s.cost, 0);
+    const rows = [
+      { label: '航天工程投入', val: builtBudget, hi: true },
+      { label: '任务累计回款', val: rk.lifetimeRewards, hi: rk.lifetimeRewards > 0 },
+      { label: '办公改造投入', val: state.room.lifetimeSpent, hi: false },
+    ];
+    const maxV = niceAxisMax(Math.max(...rows.map((r) => r.val)), 10000);
+    const W = 400;
+    const H = 148;
+    const L = 104;
+    const R = 330;
+    const bars = rows
+      .map((row, i) => {
+        const y = 24 + i * 38;
+        const bw = Math.max(4, (row.val / maxV) * (R - L));
+        return `
+          <text class="wb-hbar-lbl" x="${L - 8}" y="${y + 13}" text-anchor="end">${row.label}</text>
+          <rect class="wb-bar ${row.hi ? 'is-sel' : ''}" x="${L}" y="${y + 2}" width="${bw.toFixed(1)}" height="16" rx="1" />
+          <text class="wb-bar-val" x="${(L + bw + 6).toFixed(1)}" y="${y + 13}" text-anchor="start">${money(row.val)}</text>
+        `;
+      })
+      .join('');
+    return `
+      <figure class="wb-chart-card wb-chart-sub" aria-labelledby="wbSubChartCap">
+        <div class="wb-chart-head">
+          <figcaption id="wbSubChartCap" class="wb-chart-title">图2：资本项目累计投入与回款对比 (CNY)</figcaption>
+          <span class="wb-chart-note">已验收 ${rk.stages.filter((s) => s.built).length}/3</span>
+        </div>
+        <div class="wb-sub-plot">
+          <svg class="wb-sub-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+            <line class="wb-axis-line" x1="${L}" y1="14" x2="${L}" y2="132" />
+            ${bars}
+          </svg>
+        </div>
+      </figure>
+    `;
   }
 
   function renderDispatchComboChart(): string {
@@ -1130,6 +1317,16 @@ export function createSheetWorkbook(
            <td><button type="button" class="wb-cell-act" data-wb-jump="factory">查看产线</button></td>
          </tr>`;
 
+    const builtCount = ROCKET_STAGES.filter((st) => state.rocket.stages[st]).length;
+    const investQuotes = getStockQuotes(state);
+    const totalUnrealized = investQuotes.reduce((s, q) => s + q.unrealizedPnl, 0);
+    const unrealText =
+      totalUnrealized === 0
+        ? '¥0'
+        : `${totalUnrealized > 0 ? '+' : '−'}${money(Math.abs(totalUnrealized))}`;
+    const unrealCls =
+      totalUnrealized > 0 ? 'wb-hi-pos' : totalUnrealized < 0 ? 'wb-hi-neg' : 'wb-muted';
+
     return `
       <table class="wb-table">
         <caption id="wbTableCap">2026 Q4 区域仓配调拨与毛利核算工作表</caption>
@@ -1151,12 +1348,12 @@ export function createSheetWorkbook(
             <td class="num wb-kpi-v">${money(state.cash)}</td>
             <td class="wb-kpi-k">累计净利</td>
             <td class="num wb-kpi-v wb-hi-pos">+${money(state.lifetimeNet)}</td>
-            <td class="wb-kpi-k">完成批次</td>
-            <td class="num wb-kpi-v">${state.deliveries}</td>
-            <td class="wb-kpi-k">当前运力</td>
-            <td>${FLEET_LABEL[spec.id]} (${spec.capacity}托)</td>
-            <td class="wb-kpi-k">驻留仓</td>
-            <td>${HUB_META[v.currentCity].short}</td>
+            <td class="wb-kpi-k">批次/运力</td>
+            <td class="num wb-kpi-v">${state.deliveries} · ${FLEET_TAG[spec.id]}</td>
+            <td class="wb-kpi-k">资本项目</td>
+            <td class="num wb-kpi-v">${builtCount}/3</td>
+            <td class="wb-kpi-k">投资浮动</td>
+            <td class="num wb-kpi-v ${unrealCls}">${isStocksUnlocked(state) ? unrealText : '—'}</td>
           </tr>
           <tr class="wb-sec-row">
             <th scope="row">3</th>
@@ -1363,6 +1560,308 @@ export function createSheetWorkbook(
     `;
   }
 
+  function renderInvestSheet(): string {
+    const unlocked = isStocksUnlocked(state);
+    const val = getIndustrialValuation(state);
+    const quotes = getStockQuotes(state);
+    const capPct = val.stockCap > 0 ? Math.min(100, Math.round((val.stockInvested / val.stockCap) * 100)) : 0;
+    const totalUnrealized = quotes.reduce((s, q) => s + q.unrealizedPnl, 0);
+    const fmtSigned = (n: number) =>
+      n === 0 ? '¥0' : `${n > 0 ? '+' : '−'}${money(Math.abs(n))}`;
+
+    const rowsHtml = quotes
+      .map((q, idx) => {
+        const isSel = q.stockId === selectedStockId;
+        const rowNum = 5 + idx;
+        const occPct = val.stockCap > 0 ? Math.min(100, Math.round((q.costBasis / val.stockCap) * 100)) : 0;
+        const pnlCls =
+          highlightMargins && q.unrealizedPnl > 0
+            ? 'wb-hi-pos'
+            : highlightMargins && q.unrealizedPnl < 0
+              ? 'wb-hi-neg'
+              : '';
+        const trend = renderTextTrend(q.history, 6);
+        const corpName = q.stockId === 'bay-logistics' ? '海湾航运' : '星穹制造';
+        const corpFull = q.stockId === 'bay-logistics' ? '海湾航运联营' : '星穹制造联营';
+        const oneFee = q.price + stockTradeFee(q.price);
+        const actCell = !unlocked
+          ? '<span class="wb-tag-lock">待开通</span>'
+          : `<div class="wb-multi-act is-compact">
+               <button type="button" class="wb-cell-act" data-wb-invest-buy="${q.stockId}" data-wb-qty="5" ${q.maxBuyableShares >= 5 ? '' : `disabled title="可配上限 ${q.maxBuyableShares} 股"`}>申购5</button>
+               <button type="button" class="wb-cell-act" data-wb-invest-sell="${q.stockId}" data-wb-qty="5" ${q.sharesOwned >= 5 ? '' : 'disabled title="持仓不足 5 股"'}>赎回5</button>
+               <button type="button" class="wb-cell-act" data-wb-invest-buy="${q.stockId}" data-wb-qty="1" ${q.maxBuyableShares >= 1 ? `title="约 ${money(oneFee)}"` : 'disabled'}>+1</button>
+             </div>`;
+        return `
+          <tr class="${isSel ? 'is-selected-row' : ''}" data-wb-invest-row="${q.stockId}">
+            <th scope="row">${rowNum}</th>
+            <td class="mono ${isSel ? 'is-active-cell' : ''}">${q.ticker}</td>
+            <td><button type="button" class="wb-cell-link" data-wb-select-stock="${q.stockId}" title="${corpFull}">${corpName}</button></td>
+            <td class="wb-text-trend" title="近期走势">${trend}</td>
+            <td class="num">${money(q.price)}</td>
+            <td class="num">${q.sharesOwned}</td>
+            <td class="num">${q.sharesOwned > 0 ? money(q.costBasis) : '—'}</td>
+            <td class="num">${q.sharesOwned > 0 ? money(q.marketValue) : '—'}</td>
+            <td class="num ${pnlCls}">${fmtSigned(q.unrealizedPnl)}</td>
+            <td>
+              <div class="wb-databar is-cap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${occPct}">
+                <span class="wb-databar-fill" style="width:${occPct}%"></span>
+                <b class="wb-databar-txt">${occPct}%</b>
+              </div>
+            </td>
+            <td>${actCell}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const signalRows = quotes
+      .map((q, idx) => {
+        const corpName = q.stockId === 'bay-logistics' ? '海湾航运' : '星穹制造';
+        const terms = q.signalBreakdown
+          .filter((t) => Math.abs(t.value) >= 0.0005)
+          .map((t) => `${t.label} ${t.value > 0 ? '+' : ''}${(t.value * 100).toFixed(1)}%`)
+          .join(' · ');
+        const newsNote = q.activeNews
+          ? `${sanitizeCorpText(q.activeNews.title)}（${q.newsRampProgress >= 1 ? '已反映' : `反映 ${q.newsRampSteps}/${q.newsRampTotalSteps}`} · 剩 ${timer(q.newsRemainingMs)}）`
+          : '暂无新增公告';
+        return `
+          <tr>
+            <th scope="row">${9 + idx}</th>
+            <td class="mono">${q.ticker}</td>
+            <td>${corpName}</td>
+            <td colspan="3" class="wb-muted wb-wrap-cell">${terms || '平稳运行'}</td>
+            <td colspan="5" class="wb-wrap-cell">${newsNote}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    return `
+      <table class="wb-table wb-table-invest">
+        <caption id="wbTableCap">区域联营投资台账与额度核算表</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="10"><strong>区域联营投资台账（独立核算口径 · 实业规模 ${Math.round(val.capRatio * 100)}% 上限）</strong></td>
+          </tr>
+          <tr class="wb-kpi-row">
+            <th scope="row">2</th>
+            <td class="wb-kpi-k">额度上限</td>
+            <td class="num wb-kpi-v">${money(val.stockCap)}</td>
+            <td class="wb-kpi-k">已占用</td>
+            <td class="num wb-kpi-v">${money(val.stockInvested)} (${capPct}%)</td>
+            <td class="wb-kpi-k">已实现</td>
+            <td class="num wb-kpi-v ${state.stocks.realizedPnl > 0 ? 'wb-hi-pos' : state.stocks.realizedPnl < 0 ? 'wb-hi-neg' : ''}">${fmtSigned(state.stocks.realizedPnl)}</td>
+            <td class="wb-kpi-k">浮动盈亏</td>
+            <td class="num wb-kpi-v ${totalUnrealized > 0 ? 'wb-hi-pos' : totalUnrealized < 0 ? 'wb-hi-neg' : ''}">${fmtSigned(totalUnrealized)}</td>
+            <td class="wb-kpi-k">手续费</td>
+            <td class="num wb-kpi-v">${money(state.stocks.lifetimeFees)}</td>
+          </tr>
+          <tr class="wb-sec-row">
+            <th scope="row">3</th>
+            <td colspan="10">${unlocked ? '一、投资持仓明细（点击代码行切换工具栏快捷申购/赎回，1 手 = 5 股）' : '一、投资权限待开通（请先在「产线排期」完成便携储能产线立项）'}</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">4</th>
+            <td>代码</td>
+            <td>名称</td>
+            <td>趋势</td>
+            <td class="num">现价</td>
+            <td class="num">持仓</td>
+            <td class="num">成本</td>
+            <td class="num">市值</td>
+            <td class="num">浮动盈亏</td>
+            <td>额度占用</td>
+            <td>操作</td>
+          </tr>
+          ${rowsHtml}
+          <tr class="wb-sec-row">
+            <th scope="row">7</th>
+            <td colspan="10">二、基本面因子拆解与公告摘要</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">8</th>
+            <td>代码</td>
+            <td>标的</td>
+            <td colspan="3">实业联动因子</td>
+            <td colspan="5">当前有效公告</td>
+          </tr>
+          ${signalRows}
+          <tr>
+            <th scope="row">11</th>
+            <td class="mono">NOTE</td>
+            <td colspan="9" class="wb-muted">独立账户原则：投资已实现/浮动盈亏不计入主业累计净利；离线时段仅保持持仓不变，不触发自动交易或强平。</td>
+          </tr>
+          ${emptyRowsHtml(12, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderCapexSheet(): string {
+    const rk = getRocketStatus(state);
+    const deliveries = state.deliveries;
+    const batches = state.factory.batches;
+
+    const stageRows = rk.stages
+      .map((req, idx) => {
+        const isCurrent = rk.nextStage === req.stage;
+        const statusCell = req.built
+          ? '<span class="wb-tag-done">已验收</span>'
+          : isCurrent && req.prerequisitesMet && req.affordable
+            ? '<span class="wb-tag-run">可立项</span>'
+            : isCurrent
+              ? '<span class="wb-tag-lock">待达标</span>'
+              : '<span class="wb-tag-lock">排队中</span>';
+        const actCell = req.built
+          ? '<span class="wb-muted">—</span>'
+          : isCurrent
+            ? `<button type="button" class="wb-cell-confirm" data-wb-capex-build="${req.stage}" ${req.prerequisitesMet && req.affordable ? '' : 'disabled'}>立项建造</button>`
+            : '<span class="wb-muted">待前置</span>';
+        const cond = `批次 ${deliveries}/${req.minDeliveries} · 产线 ${batches}/${req.minFactoryBatches}`;
+        const label = idx === 0 ? '阶段一：发射坪与塔架' : idx === 1 ? '阶段二：箭体与复用引擎' : '阶段三：燃料加注与测控';
+        return `
+          <tr>
+            <th scope="row">${5 + idx}</th>
+            <td class="mono">CAP-0${idx + 1}</td>
+            <td colspan="2">${label}</td>
+            <td class="num">${money(req.cost)}</td>
+            <td colspan="3" class="wb-muted">${cond}${!req.built && !req.affordable ? ` · 缺 ${money(req.shortfall)}` : ''}</td>
+            <td>${statusCell}</td>
+            <td colspan="2">${actCell}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const taskStatus = !rk.unlocked
+      ? '待产线立项后开放'
+      : !rk.allStagesBuilt
+        ? '待完成全部三阶段验收'
+        : rk.phase !== 'idle'
+          ? '任务执行中'
+          : rk.cooldownRemainingMs > 0
+            ? `整备冷却 ${timer(rk.cooldownRemainingMs)}`
+            : '塔架就绪';
+    const taskAct = rk.canLaunch
+      ? `<button type="button" class="wb-cell-confirm" data-wb-ctx="capex-launch">执行任务</button>`
+      : rk.cooldownRemainingMs > 0
+        ? '<span class="wb-muted">冷却中</span>'
+        : '<span class="wb-muted">—</span>';
+
+    const officeRows = ROOM_SLOTS.map((slot, idx) => {
+      const eqId = state.room.equipped[slot];
+      const item = getRoomItem(eqId);
+      const tierText = item ? `T${item.tier + 1} · ${item.name}` : eqId;
+      const ownedCount = state.room.owned.filter((id) => getRoomItem(id)?.slot === slot).length;
+      const spentInSlot = state.room.owned
+        .map((id) => getRoomItem(id))
+        .filter((it) => it && it.slot === slot)
+        .reduce((sum, it) => sum + (it?.price ?? 0), 0);
+      return `
+        <tr>
+          <th scope="row">${13 + idx}</th>
+          <td class="mono">ENV-0${idx + 1}</td>
+          <td colspan="2">${ROOM_SLOT_LABELS[slot]}</td>
+          <td colspan="3">${tierText}</td>
+          <td class="num">${ownedCount}/4 档</td>
+          <td class="num">${money(spentInSlot)}</td>
+          <td colspan="2"><span class="wb-muted">已在图形视图配置</span></td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <table class="wb-table">
+        <caption id="wbTableCap">资本项目进度与办公环境改造台账</caption>
+        <thead>
+          <tr>
+            <th class="wb-corner" scope="col"></th>
+            ${COLS.map((c) => `<th scope="col">${c}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="wb-title-row">
+            <th scope="row">1</th>
+            <td colspan="10"><strong>资本项目（航天工程 CapEx）与办公环境改造汇总表</strong></td>
+          </tr>
+          <tr class="wb-kpi-row">
+            <th scope="row">2</th>
+            <td class="wb-kpi-k">工程验收</td>
+            <td class="num wb-kpi-v">${rk.stages.filter((s) => s.built).length}/3</td>
+            <td class="wb-kpi-k">复用任务</td>
+            <td class="num wb-kpi-v">${rk.launches} 次</td>
+            <td class="wb-kpi-k">任务回款</td>
+            <td class="num wb-kpi-v wb-hi-pos">${money(rk.lifetimeRewards)}</td>
+            <td class="wb-kpi-k">工程支出</td>
+            <td class="num wb-kpi-v">${money(rk.lifetimeSpent)}</td>
+            <td class="wb-kpi-k">改造投入</td>
+            <td class="num wb-kpi-v">${money(state.room.lifetimeSpent)}</td>
+          </tr>
+          <tr class="wb-sec-row">
+            <th scope="row">3</th>
+            <td colspan="10">一、航天工程 CapEx 分阶段验收（存量车队与产线资产独立核算、持续运营）</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">4</th>
+            <td>编号</td>
+            <td colspan="2">阶段名称</td>
+            <td class="num">预算</td>
+            <td colspan="3">验收条件</td>
+            <td>状态</td>
+            <td colspan="2">审批操作</td>
+          </tr>
+          ${stageRows}
+          <tr class="wb-sec-row">
+            <th scope="row">8</th>
+            <td colspan="10">二、复用任务台账</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">9</th>
+            <td>项目号</td>
+            <td colspan="2">任务说明</td>
+            <td class="num">整备费用</td>
+            <td class="num">预计回款</td>
+            <td class="num">净收益</td>
+            <td>当前状态</td>
+            <td colspan="3">执行</td>
+          </tr>
+          <tr>
+            <th scope="row">10</th>
+            <td class="mono">MSN-${String(rk.launches + 1).padStart(2, '0')}</td>
+            <td colspan="2">${rk.launches === 0 ? '首次验证飞行' : '常规复用飞行任务'}</td>
+            <td class="num">${money(rk.relaunchCost)}</td>
+            <td class="num">${money(rk.nextLaunchReward)}</td>
+            <td class="num wb-hi-pos">+${money(rk.nextLaunchReward - rk.relaunchCost)}</td>
+            <td>${taskStatus}</td>
+            <td colspan="3">${taskAct}</td>
+          </tr>
+          <tr class="wb-sec-row">
+            <th scope="row">11</th>
+            <td colspan="10">三、办公环境改造台账（${ROOM_SLOTS.length} 个槽位）</td>
+          </tr>
+          <tr class="wb-subhead-row">
+            <th scope="row">12</th>
+            <td>编号</td>
+            <td colspan="2">槽位</td>
+            <td colspan="3">当前档位</td>
+            <td class="num">已解锁</td>
+            <td class="num">已投入</td>
+            <td colspan="2">备注</td>
+          </tr>
+          ${officeRows}
+          ${emptyRowsHtml(18, 26)}
+        </tbody>
+      </table>
+    `;
+  }
+
   function renderBookSheet(): string {
     const entries = state.feed.slice(0, 20);
     const ledgerRows = entries
@@ -1379,7 +1878,21 @@ export function createSheetWorkbook(
             <td class="mono">JV-${String(entry.id).padStart(4, '0')}</td>
             <td colspan="5">${cleanText}</td>
             ${amtCell}
-            <td>${entry.kind === 'delivery' ? '调拨结算' : entry.kind === 'factory' ? '产线入账' : entry.kind === 'event' ? '行情响应' : '系统记账'}</td>
+            <td>${
+              entry.kind === 'delivery'
+                ? '调拨结算'
+                : entry.kind === 'factory'
+                  ? '产线入账'
+                  : entry.kind === 'event'
+                    ? '行情响应'
+                    : entry.kind === 'stock'
+                      ? '投资变动'
+                      : entry.kind === 'room'
+                        ? '环境改造'
+                        : entry.kind === 'rocket'
+                          ? '资本项目'
+                          : '系统记账'
+            }</td>
             <td>已复核</td>
             <td class="mono wb-muted">OK</td>
           </tr>
@@ -1400,7 +1913,7 @@ export function createSheetWorkbook(
         <tbody>
           <tr class="wb-title-row">
             <th scope="row">1</th>
-            <td colspan="10"><strong>现金流凭证流水明细与本地账套管理（Schema v2）</strong></td>
+            <td colspan="10"><strong>现金流凭证流水明细与本地账套管理（Schema v3）</strong></td>
           </tr>
           <tr class="wb-kpi-row">
             <th scope="row">2</th>
@@ -1534,6 +2047,13 @@ export function createSheetWorkbook(
       state.deliveries,
       state.factory.built ? state.factory.batches : -1,
       state.marketTip ? state.marketTip.id : 0,
+      state.stocks.lastUpdateEpoch,
+      state.stocks.totalBuys + state.stocks.totalSells,
+      selectedStockId,
+      state.rocket.phase,
+      state.rocket.launches,
+      Object.values(state.rocket.stages).map((b) => (b ? 1 : 0)).join(''),
+      state.room.owned.length,
     ].join(':');
 
     if (force || sig !== lastRenderSig) {
@@ -1547,7 +2067,11 @@ export function createSheetWorkbook(
             ? renderMarketSheet()
             : activeTab === 'factory'
               ? renderFactorySheet()
-              : renderBookSheet();
+              : activeTab === 'invest'
+                ? renderInvestSheet()
+                : activeTab === 'capex'
+                  ? renderCapexSheet()
+                  : renderBookSheet();
 
       gridHost.innerHTML = `
         <div class="wb-workspace" data-show-charts="${showCharts ? 'true' : 'false'}">
@@ -1629,6 +2153,38 @@ export function createSheetWorkbook(
         sync(true);
         return;
       }
+      if (btn.dataset.wbSelectStock) {
+        selectedStockId = btn.dataset.wbSelectStock as StockId;
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbInvestBuy && !btn.disabled) {
+        const stockId = btn.dataset.wbInvestBuy as StockId;
+        const shares = Number(btn.dataset.wbQty ?? '0');
+        selectedStockId = stockId;
+        if (shares > 0) cb.act({ type: 'buy-stock', stockId, shares });
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbInvestSell && !btn.disabled) {
+        const stockId = btn.dataset.wbInvestSell as StockId;
+        const shares = Number(btn.dataset.wbQty ?? '0');
+        selectedStockId = stockId;
+        if (shares > 0) cb.act({ type: 'sell-stock', stockId, shares });
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbCapexBuild && !btn.disabled) {
+        const stage = btn.dataset.wbCapexBuild as 'pad' | 'vehicle' | 'fueling';
+        cb.act({ type: 'advance-rocket-stage', stage });
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbCtx === 'capex-launch') {
+        cb.act({ type: 'launch-rocket' });
+        sync(true);
+        return;
+      }
       if (btn.dataset.wbJump) {
         setActiveTab(btn.dataset.wbJump as SheetTabId);
         return;
@@ -1680,7 +2236,7 @@ export function createSheetWorkbook(
           return;
         case 'export-json':
           try {
-            await navigator.clipboard.writeText(JSON.stringify(state, null, 2));
+            await navigator.clipboard.writeText(exportSaveJson(state));
             setStatusMessage('已复制账套 JSON 到剪贴板');
           } catch {
             setStatusMessage('剪贴板受限，无法自动复制');
@@ -1695,9 +2251,32 @@ export function createSheetWorkbook(
       }
     }
 
+    const investRow = (e.target as HTMLElement).closest<HTMLTableRowElement>('tr[data-wb-invest-row]');
+    if (investRow) {
+      selectedStockId = investRow.dataset.wbInvestRow as StockId;
+      sync(true);
+      return;
+    }
+
     const row = (e.target as HTMLElement).closest<HTMLTableRowElement>('tr[data-wb-row-dest]');
     if (row && state.vehicle.status !== 'traveling') {
       cb.setSelectedDest(row.dataset.wbRowDest as CityId);
+      sync(true);
+    }
+  });
+
+  ctxRibbonEl?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-wb-ctx]');
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.wbCtx;
+    if (action === 'invest-buy-5') {
+      cb.act({ type: 'buy-stock', stockId: selectedStockId, shares: 5 });
+      sync(true);
+    } else if (action === 'invest-sell-5') {
+      cb.act({ type: 'sell-stock', stockId: selectedStockId, shares: 5 });
+      sync(true);
+    } else if (action === 'capex-launch') {
+      cb.act({ type: 'launch-rocket' });
       sync(true);
     }
   });

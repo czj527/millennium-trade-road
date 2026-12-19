@@ -1,8 +1,8 @@
-import type { CityId, GoodId } from './balance';
+import type { CityId, GoodId, RocketStage, RoomSlot, StockId } from './balance';
 
 export type VehicleTier = 'trike' | 'microvan' | 'box-truck';
 export type VehicleStatus = 'docked' | 'traveling' | 'arriving';
-export type FeedKind = 'delivery' | 'factory' | 'system' | 'event';
+export type FeedKind = 'delivery' | 'factory' | 'system' | 'event' | 'stock' | 'room' | 'rocket';
 
 export type AutopilotPlan =
   | null
@@ -70,8 +70,56 @@ export interface RoadsideEvent {
   expiresAtMs: number;
 }
 
+export interface StockPosition {
+  stockId: StockId;
+  shares: number;
+  avgCost: number;
+  costBasis: number;
+}
+
+export interface StockNews {
+  id: number;
+  stockId: StockId;
+  atMs: number;
+  expiresAtMs: number;
+  impact: number;
+  title: string;
+}
+
+export interface StockState {
+  positions: Record<StockId, StockPosition>;
+  prices: Record<StockId, number>;
+  priceHistory: Record<StockId, number[]>;
+  realizedPnl: number;
+  totalBuys: number;
+  totalSells: number;
+  lifetimeFees: number;
+  lastUpdateEpoch: number;
+  news: StockNews | null;
+}
+
+export interface RoomState {
+  owned: string[];
+  equipped: Record<RoomSlot, string>;
+  lifetimeSpent: number;
+}
+
+export type RocketPhase = 'idle' | 'countdown' | 'launching' | 'landing';
+
+export interface RocketState {
+  unlocked: boolean;
+  stages: Record<RocketStage, boolean>;
+  phase: RocketPhase;
+  phaseElapsedMs: number;
+  cooldownRemainingMs: number;
+  launches: number;
+  lifetimeRewards: number;
+  lifetimeSpent: number;
+  lastLaunchAtMs: number | null;
+}
+
 export interface GameState {
-  schemaVersion: 2;
+  schemaVersion: 3;
   cash: number;
   lifetimeNet: number;
   simTimeMs: number;
@@ -82,6 +130,9 @@ export interface GameState {
   vehicle: VehicleState;
   saturation: Partial<Record<string, number>>;
   marketTip: RoadsideEvent | null;
+  stocks: StockState;
+  room: RoomState;
+  rocket: RocketState;
   feed: FeedEntry[];
   nextId: number;
 }
@@ -94,7 +145,13 @@ export type Command =
   | { type: 'buy-vehicle'; tier: Exclude<VehicleTier, 'trike'> }
   | { type: 'build-factory' }
   | { type: 'dismiss-event' }
-  | { type: 'follow-event' };
+  | { type: 'follow-event' }
+  | { type: 'buy-stock'; stockId: StockId; shares: number }
+  | { type: 'sell-stock'; stockId: StockId; shares: number }
+  | { type: 'buy-room-item'; itemId: string }
+  | { type: 'equip-room-item'; slot: RoomSlot; itemId: string }
+  | { type: 'advance-rocket-stage'; stage?: RocketStage }
+  | { type: 'launch-rocket' };
 
 export interface CommandResult {
   ok: boolean;
@@ -180,4 +237,86 @@ export interface VehicleUpgradeForecast {
   expectedLoadQty: number;
   recommendedWorkingCapital: number;
   deliversOnArrival: boolean;
+}
+
+export interface IndustrialValuationBreakdown {
+  cash: number;
+  cargo: number;
+  vehicle: number;
+  factory: number;
+  rocket: number;
+  room: number;
+  productive: number;
+  capBase: number;
+  total: number;
+  stockCap: number;
+  stockInvested: number;
+  stockRemainingCap: number;
+  capRatio: number;
+}
+
+export interface StockSignalTerm {
+  label: string;
+  value: number;
+}
+
+export interface StockQuote {
+  unlocked: boolean;
+  stockId: StockId;
+  ticker: string;
+  name: string;
+  sector: string;
+  summary: string;
+  price: number;
+  basePrice: number;
+  deltaPct: number;
+  signalScore: number;
+  signalBreakdown: StockSignalTerm[];
+  sharesOwned: number;
+  avgCost: number;
+  costBasis: number;
+  marketValue: number;
+  unrealizedPnl: number;
+  maxBuyableShares: number;
+  maxBuyableByCap: number;
+  maxBuyableByCash: number;
+  feeRate: number;
+  activeNews: StockNews | null;
+  newsRampProgress: number;
+  newsRampSteps: number;
+  newsRampTotalSteps: number;
+  newsRemainingMs: number;
+  history: number[];
+}
+
+export interface RocketStageRequirement {
+  stage: RocketStage;
+  name: string;
+  description: string;
+  cost: number;
+  minDeliveries: number;
+  minFactoryBatches: number;
+  built: boolean;
+  prerequisitesMet: boolean;
+  affordable: boolean;
+  shortfall: number;
+}
+
+export interface RocketStatusSummary {
+  unlocked: boolean;
+  allStagesBuilt: boolean;
+  nextStage: RocketStage | null;
+  phase: RocketPhase;
+  phaseElapsedMs: number;
+  phaseDurationMs: number;
+  phaseProgress: number;
+  cooldownRemainingMs: number;
+  relaunchCost: number;
+  nextLaunchReward: number;
+  canLaunch: boolean;
+  launchBlockedReason: string | null;
+  launches: number;
+  lifetimeRewards: number;
+  lifetimeSpent: number;
+  stages: RocketStageRequirement[];
 }

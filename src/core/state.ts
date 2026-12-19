@@ -1,10 +1,15 @@
 import { PHASE_A } from './balance';
 import { routeDurationMs } from './economy';
+import {
+  createInitialRocketState,
+  createInitialRoomState,
+  createInitialStocksState,
+} from './phaseB';
 import type { GameState } from './types';
 
 export function createInitialState(now = Date.now()): GameState {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     cash: PHASE_A.initialCash,
     lifetimeNet: 0,
     simTimeMs: 0,
@@ -46,6 +51,9 @@ export function createInitialState(now = Date.now()): GameState {
     },
     saturation: {},
     marketTip: null,
+    stocks: createInitialStocksState(),
+    room: createInitialRoomState(),
+    rocket: createInitialRocketState(),
     feed: [{ id: 1, atMs: 0, kind: 'system', text: '车队停靠巷口批发城，点击地图选择目的地装货发车。' }],
     nextId: 2,
   };

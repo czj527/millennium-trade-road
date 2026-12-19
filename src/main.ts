@@ -4,26 +4,46 @@ import {
   createIcons,
   EyeOff,
   Factory,
+  Home,
+  LineChart,
   Map as MapIcon,
   Maximize2,
   Minus,
+  MinusSquare,
   MousePointerClick,
   PanelBottom,
   Plus,
   Radio,
+  Rocket,
   Settings,
   Table2,
   TrendingUp,
   X,
 } from 'lucide';
-import { CITIES, GOODS, formatMoney as money, getRoadLink } from './core/balance';
+import {
+  CITIES,
+  GOODS,
+  PHASE_A,
+  ROCKET_STAGES,
+  ROOM_SLOTS,
+  formatMoney as money,
+  getRoadLink,
+} from './core/balance';
 import { dispatchCommand } from './core/commands';
 import {
   marketEpoch,
   vehicleSpec,
   vehicleUpgradeForecast,
 } from './core/economy';
-import { backupAndClearSave, loadGame, saveGame, type StorageLike } from './core/save';
+import { getRocketStatus, getRoomItem } from './core/phaseB';
+import {
+  BACKUP_SAVE_KEY,
+  backupAndClearSave,
+  loadGame,
+  saveGame,
+  type ImportSaveResult,
+  type StorageLike,
+} from './core/save';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './core/simulation';
 import type { Command, VehicleTier } from './core/types';
 import {
@@ -32,11 +52,22 @@ import {
   type DesktopWindowMode,
 } from './desktop/tauriBridge';
 import { createAssetPackRegistry } from './render/assetPack';
+import {
+  CorridorRenderer,
+  type CorridorHitTarget,
+  type CorridorRenderState,
+  type CorridorRocketStage,
+} from './render/corridorRenderer';
 import { illustrate } from './render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from './render/lighting';
 import { roadRenderer } from './render/scene';
 import { createMapController } from './ui/map';
+import type { CameraMode, DrawerTab, PanelCtx } from './ui/panelTypes';
+import { createRocketPanel } from './ui/rocketPanel';
+import { createRoomPanel } from './ui/roomPanel';
+import { createSavePanel } from './ui/savePanel';
 import { createSheetWorkbook, type SheetWorkbookApi } from './ui/sheetWorkbook';
+import { createStocksPanel } from './ui/stocksPanel';
 import {
   createDrawerController,
   el,
@@ -48,6 +79,7 @@ import {
 import './styles/game.css';
 import './styles/map.css';
 import './styles/compact.css';
+import './styles/phaseB.css';
 import './styles/sheet.css';
 
 const store: StorageLike = {
@@ -95,6 +127,8 @@ function loadPrefs() {
     const savedSkin: UiSkin = rawSkin === 'sheet' ? 'sheet' : 'pixel-hud';
     return {
       mini: desktop.isDesktop ? raw.mini !== false : raw.mini === true,
+      quiet: raw.quiet === true,
+      camera: (raw.camera === 'corridor' ? 'corridor' : 'follow') as CameraMode,
       moving: !reduceMotionMq.matches && raw.moving !== false,
       ambience: savedAmb,
       autoCycle: raw.autoCycle === true,
@@ -105,6 +139,8 @@ function loadPrefs() {
   } catch {
     return {
       mini: desktop.isDesktop,
+      quiet: false,
+      camera: 'follow' as CameraMode,
       moving: !reduceMotionMq.matches,
       ambience: 'sunlit' as AmbienceId,
       autoCycle: false,
@@ -115,12 +151,16 @@ function loadPrefs() {
   }
 }
 
-let { mini, moving, ambience, autoCycle, shaderEnabled, lowPower, skin } = loadPrefs();
+let { mini, quiet, camera, moving, ambience, autoCycle, shaderEnabled, lowPower, skin } = loadPrefs();
 let schemePref: SchemePref = readStoredScheme();
 let lastCycleSwitchMono = performance.now();
 let lastMarketEpoch = marketEpoch(s.simTimeMs);
 let lastVehicleTier: VehicleTier = s.vehicle.tier;
+let lastRocketPhase = s.rocket.phase;
 let miniMapOpen = false;
+let preSheetMini: boolean | null = null;
+let tempCameraPrev: CameraMode | null = null;
+let desktopBootReady = !desktop.isDesktop;
 let desktopHidden = false;
 let suppressPrefSave = false;
 let lastDesktopModeSent: DesktopWindowMode | null = null;
@@ -132,16 +172,76 @@ let displayedCash = s.cash;
 let toastTimer = 0;
 let audio: AudioContext | undefined;
 
-// Live WebGL2 Option A v2 Road Strip Renderer
+const isCompact = () => mini || (!desktop.isDesktop && narrowBarMq.matches);
+
+// Live WebGL2 Option A v2 Road Strip Renderer + Lazy 2D Corridor Renderer
 const road = roadRenderer(el<HTMLCanvasElement>('panorama'), () => {
-  drawOnce();
+  if (camera === 'follow') drawOnce();
 });
 road.setShaderEnabled(shaderEnabled);
+
+let corridor: CorridorRenderer | null = null;
+const corridorCanvasEl = el<HTMLCanvasElement>('corridorCanvas');
+const panoramaCanvasEl = el<HTMLCanvasElement>('panorama');
+const corridorTooltipEl = el('corridorTooltip');
+const corridorWatchChipEl = el('corridorWatchChip');
+
+const CORRIDOR_TOOLTIPS: Record<CorridorHitTarget, string> = {
+  vehicle: '车队 · 点击跟车',
+  factory: '工坊 · 打开工坊',
+  rocket: '发射塔 · 打开火箭',
+  room: '小屋 · 打开小屋',
+};
+
+function ensureCorridor(): CorridorRenderer {
+  if (!corridor) {
+    corridor = new CorridorRenderer(corridorCanvasEl);
+  }
+  return corridor;
+}
+
+function buildCorridorState(): CorridorRenderState {
+  const rStatus = getRocketStatus(s);
+  const builtCount = ROCKET_STAGES.reduce((acc, st) => acc + (s.rocket.stages[st] ? 1 : 0), 0);
+  const maxRoomTier = ROOM_SLOTS.reduce((max, slot) => {
+    const item = getRoomItem(s.room.equipped[slot]);
+    return item ? Math.max(max, item.tier) : max;
+  }, 0);
+  return {
+    simTimeMs: s.simTimeMs,
+    ambience,
+    lighting: AMBIENCES[ambience],
+    vehicle: {
+      tier: s.vehicle.tier,
+      status: s.vehicle.status,
+      fromCity: s.vehicle.route.from,
+      toCity: s.vehicle.route.to,
+      currentCity: s.vehicle.currentCity,
+      progress: currentVehicleProgress(s),
+      cargoGoodId: s.vehicle.cargoGoodId,
+      autopilotActive: Boolean(s.vehicle.autopilot),
+    },
+    factoryBuilt: s.factory.built,
+    factoryProgress: s.factory.built ? Math.min(1, s.factory.progressMs / PHASE_A.factoryCycleMs) : 0,
+    roomUpgradeLevel: Math.min(3, Math.max(0, maxRoomTier)),
+    rocket: {
+      stage: Math.min(3, builtCount) as CorridorRocketStage,
+      phase: rStatus.phase,
+      phaseProgress: rStatus.phaseProgress,
+      launches: rStatus.launches,
+    },
+    reducedMotion: !moving || reduceMotionMq.matches,
+    lowPower,
+  };
+}
 
 createIcons({
   icons: {
     BarChart3,
     Factory,
+    Rocket,
+    LineChart,
+    Home,
     BookOpen,
     Table2,
     PanelBottom,
@@ -150,6 +250,7 @@ createIcons({
     Radio,
     Map: MapIcon,
     Maximize2,
+    MinusSquare,
     EyeOff,
     MousePointerClick,
     Plus,
@@ -164,7 +265,7 @@ function savePrefs() {
   try {
     store.setItem(
       prefKey,
-      JSON.stringify({ mini, moving, ambience, autoCycle, shaderEnabled, lowPower }),
+      JSON.stringify({ mini, quiet, camera, moving, ambience, autoCycle, shaderEnabled, lowPower }),
     );
     localStorage.setItem(skinKey, skin);
   } catch {
@@ -175,17 +276,21 @@ function savePrefs() {
 function desiredDesktopMode(): DesktopWindowMode {
   if (skin === 'sheet') return 'full';
   if (!mini) return 'full';
-  return miniMapOpen ? 'dock-map' : 'dock';
+  if (miniMapOpen || drawerCtrl?.isOpen()) return 'dock-map';
+  if (quiet) return 'dock-quiet';
+  return 'dock';
 }
 
 function syncDesktopWindow(force = false, focus = false) {
-  if (!desktop.isDesktop) return;
+  if (!desktop.isDesktop || !desktopBootReady) return;
   const target = desiredDesktopMode();
   const transparent = target !== 'full';
   document.documentElement.classList.toggle('tauri-transparent', transparent);
   if (!force && target === lastDesktopModeSent) return;
   lastDesktopModeSent = target;
-  void desktop.setWindowMode(target, focus);
+  // Never steal focus when transitioning into any dock surface
+  const effFocus = target === 'full' ? focus : false;
+  void desktop.setWindowMode(target, effFocus);
 }
 
 function syncDesktopButtons(snap: DesktopSnapshot | null) {
@@ -246,7 +351,7 @@ function toggleMuted() {
 
 let sheetWb: SheetWorkbookApi | undefined;
 
-function applySkin(next: UiSkin) {
+function applySkin(next: UiSkin, focusDesktop = next === 'sheet') {
   skin = next;
   document.documentElement.dataset.skin = next;
 
@@ -261,7 +366,7 @@ function applySkin(next: UiSkin) {
 
   applyColorScheme(schemePref, false);
   savePrefs();
-  syncDesktopWindow(false, next === 'sheet');
+  syncDesktopWindow(false, focusDesktop);
   requestAnimationFrame(() => {
     if (next === 'sheet') {
       sheetWb?.sync(true);
@@ -396,12 +501,12 @@ function persist() {
 }
 
 function triggerArrivalJuice(net: number, cityName: string) {
-  if (document.hidden || net <= 0 || skin === 'sheet') return;
+  if (document.hidden || desktopHidden || quiet || net <= 0 || skin === 'sheet') return;
 
-  const bedPos = road.getBedViewportPos();
+  const compact = isCompact();
+  const bedPos = camera === 'follow' ? road.getBedViewportPos() : null;
   const walletRect = walletPill.getBoundingClientRect();
-  const isMini = document.body.classList.contains('mini');
-  const targetRect = isMini ? el('compactCash').getBoundingClientRect() : walletRect;
+  const targetRect = compact ? el('compactCash').getBoundingClientRect() : walletRect;
 
   if (bedPos) {
     const pop = document.createElement('div');
@@ -530,9 +635,92 @@ function updateHud() {
     tipBtn.title = `${s.marketTip.detail}（点击响应）`;
   }
 
+  const rStatus = getRocketStatus(s);
+  el('rocketReadyChip').hidden = !rStatus.canLaunch;
+
+  updateQuietStrip(rStatus);
+
   if (skin === 'sheet') {
     sheetWb?.sync(false);
   }
+}
+
+function updateQuietStrip(rStatus = getRocketStatus(s)) {
+  const v = s.vehicle;
+  text('quietCash', money(s.cash));
+  if (v.status === 'traveling') {
+    text(
+      'quietTrip',
+      `${vehicleSpec(s).name} ${CITIES[v.route.from].name}→${CITIES[v.route.to].name} · ${timer(v.durationMs - v.progressMs)}`,
+    );
+    text('quietRate', v.lockedProfit > 0 ? `≈${money((v.lockedProfit * 60_000) / v.durationMs)}/分` : '调拨中');
+  } else if (v.status === 'arriving') {
+    text('quietTrip', `抵达 ${CITIES[v.currentCity].name}`);
+    text('quietRate', '结算中');
+  } else {
+    text('quietTrip', `停靠 · ${CITIES[v.currentCity].name}`);
+    text('quietRate', v.autopilot ? '自动巡航' : '待命');
+  }
+
+  const factoryEl = el('quietFactory');
+  if (s.factory.built) {
+    const leftSec = Math.max(0, Math.ceil((PHASE_A.factoryCycleMs - s.factory.progressMs) / 1000));
+    factoryEl.textContent = `工坊 ${leftSec}s`;
+    factoryEl.hidden = false;
+  } else {
+    factoryEl.hidden = true;
+  }
+
+  const rocketEl = el('quietRocket');
+  if (rStatus.allStagesBuilt) {
+    rocketEl.hidden = false;
+    if (rStatus.phase !== 'idle') {
+      rocketEl.textContent =
+        rStatus.phase === 'countdown'
+          ? '火箭 倒计时'
+          : rStatus.phase === 'launching'
+            ? '火箭 上升中'
+            : '火箭 回收中';
+    } else if (rStatus.cooldownRemainingMs > 0) {
+      rocketEl.textContent = `火箭 整备 ${timer(rStatus.cooldownRemainingMs)}`;
+    } else {
+      rocketEl.textContent = rStatus.canLaunch ? '火箭 就绪' : '火箭 待整备';
+    }
+  } else {
+    rocketEl.hidden = true;
+  }
+}
+
+function syncCameraUi() {
+  const pill = el('camPill');
+  pill.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
+    btn.setAttribute('aria-checked', String(btn.dataset.cam === camera));
+  });
+  const isCorridor = camera === 'corridor';
+  panoramaCanvasEl.hidden = isCorridor;
+  corridorCanvasEl.hidden = !isCorridor;
+  corridorTooltipEl.hidden = true;
+  corridorWatchChipEl.hidden = tempCameraPrev === null || !isCorridor;
+  if (!isCorridor) corridorCanvasEl.style.cursor = 'default';
+}
+
+function setCamera(next: CameraMode, temp = false) {
+  if (temp) {
+    if (tempCameraPrev === null && camera !== next) {
+      tempCameraPrev = camera;
+    }
+  } else {
+    tempCameraPrev = null;
+  }
+  const changed = camera !== next;
+  camera = next;
+  if (!temp && changed) savePrefs();
+  if (next === 'corridor') ensureCorridor();
+  syncCameraUi();
+  if (!isRenderPaused()) {
+    drawOnce();
+  }
+  syncRenderLoop();
 }
 
 // --- Unified Consequential Action Modal (`#actionModal`, follows `dialog` guide) ---
@@ -644,7 +832,7 @@ function openResetModal() {
         : `此操作将清空当前进度（现金 ${money(s.cash)}、已完成 ${s.deliveries} 单、累计净利 +${money(s.lifetimeNet)}），重新从巷口批发城电三轮开局。`
     }</p>
     <div class="forecast-callout is-warn">
-      系统会在清档前自动保存一份本地备份快照（<code>millennium-trade-road.phase-a.v2.backup</code>）以防误操作。
+      系统会在清档前自动保存一份本地备份快照（<code>${BACKUP_SAVE_KEY}</code>）以防误操作。
     </div>
   `;
   // Safe action gets `autofocus` in destructive confirmation (`dialog` guide)
@@ -660,6 +848,58 @@ function openResetModal() {
   if (!actionModal.open) actionModal.showModal();
 }
 
+function openImportSaveModal(result: ImportSaveResult) {
+  if (!result.ok || !result.state) {
+    notify(result.error ?? '存档无效，无法导入');
+    return;
+  }
+  const incoming = result.state;
+  const fromLabel = result.migratedFrom ? `自 v${result.migratedFrom} 迁移至 v3` : 'Schema v3';
+  const offlineLine =
+    result.receipt && result.receipt.netEarned > 0
+      ? `<dt>离线补算收益</dt><dd class="is-good">+${money(result.receipt.netEarned)}</dd>`
+      : '';
+
+  actionModalTitle.textContent = '确认导入并覆盖当前进度？';
+  actionModalBody.innerHTML = `
+    <dl class="forecast-grid">
+      <dt>存档版本</dt><dd>${fromLabel}</dd>
+      <dt>现金余额</dt><dd>${money(incoming.cash)}</dd>
+      <dt>累计送达</dt><dd>${incoming.deliveries} 单</dd>
+      <dt>火箭发射</dt><dd>${incoming.rocket.launches} 次</dd>
+      ${offlineLine}
+    </dl>
+    <div class="forecast-callout is-warn">
+      导入将覆盖当前本地进度（现金 ${money(s.cash)}、${s.deliveries} 单），确认前可先在上方复制或下载当前存档备份。
+    </div>
+  `;
+  actionModalForm.innerHTML = `
+    <button type="submit" value="cancel" class="btn-secondary" autofocus>取消保留当前进度</button>
+    <button type="submit" value="confirm" class="btn-danger">确认覆盖导入</button>
+  `;
+  pendingModalAction = () => {
+    // Mutate `s` in place so all controllers sharing the reference stay in sync
+    for (const k of Object.keys(s)) {
+      delete (s as unknown as Record<string, unknown>)[k];
+    }
+    Object.assign(s, incoming);
+    lastVehicleTier = s.vehicle.tier;
+    lastMarketEpoch = marketEpoch(s.simTimeMs);
+    lastRocketPhase = s.rocket.phase;
+    displayedCash = s.cash;
+    tempCameraPrev = null;
+    persist();
+    drawerCtrl.close();
+    updateHud();
+    syncCameraUi();
+    mapCtrl.syncUi(true);
+    sheetWb?.sync(true);
+    drawOnce();
+    notify(`已导入存档（${fromLabel}）`);
+  };
+  if (!actionModal.open) actionModal.showModal();
+}
+
 let mapCtrl!: ReturnType<typeof createMapController>;
 let drawerCtrl!: ReturnType<typeof createDrawerController>;
 
@@ -668,25 +908,46 @@ function act(cmd: Command): boolean {
   const result = dispatchCommand(s, cmd);
   if (result.ok) {
     lastVehicleTier = s.vehicle.tier;
+    lastRocketPhase = s.rocket.phase;
     persist();
     updateHud();
     if (cmd.type === 'dispatch') {
-      road.triggerLoadBounce();
+      if (camera === 'follow') road.triggerLoadBounce();
       playChime('depart');
       if (mini && miniMapOpen) {
         window.setTimeout(() => setMiniMapOpen(false), 700);
       }
+    } else if (cmd.type === 'launch-rocket') {
+      // User-initiated launch: temporarily switch bottom strip to Corridor Cam for the ~17s show
+      if (skin !== 'sheet' && !quiet) {
+        setCamera('corridor', true);
+      }
+      playChime('earn');
     } else {
       playChime('earn');
     }
     drawOnce();
   }
   notify(result.message);
+  if (drawerCtrl?.isOpen() && !result.ok) {
+    drawerCtrl.notify(result.message);
+  }
   mapCtrl?.syncUi(true);
   sheetWb?.sync(true);
   drawerCtrl?.refresh();
   return result.ok;
 }
+
+const panelCtx: PanelCtx = {
+  state: s,
+  act,
+  compact: isCompact,
+  reducedMotion: () => !moving || reduceMotionMq.matches || isRenderPaused(),
+  ambience: () => ambience,
+  notify,
+  setCamera: (c, temp) => setCamera(c, temp),
+  requestImport: openImportSaveModal,
+};
 
 drawerCtrl = createDrawerController(
   s,
@@ -703,7 +964,7 @@ drawerCtrl = createDrawerController(
   {
     getSkin: () => skin,
     setSkin: (next) => {
-      applySkin(next);
+      applySkin(next, next === 'sheet');
       if (next === 'sheet') {
         sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
       } else {
@@ -746,6 +1007,29 @@ drawerCtrl = createDrawerController(
     },
     getMuted: () => muted,
     toggleMuted,
+    isCompact,
+    getPanelCtx: () => panelCtx,
+    modules: {
+      rocket: createRocketPanel(),
+      stocks: createStocksPanel(),
+      room: createRoomPanel(),
+    },
+    saveModule: createSavePanel(),
+    onDrawerStateChange: (openTab) => {
+      if (openTab && isCompact()) {
+        if (quiet) {
+          quiet = false;
+          syncQuietUi();
+        }
+        if (miniMapOpen) {
+          miniMapOpen = false;
+          document.body.classList.remove('mini-map-open');
+          el('closeMiniMap').hidden = true;
+        }
+      }
+      syncDesktopWindow(false, false);
+      syncRenderLoop();
+    },
     onRequestResetSave: () => {
       drawerCtrl.close();
       openResetModal();
@@ -844,6 +1128,14 @@ function tick() {
     drawerCtrl.refresh();
   }
 
+  // Restore camera after temporary rocket launch watch completes
+  if (lastRocketPhase !== 'idle' && s.rocket.phase === 'idle' && tempCameraPrev !== null) {
+    const restoreTo = tempCameraPrev;
+    tempCameraPrev = null;
+    setCamera(restoreTo, false);
+  }
+  lastRocketPhase = s.rocket.phase;
+
   // Synchronize ALL views in lockstep whenever the 12s discrete market epoch ticks
   const curEpoch = marketEpoch(s.simTimeMs);
   if (curEpoch !== lastMarketEpoch) {
@@ -859,14 +1151,17 @@ function tick() {
 
   if (!document.hidden && !desktopHidden) {
     updateHud();
-    mapCtrl.syncUi(false);
+    if (!quiet) mapCtrl.syncUi(false);
+    if (drawerCtrl.getActiveTab() === 'rocket' || s.rocket.phase !== 'idle') {
+      drawerCtrl.refresh();
+    }
   }
 }
 
 // =========================================================================
 // Efficient Background-Aware rAF Render Loop (`efficient-background-processing`)
 // Performance tiers:
-// - Hidden / Boss-hidden / Workbench (`sheet`): 0 FPS
+// - Hidden / Boss-hidden / Quiet Strip / Workbench (`sheet`): 0 FPS
 // - Low-power dock: ~15 FPS (66ms)
 // - Dock unfocused / full unfocused: ~24 FPS (40ms)
 // - Dock focused: ~30 FPS (32ms)
@@ -879,12 +1174,12 @@ let rafId = 0;
 let roadSkipped = false;
 
 function isRenderPaused(): boolean {
-  return document.hidden || desktopHidden || skin === 'sheet';
+  return document.hidden || desktopHidden || quiet || skin === 'sheet';
 }
 
 function drawOnce(now = performance.now()) {
   if (isRenderPaused()) return;
-  const compact = mini || narrowBarMq.matches;
+  const compact = isCompact();
 
   const dt = Math.min(now - lastFrameMono, 100);
   lastFrameMono = now;
@@ -892,8 +1187,13 @@ function drawOnce(now = performance.now()) {
 
   const reduced = !moving || reduceMotionMq.matches;
 
+  // Draw ONLY the active strip renderer (never both `road` and `corridor` in parallel)
   if (!roadSkipped) {
-    road.draw(s, animMs, compact, ambience, reduced);
+    if (camera === 'corridor') {
+      ensureCorridor().render(buildCorridorState());
+    } else {
+      road.draw(s, animMs, compact, ambience, reduced);
+    }
   }
   if (!compact || miniMapOpen) {
     mapCtrl.drawFrame(animMs, ambience, reduced);
@@ -909,7 +1209,7 @@ function targetFrameIntervalMs(compact: boolean): number {
 
 function rafLoop(now: number) {
   rafId = 0;
-  const compact = mini || narrowBarMq.matches;
+  const compact = isCompact();
   if (isRenderPaused() || !moving || reduceMotionMq.matches) return;
 
   const minInterval = targetFrameIntervalMs(compact);
@@ -924,7 +1224,7 @@ function rafLoop(now: number) {
 }
 
 function syncRenderLoop() {
-  const compact = mini || narrowBarMq.matches;
+  const compact = isCompact();
   const mapVisible = !compact || miniMapOpen;
   const shouldRun =
     !isRenderPaused() &&
@@ -941,8 +1241,58 @@ function syncRenderLoop() {
 }
 
 const roadWrap = el('roadCanvasWrap');
-roadWrap.addEventListener('pointerenter', () => road.setHover(true));
-roadWrap.addEventListener('pointerleave', () => road.setHover(false));
+roadWrap.addEventListener('pointerenter', () => {
+  if (camera === 'follow') road.setHover(true);
+});
+roadWrap.addEventListener('pointerleave', () => {
+  road.setHover(false);
+  corridorTooltipEl.hidden = true;
+  corridorCanvasEl.style.cursor = 'default';
+});
+
+// rAF-throttled corridor hover hit-test & click interaction
+let corridorHoverRaf = 0;
+let lastCorridorPointer: { x: number; y: number } | null = null;
+corridorCanvasEl.addEventListener('pointermove', (e) => {
+  if (camera !== 'corridor' || !corridor) return;
+  const rect = corridorCanvasEl.getBoundingClientRect();
+  lastCorridorPointer = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  if (corridorHoverRaf) return;
+  corridorHoverRaf = requestAnimationFrame(() => {
+    corridorHoverRaf = 0;
+    if (!lastCorridorPointer || !corridor || camera !== 'corridor') return;
+    const hit = corridor.hitTest(lastCorridorPointer.x, lastCorridorPointer.y);
+    if (hit.target) {
+      corridorCanvasEl.style.cursor = 'pointer';
+      corridorTooltipEl.textContent = CORRIDOR_TOOLTIPS[hit.target];
+      corridorTooltipEl.style.left = `${lastCorridorPointer.x}px`;
+      corridorTooltipEl.style.top = `${Math.max(24, lastCorridorPointer.y - 10)}px`;
+      corridorTooltipEl.hidden = false;
+    } else {
+      corridorCanvasEl.style.cursor = 'default';
+      corridorTooltipEl.hidden = true;
+    }
+  });
+});
+corridorCanvasEl.addEventListener('pointerleave', () => {
+  lastCorridorPointer = null;
+  corridorTooltipEl.hidden = true;
+  corridorCanvasEl.style.cursor = 'default';
+});
+corridorCanvasEl.addEventListener('click', (e) => {
+  if (camera !== 'corridor' || !corridor) return;
+  const rect = corridorCanvasEl.getBoundingClientRect();
+  const hit = corridor.hitTest(e.clientX - rect.left, e.clientY - rect.top);
+  if (hit.target === 'vehicle') {
+    setCamera('follow', false);
+  } else if (hit.target === 'factory') {
+    drawerCtrl.open('factory');
+  } else if (hit.target === 'rocket') {
+    drawerCtrl.open('rocket');
+  } else if (hit.target === 'room') {
+    drawerCtrl.open('room');
+  }
+});
 
 if ('contentVisibility' in document.documentElement.style) {
   roadWrap.addEventListener('contentvisibilityautostatechange', (e: Event) => {
@@ -965,9 +1315,43 @@ if ('contentVisibility' in document.documentElement.style) {
   io.observe(roadWrap);
 }
 
+function syncQuietUi() {
+  const showQuiet = isCompact() && quiet;
+  document.body.classList.toggle('quiet', showQuiet);
+  el('quietStrip').hidden = !showQuiet;
+}
+
+function setQuiet(next: boolean) {
+  if (next && !isCompact()) {
+    mini = true;
+  }
+  quiet = next && isCompact();
+  if (quiet) {
+    miniMapOpen = false;
+    drawerCtrl.close();
+    document.body.classList.remove('mini-map-open');
+    el('closeMiniMap').hidden = true;
+  }
+  syncQuietUi();
+  savePrefs();
+  updateQuietStrip();
+  syncDesktopWindow(false, false);
+  if (!quiet) drawOnce();
+  syncRenderLoop();
+}
+
 function setMiniMapOpen(open: boolean) {
+  if (open && isCompact()) {
+    if (quiet) {
+      quiet = false;
+      syncQuietUi();
+    }
+    if (drawerCtrl.isOpen()) {
+      drawerCtrl.close();
+    }
+  }
   miniMapOpen = open;
-  const compact = mini || narrowBarMq.matches;
+  const compact = isCompact();
   const shown = compact && miniMapOpen;
   document.body.classList.toggle('mini-map-open', shown);
   el('closeMiniMap').hidden = !shown;
@@ -981,19 +1365,28 @@ function setMiniMapOpen(open: boolean) {
 }
 
 function syncDisplayMode(focusDesktop = false) {
-  const compact = mini || (!desktop.isDesktop && narrowBarMq.matches);
+  const compact = isCompact();
   document.body.classList.toggle('mini', compact);
   if (!compact) {
     miniMapOpen = false;
+    quiet = false;
     document.body.classList.remove('mini-map-open');
   }
+  syncQuietUi();
+  if (compact && quiet) updateQuietStrip();
   el('compactCash').hidden = !compact;
   el('compactMapBtn').hidden = !compact;
+  el('compactIndustryBtn').hidden = !compact;
+  el('compactStocksBtn').hidden = !compact;
+  el('compactRoomBtn').hidden = !compact;
+  el('compactQuietBtn').hidden = !compact;
   el('compactPassBtn').hidden = !(compact && desktop.isDesktop);
   el('compactHideBtn').hidden = !(compact && desktop.isDesktop);
   el('compactExpandBtn').hidden = !compact;
   el('closeMiniMap').hidden = !(compact && miniMapOpen);
   el('compactBtn').setAttribute('aria-pressed', String(compact));
+  drawerCtrl.reSyncPresentation();
+  syncCameraUi();
   syncDesktopWindow(false, focusDesktop);
   if (!compact) {
     requestAnimationFrame(() => {
@@ -1005,9 +1398,9 @@ function syncDisplayMode(focusDesktop = false) {
   syncRenderLoop();
 }
 
-// --- Bind Top Bar Controls ---
+// --- Bind Top Bar & Dock Controls ---
 el('workbenchBtn').onclick = () => {
-  applySkin('sheet');
+  applySkin('sheet', true);
   sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
 };
 
@@ -1019,8 +1412,30 @@ el('compactBtn').onclick = () => {
 
 el('compactExpandBtn').onclick = () => {
   mini = false;
+  quiet = false;
   savePrefs();
   syncDisplayMode(true);
+};
+
+el('compactQuietBtn').onclick = () => setQuiet(true);
+el('quietRestoreBtn').onclick = () => setQuiet(false);
+el('quietStrip').addEventListener('dblclick', () => setQuiet(false));
+
+el('compactIndustryBtn').onclick = () => {
+  drawerCtrl.open(s.factory.built ? 'rocket' : 'factory');
+};
+el('compactStocksBtn').onclick = () => drawerCtrl.open('stocks');
+el('compactRoomBtn').onclick = () => drawerCtrl.open('room');
+el('rocketReadyChip').onclick = () => drawerCtrl.open('rocket');
+
+el('camPill').querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
+  btn.onclick = () => setCamera(btn.dataset.cam as CameraMode, false);
+});
+corridorWatchChipEl.onclick = () => {
+  tempCameraPrev = null;
+  savePrefs();
+  syncCameraUi();
+  notify('已保持走廊全景视角');
 };
 
 el('compactPassBtn').onclick = () => {
@@ -1050,7 +1465,7 @@ el('eventBtn').onclick = () => act({ type: 'follow-event' });
 // Bind drawer open buttons (`data-open`)
 document.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((btn) => {
   btn.onclick = () => {
-    drawerCtrl.open(btn.dataset.open as 'market' | 'factory' | 'book' | 'options');
+    drawerCtrl.open(btn.dataset.open as DrawerTab);
   };
 });
 
@@ -1062,7 +1477,7 @@ window.addEventListener('storage', (e) => {
   }
 });
 
-// Keyboard shortcuts: 1-3 pick destination, Enter launch, B workbench toggle, H pure-table toggle, M mini-map, Esc close
+// Keyboard shortcuts: 1-3 pick destination, Enter launch, B workbench toggle, H pure-table toggle, M mini-map, V camera, Q quiet strip, Esc close
 window.addEventListener('keydown', (e) => {
   const drawer = el<HTMLDialogElement>('drawer');
   if (drawer.open || actionModal.open) return;
@@ -1077,7 +1492,7 @@ window.addEventListener('keydown', (e) => {
     mapCtrl.launchSelected();
   } else if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     const targetSkin: UiSkin = skin === 'sheet' ? 'pixel-hud' : 'sheet';
-    applySkin(targetSkin);
+    applySkin(targetSkin, targetSkin === 'sheet');
     if (targetSkin !== 'sheet') {
       notify('已恢复海湾像素视图');
     } else {
@@ -1085,7 +1500,11 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (k === 'h' && skin === 'sheet' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     sheetWb?.toggleCharts();
-  } else if (k === 'm' && skin !== 'sheet' && (mini || narrowBarMq.matches)) {
+  } else if (k === 'v' && skin !== 'sheet' && !quiet && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    setCamera(camera === 'follow' ? 'corridor' : 'follow', false);
+  } else if (k === 'q' && skin !== 'sheet' && isCompact() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    setQuiet(!quiet);
+  } else if (k === 'm' && skin !== 'sheet' && isCompact()) {
     setMiniMapOpen(!miniMapOpen);
   } else if (e.key === 'Escape') {
     if (mapCtrl.isEditingLoop()) mapCtrl.cancelLoopEdit();
@@ -1114,9 +1533,10 @@ document.addEventListener('visibilitychange', () => {
   persist();
   if (!document.hidden) drawOnce();
   syncRenderLoop();
+  drawerCtrl.refresh();
 });
 
-// Desktop shell event sync (tray menu & global hotkeys Ctrl+Alt+H / T / M)
+// Desktop shell event sync (tray menu & global hotkeys Ctrl+Alt+H / T / D)
 if (desktop.isDesktop) {
   desktop.subscribe({
     onSnapshot(snap) {
@@ -1137,26 +1557,38 @@ if (desktop.isDesktop) {
         desktopHidden = true;
         persist();
         syncRenderLoop();
+        drawerCtrl.refresh();
       } else if (ev.action === 'boss-restored') {
         desktopHidden = false;
         tick();
         drawOnce();
         syncRenderLoop();
+        drawerCtrl.refresh();
       } else if (ev.action === 'mode-dock') {
-        if (skin === 'sheet') applySkin('pixel-hud');
+        if (skin === 'sheet') applySkin('pixel-hud', false);
         mini = true;
+        quiet = false;
         miniMapOpen = false;
+        drawerCtrl.close();
         savePrefs();
         syncDisplayMode(false);
       } else if (ev.action === 'mode-full') {
         mini = false;
+        quiet = false;
         miniMapOpen = false;
         savePrefs();
         syncDisplayMode(true);
       } else if (ev.action === 'toggle-workbench') {
         const nextSkin: UiSkin = skin === 'sheet' ? 'pixel-hud' : 'sheet';
-        if (nextSkin === 'sheet') mini = false;
-        applySkin(nextSkin);
+        if (nextSkin === 'sheet') {
+          preSheetMini = mini;
+          mini = false;
+          quiet = false;
+        } else if (preSheetMini !== null) {
+          mini = preSheetMini;
+          preSheetMini = null;
+        }
+        applySkin(nextSkin, nextSkin === 'sheet');
         syncDisplayMode(nextSkin === 'sheet');
       } else if (ev.action === 'toggle-click-through') {
         const snap = ev.snapshot ?? desktop.getSnapshot();
@@ -1174,9 +1606,11 @@ if (desktop.isDesktop) {
     },
   });
 
-  // Apply CLI startup overrides (for reproducible benchmark / hardware probe modes)
+  // Apply CLI startup overrides BEFORE first desktop IPC mode sync (prevents boot race & focus steal)
   void desktop.getStartupConfig().then((cfg) => {
+    desktopBootReady = true;
     if (!cfg) {
+      syncDisplayMode(false);
       void desktop.refreshSnapshot().then(syncDesktopButtons);
       return;
     }
@@ -1196,37 +1630,44 @@ if (desktop.isDesktop) {
       lowPower = cfg.lowPower;
     }
     if (cfg.skin) {
-      applySkin(cfg.skin);
+      applySkin(cfg.skin, false);
     } else if (cfg.bossHidden && skin === 'sheet') {
-      applySkin('pixel-hud');
+      applySkin('pixel-hud', false);
     }
     if (cfg.bossHidden) {
       desktopHidden = true;
       syncRenderLoop();
     }
-    if (cfg.mode === 'dock') {
+    if (cfg.mode === 'dock-quiet') {
       mini = true;
+      quiet = true;
       miniMapOpen = false;
-      syncDisplayMode(false);
+    } else if (cfg.mode === 'dock') {
+      mini = true;
+      quiet = false;
+      miniMapOpen = false;
     } else if (cfg.mode === 'dock-map') {
       mini = true;
+      quiet = false;
       miniMapOpen = true;
-      syncDisplayMode(false);
-      setMiniMapOpen(true);
     } else if (cfg.mode === 'full') {
       mini = false;
+      quiet = false;
       miniMapOpen = false;
-      syncDisplayMode(false);
     }
+    syncDisplayMode(false);
+    if (miniMapOpen) setMiniMapOpen(true);
     void desktop.refreshSnapshot().then(syncDesktopButtons);
   });
 }
 
 // Boot
-applySkin(skin);
+applySkin(skin, false);
 applyColorScheme(schemePref, false);
 applyAmbience(ambience);
 document.body.classList.toggle('still', !moving);
+if (camera === 'corridor') ensureCorridor();
+syncCameraUi();
 void assetPack.load('/assets/pack-ai').then(() => drawOnce());
 syncDisplayMode(false);
 tick();
