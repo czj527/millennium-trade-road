@@ -4,16 +4,17 @@ This crate hosts the Windows desktop shell for Millennium Trade Road (`frontendD
 
 Implemented desktop capabilities:
 
-1. **`168px` borderless transparent bottom dock (`dock`)**: aligned to the primary/current monitor work area at `round(168 * scaleFactor)` physical height, always-on-top, non-taskbar, non-focus-stealing startup and restore.
-2. **Anchored transparent mini-map expansion (`dock-map`)**: expands upward from the bottom edge to `min(648 * scaleFactor, work_area.height - 24)` without stealing focus; surrounding margins remain transparent over desktop apps.
-3. **Standard desktop window (`full`)**: native decorations, taskbar entry, resizable, non-topmost, centered (`1280×760` logical clamped to work area) for full management and the Commercial Data Workbench (`sheet`).
-4. **Recoverable whole-window click-through**: `WS_EX_TRANSPARENT | WS_EX_LAYERED` toggle via UI, global hotkey **`Ctrl+Alt+T`**, or **single left-click on the system tray icon** (plus auto-release when expanding to `dock-map` or `full`).
-5. **Boss-key hide/restore (`Ctrl+Alt+H`) & System Tray**: hides the window and emits `desktop-action: boss-hidden` so frontend rendering immediately drops to `0 FPS` while wall-clock simulation continues at 1Hz; restoring in dock mode does not steal foreground focus.
-6. **Global mode toggle (`Ctrl+Alt+D`) & DPI re-pin**: toggles `dock ↔ full` and re-aligns docked bounds on `ScaleFactorChanged`.
+1. **`168px` borderless transparent bottom dock (`dock`)**: aligned to the primary/current monitor work area at `round(168 * scaleFactor)` physical height, always-on-top, non-taskbar, non-focus-stealing cold startup and restore (cold startup always opens in `pixel-hud` dock unless explicitly overridden via `--start-skin=sheet`).
+2. **`32px` calm quiet information strip (`dock-quiet`)**: `0 FPS` canvas-free bottom strip reachable from dock UI (`Q`), system tray (`32px 静默信息条`), or `--start-mode=dock-quiet`, pinned cleanly to the work-area bottom (`round(32 * scaleFactor)` physical px).
+3. **Anchored transparent mini-map / drawer expansion (`dock-map`)**: expands upward from the bottom edge to `min(round(648 * scaleFactor), work_area.height - round(24 * scaleFactor))` without stealing focus; surrounding margins remain transparent over desktop apps.
+4. **Standard desktop window (`full`)**: native decorations, taskbar entry, resizable, non-topmost, centered (`1280×760` logical clamped to work area) for full management and the Commercial Data Workbench (`sheet`).
+5. **Recoverable whole-window click-through**: `WS_EX_TRANSPARENT | WS_EX_LAYERED` toggle via UI, global hotkey **`Ctrl+Alt+T`**, or **single left-click on the system tray icon** (plus auto-release when expanding to `dock-map` or `full`).
+6. **Boss-key hide/restore (`Ctrl+Alt+H`) & System Tray**: hides the window and emits `desktop-action: boss-hidden` so frontend rendering immediately drops to `0 FPS` while wall-clock simulation continues at 1Hz; restoring in dock mode does not steal foreground focus.
+7. **Global mode toggle (`Ctrl+Alt+D`) & DPI re-pin**: toggles `dock ↔ full` and re-aligns docked bounds on `ScaleFactorChanged` using the event's live `scale_factor`.
 
 > **Scope note:** click-through uses **whole-window pass-through + guaranteed global hotkey (`Ctrl+Alt+T`) & tray recovery** rather than fragile per-pixel hit testing.
 
-> **Hardware coverage note:** Windows 11 single-display (`1920×1080 @ 125%`) functional & short-window performance baselines are recorded below. Windows 10, `150%/200%` scaling, multi-monitor mixed DPI, non-auto-hide taskbar work-area exclusion, 30+ minute soak stability, and MSVC production builds remain **unvalidated**.
+> **Hardware coverage note:** Windows 11 single-display (`1920×1080 @ 125%`) functional, 8-mode performance, and 3-minute automated drift soak baselines are recorded below; DPI/taskbar/multi-monitor geometry math is covered by 3 Rust unit tests (`cargo test`). Live-hardware Windows 10, `150%/200%` display scaling, multi-monitor mixed DPI, non-auto-hide taskbar exclusion, 30+ minute real office soak, low-core thin-and-light laptop CPU profiling, and MSVC production builds remain **unvalidated**.
 
 ---
 
@@ -228,6 +229,33 @@ Run this on real hardware. Record OS build, WebView2 version, GPU, display layou
 ---
 
 ## Validation actually performed in this environment
+
+### Round 3 — Merged Phase A.2 + Phase B Release Shell & 3-Min Drift Soak (2026-12-21)
+
+Environment: Windows 11 Home China (`10.0.26300`, build `26300`); `13th Gen Intel Core i7-13700HX` (16C/24T); `Intel UHD Graphics` + `RTX 4060 Laptop`; single `1920×1080` display at `125%` scaling (`SPI_GETWORKAREA` `1536×864` logical / full work area in monitor report); WebView2 Runtime `159.0.4402.55`; Release build (`millennium-trade-road-probe.exe`, 21.57 MiB, `windows_subsystem = "windows"`, zero console) compiled via `stable-x86_64-pc-windows-gnu` with `-C link-self-contained=yes` + local mingw binutils (`cargo fmt --check`: pass; `cargo test`: **3/3 passed** covering `100%/125%/150%/200%` DPI, non-auto-hide bottom/side taskbars, and negative multi-monitor coordinates).
+
+- **Real Cold-Start Bug Found & Fixed During Probe**: Initial Round 3 probe exposed a real desktop bug where a persisted `localStorage['millennium-trade-road.skin'] = 'sheet'` from an earlier session hijacked subsequent launches into `full` mode and caused 22 focus-steal polls. Fixed in `src/main.ts` so desktop cold startup always boots quietly in `pixel-hud` dock unless explicitly overridden via `--start-skin=sheet`.
+- **Re-Verified Functional, Focus & Click-Through (zero `--start-skin` CLI override)**:
+  - Cold start over foreground guard window (60 polls × 50ms): `windowMode = "dock"`, `1536.0×168.0` logical (`1920×210` physical @ `1.25×`), `focused = false`, **`launchFocusStealPolls = 0`**, `setupWarnings = []`, `trayReady = true`, hotkeys `Ctrl+Alt+H / T / D` registered.
+  - 10 consecutive boss-key (`Ctrl+Alt+H`) hide/restore cycles: **10/10 passed, `0` focus steals**.
+  - Click-through (`Ctrl+Alt+T`) inspected on exact main HWND: extended style `0x00040118` → `0x000C0138` (`WS_EX_TRANSPARENT | WS_EX_LAYERED`) → `0x00040118` restored cleanly.
+  - Mode switch (`Ctrl+Alt+D`): `dock (1536×168)` → `full (1294.4×797.6)` → `dock (1536×168)`.
+  - Visual desktop screenshots inspected (`dock_168px_follow_verified.png`, `dock_168px_corridor.png`, `dock_32px_quiet.png`, `dock_map_transparent.png`): crisp pixel rendering, readable outlined A-Tao & vehicles, transparent margins around `dock-map` popover over live desktop windows, clean `32px` quiet strip.
+- **8-Scenario Resource Baseline (7 processes: 1 Rust host + 6 `msedgewebview2.exe`, 5s warmup + 12s sampling)**:
+  - `dock-follow-standard` (`168px`, Batch 3 outlined follow cam + shaders, 24–30 FPS): CPU `1.00%` avg (`1.85%` peak), GPU `1.93%` avg (`4.35%` peak), `WorkingSetPrivate` **`111.9 MiB`**, `PrivateCommit` `386.1 MiB`.
+  - `dock-follow-lowpower` (`168px`, 15 FPS, no shader): CPU `0.60%` avg (`0.82%` peak), GPU `0.43%` avg (`0.45%` peak), `WorkingSetPrivate` `167.1 MiB`, `PrivateCommit` `315.9 MiB`.
+  - `dock-corridor` (`168px`, 2D Corridor Cam): CPU `0.71%` avg (`0.94%` peak), GPU `0.65%` avg (`0.71%` peak), `WorkingSetPrivate` `175.6 MiB`, `PrivateCommit` `302.0 MiB`.
+  - `dock-quiet` (`32px`, 0 FPS Calm Quiet Strip): CPU **`0.10%`** avg (`0.24%` peak), GPU **`0.03%`** avg (`0.03%` peak), `WorkingSetPrivate` **`136.0 MiB`**, `PrivateCommit` `255.6 MiB`.
+  - `dock-map-popover` (`1536×648` logical, map + follow cam): CPU `1.22%`, GPU `2.25%`, `WorkingSetPrivate` `192.2 MiB`, `PrivateCommit` `451.8 MiB`.
+  - `full-pixel` (`1294.4×797.6` logical): CPU `2.18%`, GPU `4.38%`, `WorkingSetPrivate` `193.3 MiB`, `PrivateCommit` `448.4 MiB`.
+  - `sheet-workbench` (`0 FPS` pixel render): CPU **`0.14%`**, GPU `0.20%`, `WorkingSetPrivate` `167.4 MiB`, `PrivateCommit` `357.8 MiB`.
+  - `boss-hidden` (`0 FPS` render, 1Hz sim): CPU **`0.04%`**, GPU **`0.00%`**, `WorkingSetPrivate` **`138.9 MiB`**, `PrivateCommit` `302.1 MiB`.
+- **3-Minute Automated Stability & Drift Soak (`dock-follow-standard`, 180s continuous)**:
+  - `t=10s`: CPU `1.09%`, GPU `0.78%`, `WorkingSetPrivate` `153.5 MiB`, `PrivateCommit` `306.5 MiB`, `3806` handles.
+  - `t=40s`: CPU `0.72%`, GPU `0.79%`, `WorkingSetPrivate` `181.6 MiB`, `PrivateCommit` `336.3 MiB`, `3864` handles.
+  - `t=100s`: CPU `0.92%`, GPU `0.80%`, `WorkingSetPrivate` `136.1 MiB`, `PrivateCommit` `336.5 MiB`, `3832` handles.
+  - `t=180s`: CPU `0.71%`, GPU `0.82%`, `WorkingSetPrivate` **`108.7 MiB`**, `PrivateCommit` `334.7 MiB`, `3811` handles (`+5` handles delta; zero upward leak trend).
+- **Still Unvalidated (do not overclaim)**: Live-hardware Windows 10, live `100%/150%/200%` display scaling, live multi-monitor mixed DPI & negative coordinates, live non-auto-hide taskbar work-area exclusion, 30+ minute human office soak & 3–5 player playtest (see `docs/PLAYTEST_CHECKLIST.md`), low-core office laptop CPU profile, and MSVC production build.
 
 ### Round 2 — Live Phase A Frontend Embedded in Release Shell (2026-12-18)
 

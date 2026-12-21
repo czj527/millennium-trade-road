@@ -71,6 +71,7 @@ export interface DesktopSnapshot {
 
 export interface DesktopActionEvent {
   action:
+    | 'mode-quiet'
     | 'mode-dock'
     | 'mode-full'
     | 'toggle-workbench'
@@ -84,6 +85,7 @@ export interface DesktopActionEvent {
 export interface DesktopStartupConfig {
   mode: DesktopWindowMode | null;
   skin: 'pixel-hud' | 'sheet' | null;
+  camera: 'follow' | 'corridor' | null;
   lowPower: boolean | null;
   shaderEnabled: boolean | null;
   bossHidden: boolean;

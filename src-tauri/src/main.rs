@@ -64,7 +64,7 @@ struct LogicalDimensions {
     height: f64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PixelRect {
     x: i32,
@@ -160,6 +160,7 @@ struct DesktopActionPayload {
 struct StartupConfig {
     mode: Option<WindowMode>,
     skin: Option<String>,
+    camera: Option<String>,
     low_power: Option<bool>,
     shader_enabled: Option<bool>,
     boss_hidden: bool,
@@ -171,6 +172,7 @@ impl StartupConfig {
     fn from_args() -> Self {
         let mut mode: Option<WindowMode> = None;
         let mut skin: Option<String> = None;
+        let mut camera: Option<String> = None;
         let mut low_power: Option<bool> = None;
         let mut shader_enabled: Option<bool> = None;
         let mut boss_hidden = false;
@@ -188,6 +190,10 @@ impl StartupConfig {
             } else if let Some(val) = arg.strip_prefix("--start-skin=") {
                 if val == "sheet" || val == "pixel-hud" {
                     skin = Some(val.to_string());
+                }
+            } else if let Some(val) = arg.strip_prefix("--start-cam=") {
+                if val == "follow" || val == "corridor" {
+                    camera = Some(val.to_string());
                 }
             } else if arg == "--low-power" {
                 low_power = Some(true);
@@ -213,6 +219,7 @@ impl StartupConfig {
         Self {
             mode,
             skin,
+            camera,
             low_power,
             shader_enabled,
             boss_hidden,
@@ -471,12 +478,74 @@ fn show_without_focus(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Pure work-area-respecting bottom dock geometry calculation (unit-tested across DPI & multi-monitor layouts).
+fn compute_docked_rect(
+    work_area: PixelRect,
+    scale_factor: f64,
+    logical_height: f64,
+) -> Result<PixelRect, String> {
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return Err(format!("invalid scale factor {scale_factor}"));
+    }
+    let target_height = (logical_height * scale_factor).round();
+    if !target_height.is_finite() || target_height < 1.0 {
+        return Err(format!(
+            "invalid target height from scale factor {scale_factor}"
+        ));
+    }
+
+    let width = work_area.width.max(1);
+    let top_margin_px = (24.0 * scale_factor).round().max(1.0) as u32;
+    let max_h = if logical_height > BAR_HEIGHT_LOGICAL_PX {
+        work_area.height.saturating_sub(top_margin_px).max(1)
+    } else {
+        work_area.height.max(1)
+    };
+    let height = (target_height as u32).min(max_h).max(1);
+    let x = work_area.x;
+    let y = work_area.y + work_area.height as i32 - height as i32;
+
+    Ok(PixelRect {
+        x,
+        y,
+        width,
+        height,
+    })
+}
+
+/// Pure centered full-window geometry calculation clamped safely inside the monitor work area.
+fn compute_full_rect(work_area: PixelRect, scale_factor: f64) -> PixelRect {
+    let eff_scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let max_w = ((work_area.width as f64) * 0.94).round() as u32;
+    let max_h = ((work_area.height as f64) * 0.92).round() as u32;
+    let width = ((FULL_WIDTH_LOGICAL_PX * eff_scale).round() as u32)
+        .min(max_w.max(640).min(work_area.width.max(1)))
+        .max(1);
+    let height = ((FULL_HEIGHT_LOGICAL_PX * eff_scale).round() as u32)
+        .min(max_h.max(480).min(work_area.height.max(1)))
+        .max(1);
+    let x = work_area.x + ((work_area.width.saturating_sub(width)) / 2) as i32;
+    let y = work_area.y + ((work_area.height.saturating_sub(height)) / 2) as i32;
+
+    PixelRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
 /// Places the window across the bottom of the monitor work area at the requested logical height.
-fn place_docked(
+fn place_docked_with_scale(
     window: &WebviewWindow,
     state: &ProbeState,
     logical_height: f64,
     prefer_primary: bool,
+    scale_override: Option<f64>,
 ) -> Result<(), String> {
     let monitor = if prefer_primary {
         match window
@@ -495,33 +564,33 @@ fn place_docked(
         resolve_target_monitor(window, state)?
     };
 
-    let work_area = monitor.work_area();
-    let scale_factor = monitor.scale_factor();
-    let target_height = (logical_height * scale_factor).round();
-    if !target_height.is_finite() || target_height < 1.0 {
-        return Err(format!(
-            "invalid target height from scale factor {scale_factor}"
-        ));
-    }
-
-    let width = work_area.size.width.max(1);
-    let max_h = if logical_height > BAR_HEIGHT_LOGICAL_PX {
-        work_area.size.height.saturating_sub(24).max(1)
-    } else {
-        work_area.size.height.max(1)
+    let wa = monitor.work_area();
+    let work_area = PixelRect {
+        x: wa.position.x,
+        y: wa.position.y,
+        width: wa.size.width,
+        height: wa.size.height,
     };
-    let height = (target_height as u32).min(max_h).max(1);
-    let x = work_area.position.x;
-    let y = work_area.position.y + work_area.size.height as i32 - height as i32;
+    let scale_factor = scale_override.unwrap_or_else(|| monitor.scale_factor());
+    let rect = compute_docked_rect(work_area, scale_factor, logical_height)?;
 
     window
-        .set_size(PhysicalSize::new(width, height))
+        .set_size(PhysicalSize::new(rect.width, rect.height))
         .map_err(|error| format!("set_size failed: {error}"))?;
     window
-        .set_position(PhysicalPosition::new(x, y))
+        .set_position(PhysicalPosition::new(rect.x, rect.y))
         .map_err(|error| format!("set_position failed: {error}"))?;
 
     Ok(())
+}
+
+fn place_docked(
+    window: &WebviewWindow,
+    state: &ProbeState,
+    logical_height: f64,
+    prefer_primary: bool,
+) -> Result<(), String> {
+    place_docked_with_scale(window, state, logical_height, prefer_primary, None)
 }
 
 fn place_full_centered(
@@ -541,24 +610,20 @@ fn place_full_centered(
         resolve_target_monitor(window, state)?
     };
 
-    let work_area = monitor.work_area();
-    let scale_factor = monitor.scale_factor();
-    let max_w = ((work_area.size.width as f64) * 0.94).round() as u32;
-    let max_h = ((work_area.size.height as f64) * 0.92).round() as u32;
-    let width = ((FULL_WIDTH_LOGICAL_PX * scale_factor).round() as u32)
-        .min(max_w.max(640))
-        .max(1);
-    let height = ((FULL_HEIGHT_LOGICAL_PX * scale_factor).round() as u32)
-        .min(max_h.max(480))
-        .max(1);
-    let x = work_area.position.x + ((work_area.size.width.saturating_sub(width)) / 2) as i32;
-    let y = work_area.position.y + ((work_area.size.height.saturating_sub(height)) / 2) as i32;
+    let wa = monitor.work_area();
+    let work_area = PixelRect {
+        x: wa.position.x,
+        y: wa.position.y,
+        width: wa.size.width,
+        height: wa.size.height,
+    };
+    let rect = compute_full_rect(work_area, monitor.scale_factor());
 
     window
-        .set_size(PhysicalSize::new(width, height))
+        .set_size(PhysicalSize::new(rect.width, rect.height))
         .map_err(|error| format!("set_size failed: {error}"))?;
     window
-        .set_position(PhysicalPosition::new(x, y))
+        .set_position(PhysicalPosition::new(rect.x, rect.y))
         .map_err(|error| format!("set_position failed: {error}"))?;
     Ok(())
 }
@@ -684,10 +749,16 @@ fn sync_snapshot_on_window_event(app: &AppHandle, event: &WindowEvent) {
     let state = app.state::<ProbeState>();
     match event {
         WindowEvent::Focused(focused) => record_focus_event(state.inner(), *focused),
-        WindowEvent::ScaleFactorChanged { .. } => {
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
             if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
                 if let Some(h) = dock_height_for_mode(state.current_mode()) {
-                    let _ = place_docked(&window, state.inner(), h, false);
+                    let _ = place_docked_with_scale(
+                        &window,
+                        state.inner(),
+                        h,
+                        false,
+                        Some(*scale_factor),
+                    );
                 }
             }
         }
@@ -743,6 +814,9 @@ fn setup_tray(app: &AppHandle, state: &ProbeState) -> Result<(), String> {
     let m_dock = MenuItemBuilder::with_id("tray-dock", "168px 底栏陪伴模式")
         .build(app)
         .map_err(|e| format!("menu tray-dock failed: {e}"))?;
+    let m_quiet = MenuItemBuilder::with_id("tray-quiet", "32px 静默信息条 (0 FPS)")
+        .build(app)
+        .map_err(|e| format!("menu tray-quiet failed: {e}"))?;
     let m_full = MenuItemBuilder::with_id("tray-full", "展开完整经营窗口 (Ctrl+Alt+D)")
         .build(app)
         .map_err(|e| format!("menu tray-full failed: {e}"))?;
@@ -764,6 +838,7 @@ fn setup_tray(app: &AppHandle, state: &ProbeState) -> Result<(), String> {
 
     let menu = MenuBuilder::new(app)
         .item(&m_dock)
+        .item(&m_quiet)
         .item(&m_full)
         .item(&m_wb)
         .separator()
@@ -795,6 +870,19 @@ fn setup_tray(app: &AppHandle, state: &ProbeState) -> Result<(), String> {
                     let _ =
                         apply_window_mode(&window, state.inner(), WindowMode::Dock, false, false);
                     emit_action(app, "mode-dock");
+                }
+                "tray-quiet" => {
+                    if state.boss_hidden.load(Ordering::SeqCst) {
+                        let _ = apply_boss_hidden(app, &window, state.inner(), false);
+                    }
+                    let _ = apply_window_mode(
+                        &window,
+                        state.inner(),
+                        WindowMode::DockQuiet,
+                        false,
+                        false,
+                    );
+                    emit_action(app, "mode-quiet");
                 }
                 "tray-full" => {
                     if state.boss_hidden.load(Ordering::SeqCst) {
@@ -1129,4 +1217,158 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Millennium Trade Road desktop shell");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn docked_rect_matches_exact_dpi_scales_with_bottom_taskbar() {
+        // 1920x1080 @ 100%, 40px non-auto-hide bottom taskbar -> work_area height 1040
+        let wa100 = PixelRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+        let dock100 = compute_docked_rect(wa100, 1.0, BAR_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            dock100,
+            PixelRect {
+                x: 0,
+                y: 872,
+                width: 1920,
+                height: 168
+            }
+        );
+
+        // 1920x1080 @ 125%, 50px bottom taskbar -> work_area height 1030
+        let wa125 = PixelRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1030,
+        };
+        let dock125 = compute_docked_rect(wa125, 1.25, BAR_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            dock125,
+            PixelRect {
+                x: 0,
+                y: 820,
+                width: 1920,
+                height: 210
+            }
+        );
+        let quiet125 = compute_docked_rect(wa125, 1.25, QUIET_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            quiet125,
+            PixelRect {
+                x: 0,
+                y: 990,
+                width: 1920,
+                height: 40
+            }
+        );
+
+        // 2560x1440 @ 150%, 60px bottom taskbar -> work_area height 1380
+        let wa150 = PixelRect {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1380,
+        };
+        let dock150 = compute_docked_rect(wa150, 1.5, BAR_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            dock150,
+            PixelRect {
+                x: 0,
+                y: 1128,
+                width: 2560,
+                height: 252
+            }
+        );
+        let map150 = compute_docked_rect(wa150, 1.5, DOCK_MAP_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            map150,
+            PixelRect {
+                x: 0,
+                y: 408,
+                width: 2560,
+                height: 972
+            }
+        );
+
+        // 3840x2160 @ 200%, 80px bottom taskbar -> work_area height 2080
+        let wa200 = PixelRect {
+            x: 0,
+            y: 0,
+            width: 3840,
+            height: 2080,
+        };
+        let dock200 = compute_docked_rect(wa200, 2.0, BAR_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            dock200,
+            PixelRect {
+                x: 0,
+                y: 1744,
+                width: 3840,
+                height: 336
+            }
+        );
+    }
+
+    #[test]
+    fn docked_rect_handles_negative_multimonitor_coords_and_side_taskbars() {
+        // Left secondary display (-1920, -120) @ 100% with left-docked 64px taskbar
+        let wa_neg = PixelRect {
+            x: -1856,
+            y: -120,
+            width: 1856,
+            height: 1080,
+        };
+        let dock = compute_docked_rect(wa_neg, 1.0, BAR_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(
+            dock,
+            PixelRect {
+                x: -1856,
+                y: 792,
+                width: 1856,
+                height: 168
+            }
+        );
+
+        // Compact 1366x768 @ 150% -> dock-map must clamp to work_area.height - 36px margin
+        let wa_small = PixelRect {
+            x: 0,
+            y: 48,
+            width: 1366,
+            height: 720,
+        };
+        let map_clamped = compute_docked_rect(wa_small, 1.5, DOCK_MAP_HEIGHT_LOGICAL_PX).unwrap();
+        assert_eq!(map_clamped.height, 720 - 36);
+        assert_eq!(map_clamped.y, 48 + 36);
+        assert_eq!(
+            map_clamped.y + map_clamped.height as i32,
+            wa_small.y + wa_small.height as i32
+        );
+    }
+
+    #[test]
+    fn full_rect_centers_inside_work_area_across_dpi() {
+        // 1920x1080 @ 150% with 60px bottom taskbar -> work_area 1920x1020
+        let wa = PixelRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1020,
+        };
+        let full = compute_full_rect(wa, 1.5);
+        assert!(full.width <= wa.width);
+        assert!(full.height <= wa.height);
+        assert!(full.x >= wa.x);
+        assert!(full.y >= wa.y);
+        assert_eq!(full.width, 1805); // 94% of 1920
+        assert_eq!(full.height, 938); // 92% of 1020
+    }
 }

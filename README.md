@@ -9,7 +9,9 @@
 ### 核心跑商与成长（Era 1）
 - **手动起步，逐步解锁挂机**：开局停靠在「巷口批发城」（现金 ¥3,200、电三轮运力 10 件、0 单），不会自动发车。在上方 2.5D 海湾地图点选目标城（或按 `1–3`）并点击右侧永驻的「装满发车」（或 `Enter`）即可两步发车；抵达目标城后真实停靠结算，再决定下一趟路线。
 - **统一报价快照与行情对照**：全城市场报价按每 12 秒统一拍点刷新，地图标签、悬浮详情、调度台、商业工作台与实际发车锁单 100% 同价。点击顶栏「行情」可查看各出发城采购价与其余三城实际收购价及单件毛利。
-- **L0 → L1 → L2 自动化成长**：跑满 5 单或累计净利 ¥1,200 解锁 L1「副驾往返巡航」，换购微面或累计净利 ¥4,800 解锁 L2「多城环线与智能全城巡航」。
+- **L0 → L1 → L2 → L3 自动化成长与策略层级**：跑满 4 单或累计净利 ¥1,800 解锁 L1「副驾往返巡航」（一键雇佣并启动往返）；购入微面且满 30 单或净利 ¥18,000 解锁 L2「多城环线与工坊自营联运」；建厂后净利 ¥76,000（或箱货 / ¥92,000）解锁 L3「智能调度中心」全网低热均衡巡航。同等资产 3 小时无头对照下形成自然阶梯（L1 最优 77.7% → L2 环线 85.7% → L3 智能 88.9% → 两程主动 100% → 主动+急单委托 112.5%）。
+- **便携电源工坊双模式供应链**：工坊落成于巷口西谷工业地块，默认「托管采购」省心保底盈利，随时可无损切换「自营供应链」（潮汐港运回收电芯入巷口原料仓 → 8 件/批加工 → 零现金提货直发玻璃湾，1 小时收益较托管 +34%；缺料自动回退托管保底，离线固定按 75% 托管基线结算）。
+- **资产驱动世界可见成长与非阻塞里程碑演出**：底栏跟车视图强化阿淘与三轮/微面/箱货 1px 描边辨识度、按货品/急单/自营原料动态装车、进站装卸工与路边生活动态；地图四城具备差异化经济地貌，并随资产长出扩建车库、施工→投产工坊（支持悬停库存卡与直点进入）与 L1→L3 调度塔，达成关键成长时触发非阻塞横幅与场景演出。
 - **换车周转金评估与到站交车**：点击「升级车辆」预览换购后的可用现金、在途货款、下趟预计装载量与满载建议周转金；在途预订将在本趟抵达目标城后完成交车换装。
 
 ### Phase B 扩展系统（Era 1.5 – Era 2）
@@ -23,21 +25,23 @@
 
 ## 桌面壳（Tauri 2）
 
-已接入 `src/desktop/tauriBridge.ts` 与 `src-tauri/src/main.rs`，支持四种窗口模式：`dock-quiet`（32px 静默条）、`dock`（168px 贴底陪伴）、`dock-map`（648px 底栏 + 非模态抽屉 / 迷你地图，全程 `focus = false` 不抢焦点）与 `full`（完整主窗口）。保留系统托盘恢复、`重新贴底对齐`（仅在贴底模式生效）与全局热键 `Ctrl+Alt+H`（老板键）、`Ctrl+Alt+T`（鼠标穿透）、`Ctrl+Alt+D`（底栏/完整窗切换）。详见 [src-tauri/README.md](src-tauri/README.md)。
+已接入 [tauriBridge.ts](src/desktop/tauriBridge.ts) 与 [src-tauri/src/main.rs](src-tauri/src/main.rs)，支持四种窗口模式：`dock-quiet`（32px 静默条，0 FPS）、`dock`（168px 贴底陪伴）、`dock-map`（648px 透明扩高浮窗 + 非模态抽屉 / 迷你地图，全程 `focus = false` 不抢焦点）与 `full`（完整主窗口）。系统托盘支持四种模式直切、单左键无条件解除鼠标穿透与重新贴底对齐；全局热键 `Ctrl+Alt+H`（老板键）、`Ctrl+Alt+T`（鼠标穿透）、`Ctrl+Alt+D`（底栏/完整窗切换）。冷启动固定以低打扰 `pixel-hud` 底栏就位，避免历史工作台缓存抢占全屏焦点。完整 Win11 真机 8 工况基线与 3 分钟稳定性漂移记录见 [src-tauri/README.md](src-tauri/README.md)。
 
 ## 验证
 
-`npm test` 运行全部 **5 套测试（58 例）**：
-- [无头模拟、经济平衡与 Phase B 回归](src/core/game.test.ts)（21 例）
-- [2D 走廊渲染与命中测试](src/render/corridorRenderer.test.ts)（11 例）
-- [2D 剖面小屋渲染与交互测试](src/render/roomRenderer.test.ts)（14 例）
-- [资产包回归](src/render/assetPack.test.ts)（10 例）
-- [像素道路引擎测试](src/render/pixelRoadEngine.test.ts)（2 例）
-
-构建检查：`npx tsc --noEmit && npm run build`（注：Rust `cargo check` 需在已安装 Rust 工具链的机器上运行）。核心数值集中在 [balance.ts](src/core/balance.ts)，统一行情公式在 [economy.ts](src/core/economy.ts)，Phase B 逻辑在 [phaseB.ts](src/core/phaseB.ts)。
+- 前端与核心测试：`npm test` 运行全部 **5 套测试（64 例）**：
+  - [无头模拟、经济平衡、双模式工坊与 Phase B 回归](src/core/game.test.ts)（24 例）
+  - [2D 走廊渲染与命中测试](src/render/corridorRenderer.test.ts)（11 例）
+  - [2D 剖面小屋渲染与交互测试](src/render/roomRenderer.test.ts)（14 例）
+  - [资产包回归](src/render/assetPack.test.ts)（10 例）
+  - [像素道路引擎、地图地貌与夜间可读性测试](src/render/pixelRoadEngine.test.ts)（5 例）
+- Rust 桌面壳几何单测：`cargo test --manifest-path src-tauri/Cargo.toml`（3 例，覆盖 `100%/125%/150%/200%` DPI、非自动隐藏任务栏避让与负坐标多屏）。
+- 构建检查：`npm run build`（`tsc --noEmit && vite build`）。核心数值集中在 [balance.ts](src/core/balance.ts)，统一行情公式在 [economy.ts](src/core/economy.ts)，Phase B 逻辑在 [phaseB.ts](src/core/phaseB.ts)。
 
 ## 项目资料
 
 - **当前设计总案**：[docs/DESIGN.md](docs/DESIGN.md)
+- **3–5 人真实办公试玩验收清单**：[docs/PLAYTEST_CHECKLIST.md](docs/PLAYTEST_CHECKLIST.md)
+- **桌面壳实测报告**：[src-tauri/README.md](src-tauri/README.md)
 - **当前主开发分支**：`main`
 - **前代原型归档**：前代《千禧之梦》完整原型留档于本仓远端分支 `archive/v1-millennium-dream`（以及本地 `D:\taojin\archive\millennium-v1\`）。

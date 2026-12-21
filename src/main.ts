@@ -124,7 +124,13 @@ function loadPrefs() {
     const raw = JSON.parse(store.getItem(prefKey) ?? '{}');
     const savedAmb: AmbienceId = AMBIENCE_CYCLE.includes(raw.ambience) ? raw.ambience : 'sunlit';
     const rawSkin = localStorage.getItem(skinKey);
-    const savedSkin: UiSkin = rawSkin === 'sheet' ? 'sheet' : 'pixel-hud';
+    // On Windows desktop, cold-start in the non-intrusive bottom bar (`pixel-hud`) so a previous
+    // workbench session never hijacks boot into a focus-stealing full window (press B / tray to switch).
+    const savedSkin: UiSkin = desktop.isDesktop
+      ? 'pixel-hud'
+      : rawSkin === 'sheet'
+        ? 'sheet'
+        : 'pixel-hud';
     return {
       mini: desktop.isDesktop ? raw.mini !== false : raw.mini === true,
       quiet: raw.quiet === true,
@@ -1669,6 +1675,14 @@ if (desktop.isDesktop) {
         drawOnce();
         syncRenderLoop();
         drawerCtrl.refresh();
+      } else if (ev.action === 'mode-quiet') {
+        if (skin === 'sheet') applySkin('pixel-hud', false);
+        mini = true;
+        quiet = true;
+        miniMapOpen = false;
+        drawerCtrl.close();
+        savePrefs();
+        syncDisplayMode(false);
       } else if (ev.action === 'mode-dock') {
         if (skin === 'sheet') applySkin('pixel-hud', false);
         mini = true;
@@ -1722,6 +1736,7 @@ if (desktop.isDesktop) {
     const hasCliOverride =
       cfg.mode !== null ||
       cfg.skin !== null ||
+      cfg.camera !== null ||
       cfg.lowPower !== null ||
       cfg.shaderEnabled !== null ||
       cfg.bossHidden;
@@ -1734,9 +1749,16 @@ if (desktop.isDesktop) {
     if (cfg.lowPower !== null) {
       lowPower = cfg.lowPower;
     }
+    if (cfg.camera === 'follow' || cfg.camera === 'corridor') {
+      camera = cfg.camera;
+      if (camera === 'corridor') ensureCorridor();
+    }
     if (cfg.skin) {
       applySkin(cfg.skin, false);
-    } else if (cfg.bossHidden && skin === 'sheet') {
+    } else if (
+      (cfg.bossHidden || cfg.mode === 'dock' || cfg.mode === 'dock-quiet' || cfg.mode === 'dock-map') &&
+      skin === 'sheet'
+    ) {
       applySkin('pixel-hud', false);
     }
     if (cfg.bossHidden) {
