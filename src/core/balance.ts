@@ -244,3 +244,171 @@ export const PHASE_A = {
 
 export const formatMoney = (value: number): string =>
   `¥${Math.max(0, Math.round(value)).toLocaleString('zh-CN')}`;
+
+/* ==================== Phase B: Stocks, Room & Reusable Rocket ==================== */
+
+export const STOCK_IDS = ['bay-logistics', 'aero-dynamics'] as const;
+export type StockId = (typeof STOCK_IDS)[number];
+
+export interface StockDefinition {
+  id: StockId;
+  ticker: string;
+  name: string;
+  sector: string;
+  summary: string;
+  basePrice: number;
+  minPrice: number;
+  maxPrice: number;
+  waveAmplitude: number;
+  wavePeriodMs: number;
+  wavePhase: number;
+}
+
+export const STOCKS: Record<StockId, StockDefinition> = {
+  'bay-logistics': {
+    id: 'bay-logistics',
+    ticker: 'BYL',
+    name: '海湾快运',
+    sector: '公路航运',
+    summary: '联动车队送达量、车型升级、线路饱和度与沿途货讯',
+    basePrice: 100,
+    minPrice: 50,
+    maxPrice: 180,
+    waveAmplitude: 0.03,
+    wavePeriodMs: 240_000,
+    wavePhase: 0.25,
+  },
+  'aero-dynamics': {
+    id: 'aero-dynamics',
+    ticker: 'ARD',
+    name: '星穹动力',
+    sector: '高端制造',
+    summary: '联动工坊投产批次、火箭建造阶段与垂直回收发射里程碑',
+    basePrice: 160,
+    minPrice: 80,
+    maxPrice: 320,
+    waveAmplitude: 0.035,
+    wavePeriodMs: 300_000,
+    wavePhase: 1.4,
+  },
+};
+
+export const ROOM_SLOTS = ['outfit', 'desk', 'wall', 'display', 'decor'] as const;
+export type RoomSlot = (typeof ROOM_SLOTS)[number];
+
+export type RoomItemUnlock =
+  | { kind: 'factory' }
+  | { kind: 'rocket-stage'; stage: RocketStage }
+  | { kind: 'first-launch' };
+
+export interface RoomItemDefinition {
+  id: string;
+  slot: RoomSlot;
+  tier: 0 | 1 | 2 | 3;
+  name: string;
+  description: string;
+  price: number;
+  unlock?: RoomItemUnlock;
+}
+
+export const ROOM_SLOT_LABELS: Record<RoomSlot, string> = {
+  outfit: '穿搭',
+  desk: '工位',
+  wall: '墙面',
+  display: '展柜',
+  decor: '陈设',
+};
+
+export const ROOM_ITEMS: readonly RoomItemDefinition[] = [
+  // outfit
+  { id: 'outfit-cap-work', slot: 'outfit', tier: 0, name: '蓝帽工装', description: '耐脏好干活的起步穿搭。', price: 0 },
+  { id: 'outfit-blazer', slot: 'outfit', tier: 1, name: '轻商务西装', description: '见客户谈大单也体面。', price: 2_800 },
+  { id: 'outfit-founder', slot: 'outfit', tier: 2, name: '湾区极客卫衣', description: '科技工坊主理人标配。', price: 14_000, unlock: { kind: 'factory' } },
+  { id: 'outfit-flight', slot: 'outfit', tier: 3, name: '航天任务总监服', description: '亲手指挥可回收火箭点火。', price: 65_000, unlock: { kind: 'first-launch' } },
+  // desk
+  { id: 'desk-folding', slot: 'desk', tier: 0, name: '折叠露营桌', description: '凑合能记账发车。', price: 0 },
+  { id: 'desk-dual', slot: 'desk', tier: 1, name: '双屏交易桌', description: '一边看路网，一边盯工坊。', price: 4_200 },
+  { id: 'desk-walnut', slot: 'desk', tier: 2, name: '胡桃木指挥台', description: '沉稳宽敞的商业中枢。', price: 18_000 },
+  { id: 'desk-holo', slot: 'desk', tier: 3, name: '航天测控光屏桌', description: '实时映照发射塔遥测参数。', price: 88_000, unlock: { kind: 'rocket-stage', stage: 'fueling' } },
+  // wall
+  { id: 'wall-plaster', slot: 'wall', tier: 0, name: '出租屋素墙', description: '简朴但挡风遮雨。', price: 0 },
+  { id: 'wall-wood', slot: 'wall', tier: 1, name: '暖调木饰面', description: '像家一样的安心角落。', price: 3_600 },
+  { id: 'wall-loft', slot: 'wall', tier: 2, name: '湾景红砖Loft', description: '挑高窗框正对跨海大桥。', price: 16_500 },
+  { id: 'wall-suite', slot: 'wall', tier: 3, name: '全景行政套间', description: '远眺港湾与火箭发射塔架。', price: 78_000, unlock: { kind: 'rocket-stage', stage: 'pad' } },
+  // display
+  { id: 'display-box', slot: 'display', tier: 0, name: '搬家纸箱', description: '装满第一桶金的发货单。', price: 0 },
+  { id: 'display-shelf', slot: 'display', tier: 1, name: '原木收纳架', description: '整齐摆放车辆微缩模型。', price: 3_000 },
+  { id: 'display-cabinet', slot: 'display', tier: 2, name: '灯带玻璃陈列柜', description: '柔和灯光衬托里程碑奖杯。', price: 15_000 },
+  { id: 'display-museum', slot: 'display', tier: 3, name: '帝国成就展柜', description: '完整陈列三轮到火箭的跃迁。', price: 72_000, unlock: { kind: 'first-launch' } },
+  // decor
+  { id: 'decor-cactus', slot: 'decor', tier: 0, name: '窗台小仙人掌', description: '忘浇水也能顽强陪伴。', price: 0 },
+  { id: 'decor-monstera', slot: 'decor', tier: 1, name: '落地暖灯与龟背竹', description: '黄昏亮起一隅柔光。', price: 2_200 },
+  { id: 'decor-espresso', slot: 'decor', tier: 2, name: '意式咖啡吧台', description: '摸鱼小憩的香气角落。', price: 12_000 },
+  { id: 'decor-aquarium', slot: 'decor', tier: 3, name: '生态鱼缸与湾区挂画', description: '静谧又体面的个人会客厅。', price: 58_000 },
+];
+
+export const ROOM_DEFAULT_EQUIPPED: Record<RoomSlot, string> = {
+  outfit: 'outfit-cap-work',
+  desk: 'desk-folding',
+  wall: 'wall-plaster',
+  display: 'display-box',
+  decor: 'decor-cactus',
+};
+
+export const ROCKET_STAGES = ['pad', 'vehicle', 'fueling'] as const;
+export type RocketStage = (typeof ROCKET_STAGES)[number];
+
+export interface RocketStageDefinition {
+  id: RocketStage;
+  name: string;
+  description: string;
+  cost: number;
+  minDeliveries: number;
+  minFactoryBatches: number;
+  prereq: RocketStage | null;
+}
+
+export const ROCKET_STAGE_SPECS: Record<RocketStage, RocketStageDefinition> = {
+  pad: {
+    id: 'pad',
+    name: '发射坪与塔架',
+    description: '在玻璃湾东岸浇筑耐焰发射坪与钢桁架发射塔。',
+    cost: 32_000,
+    minDeliveries: 25,
+    minFactoryBatches: 5,
+    prereq: null,
+  },
+  vehicle: {
+    id: 'vehicle',
+    name: '箭体与复用引擎',
+    description: '总装首枚垂直回收箭体与着陆支撑腿。',
+    cost: 58_000,
+    minDeliveries: 60,
+    minFactoryBatches: 20,
+    prereq: 'pad',
+  },
+  fueling: {
+    id: 'fueling',
+    name: '燃料加注与测控',
+    description: '接通低温加注管线与海上回收测控链路。',
+    cost: 48_000,
+    minDeliveries: 90,
+    minFactoryBatches: 35,
+    prereq: 'vehicle',
+  },
+};
+
+export const PHASE_B = {
+  stockCapRatio: 0.2,
+  stockFeeRate: 0.004,
+  stockMaxHistoryLength: 24,
+  stockNewsDurationMs: 120_000,
+  stockNewsRampMs: 48_000,
+  rocketCountdownMs: 3_000,
+  rocketLaunchingMs: 8_000,
+  rocketLandingMs: 6_000,
+  rocketCooldownMs: 600_000,
+  rocketFirstLaunchReward: 48_000,
+  rocketRelaunchReward: 17_000,
+  rocketRelaunchCost: 12_000,
+} as const;

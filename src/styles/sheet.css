@@ -1480,3 +1480,85 @@
   box-shadow: none;
   border-radius: 3px;
 }
+
+/* Phase B Spreadsheet Workbench Additions (zero-canvas 0 FPS camouflage) */
+.wb-text-trend {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--wb-accent);
+  white-space: nowrap;
+}
+
+.wb-databar.is-cap {
+  min-width: 56px;
+  background: var(--wb-subhead);
+  border-color: var(--wb-border);
+}
+
+.wb-table-invest {
+  min-width: 660px;
+}
+
+.wb-table-invest tbody td,
+.wb-table-invest thead th {
+  padding-inline: 4px;
+  font-size: 11px;
+}
+
+.wb-multi-act.is-compact {
+  gap: 2px;
+}
+
+.wb-multi-act.is-compact .wb-cell-act {
+  height: 19px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+
+.wb-table tbody td.wb-wrap-cell {
+  white-space: normal;
+  line-height: 1.32;
+}
+
+.wb-databar.is-cap .wb-databar-fill {
+  background: linear-gradient(
+    90deg,
+    light-dark(#b7d0f2, #294c7a) 0%,
+    light-dark(#dce8f8, #36629b) 100%
+  );
+}
+
+.wb-status-phaseb {
+  color: var(--wb-text);
+  font-weight: 600;
+}
+
+.wb-rib-ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wb-tag-lock {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--wb-border);
+  border-radius: 2px;
+  background: var(--wb-header);
+  color: var(--wb-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.wb-tag-done {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--wb-pos);
+  border-radius: 2px;
+  background: var(--wb-pos-bg);
+  color: var(--wb-pos);
+  font-size: 10.5px;
+  font-weight: 700;
+}

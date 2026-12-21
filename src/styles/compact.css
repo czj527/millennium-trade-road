@@ -99,6 +99,8 @@ body.mini .compact-cash {
 }
 
 body.mini .compact-map-btn,
+body.mini .compact-tool-btn,
+body.mini .compact-quiet-btn,
 body.mini .compact-expand-btn,
 body.mini .compact-pass-btn,
 body.mini .compact-hide-btn {
@@ -108,13 +110,19 @@ body.mini .compact-hide-btn {
   gap: 4px;
   min-inline-size: 24px;
   min-block-size: 22px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: var(--border-w) solid var(--border-strong);
   background: var(--bg-panel);
   font-size: 11.5px;
   font-weight: 700;
   color: var(--accent);
   white-space: nowrap;
+}
+
+body.mini .compact-tool-btn,
+body.mini .compact-quiet-btn {
+  color: var(--text-primary);
+  padding: 0 5px;
 }
 
 body.mini .compact-pass-btn[aria-pressed='true'] {
@@ -125,6 +133,8 @@ body.mini .compact-pass-btn[aria-pressed='true'] {
 
 @media (hover: hover) {
   body.mini .compact-map-btn:hover,
+  body.mini .compact-tool-btn:hover,
+  body.mini .compact-quiet-btn:hover,
   body.mini .compact-expand-btn:hover,
   body.mini .compact-pass-btn:hover,
   body.mini .compact-hide-btn:hover {
@@ -192,4 +202,39 @@ body.mini #toast {
   padding: 3px 10px;
   font-size: 11.5px;
   box-shadow: 2px 2px 0 rgba(15, 28, 44, 0.34);
+}
+
+/* Dock-safe non-modal drawer anchored cleanly above the 168px strip */
+body.mini #drawer[open] {
+  position: fixed;
+  margin: 0;
+  inset: auto 12px 176px auto;
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100dvh - 168px - 20px);
+  z-index: 30;
+}
+
+body.mini #drawer::backdrop {
+  display: none;
+}
+
+/* 32px Calm Quiet Strip mode (0 FPS, hides canvas & full dock HUD) */
+body.mini.quiet #app {
+  height: 32px;
+  min-height: 32px;
+  grid-template-rows: 32px;
+}
+
+body.mini.quiet #roadStrip {
+  height: 32px;
+  border-top: 0;
+}
+
+body.mini.quiet #roadHud,
+body.mini.quiet #roadCanvasWrap {
+  display: none;
+}
+
+body.mini.quiet #quietStrip {
+  display: flex;
 }

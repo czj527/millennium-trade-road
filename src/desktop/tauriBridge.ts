@@ -3,7 +3,7 @@
  * Zero runtime dependency on `@tauri-apps/api` so Web builds remain completely unaffected.
  */
 
-export type DesktopWindowMode = 'dock' | 'dock-map' | 'full';
+export type DesktopWindowMode = 'dock-quiet' | 'dock' | 'dock-map' | 'full';
 
 export interface DesktopPixelPoint {
   x: number;

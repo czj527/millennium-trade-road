@@ -7,7 +7,13 @@ import {
   FACTORY_RAW_GOOD,
   GOOD_IDS,
   PHASE_A,
+  PHASE_B,
   ROAD_LINKS,
+  ROCKET_STAGES,
+  ROCKET_STAGE_SPECS,
+  ROOM_ITEMS,
+  ROOM_SLOTS,
+  STOCK_IDS,
   getRoadLink,
   type CityId,
 } from './balance';
@@ -28,13 +34,30 @@ import {
   routeDurationMs,
   vehicleUpgradeForecast,
 } from './economy';
+import {
+  computeStockSignalScore,
+  getIndustrialValuation,
+  getRocketStatus,
+  getRoomItemLockReason,
+  getRoomItemsBySlot,
+  getStockQuote,
+  getStockQuotes,
+  getStockSignalBreakdown,
+  isStocksUnlocked,
+  newsRampProgress,
+  rocketPhaseDurationMs,
+  stockTradeFee,
+  triggerStockNews,
+} from './phaseB';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './simulation';
 import { createInitialState } from './state';
 import {
   BACKUP_SAVE_KEY,
   LEGACY_SAVE_KEY,
+  LEGACY_V2_SAVE_KEY,
   SAVE_KEY,
   backupAndClearSave,
+  exportSaveJson,
   importSaveJson,
   isGameState,
   loadGame,
@@ -61,7 +84,7 @@ function makeMemoryStorage(initial: Record<string, string> = {}) {
 describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
   it('开局停靠巷口批发城不自动发车；手动发车后抵达目标城真实停靠不瞬移', () => {
     const s = createInitialState(0);
-    expect(s.schemaVersion).toBe(2);
+    expect(s.schemaVersion).toBe(3);
     expect(s.vehicle.status).toBe('docked');
     expect(s.vehicle.currentCity).toBe('alley');
     expect(s.vehicle.autopilot).toBeNull();
@@ -503,7 +526,7 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     const legacyStore = makeMemoryStorage({ [LEGACY_SAVE_KEY]: JSON.stringify(v1Save) });
     const migrated = loadGame(legacyStore, 100_000);
     expect(migrated.recovered).toBe(false);
-    expect(migrated.state.schemaVersion).toBe(2);
+    expect(migrated.state.schemaVersion).toBe(3);
     expect(migrated.state.cash).toBe(4_560); // 退回旧货款 560
     expect(migrated.state.vehicle.status).toBe('docked');
     expect(migrated.state.vehicle.currentCity).toBe('alley');
@@ -675,8 +698,8 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     const mem = makeMemoryStorage();
     saveGame(mem, s);
     expect(mem.getItem(SAVE_KEY)).not.toBeNull();
-    expect(importSaveJson(mem, s, '{"schemaVersion":2}').ok).toBe(false);
-    expect(importSaveJson(mem, s, JSON.stringify(s), 888_888).ok).toBe(true);
+    expect(importSaveJson('{"schemaVersion":2}').ok).toBe(false);
+    expect(importSaveJson(JSON.stringify(s), 888_888).ok).toBe(true);
     expect(backupAndClearSave(mem, s, 999_999)).toBe(true);
     expect(mem.getItem(SAVE_KEY)).toBeNull();
     expect(mem.getItem(BACKUP_SAVE_KEY)).toContain('"backedUpAt":999999');
@@ -1046,5 +1069,488 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(milestones.factory_min).toBeLessThanOrEqual(45.0);
     expect(milestones.L3_smart_min).toBeGreaterThanOrEqual(32.0);
     expect(milestones.L3_smart_min).toBeLessThanOrEqual(65.0);
+  });
+});
+
+describe('阶段 B · 实业联动股票、个人小屋、可回收火箭与 v3 存档导入导出', () => {
+  it('股票：建厂解锁、生产力锚定 20% 硬上限、本金隔离、手续费与离线不平仓', () => {
+    const s = createInitialState(0);
+    s.cash = 50_000;
+    // 建厂前锁定盘口
+    expect(isStocksUnlocked(s)).toBe(false);
+    expect(dispatchCommand(s, { type: 'buy-stock', stockId: 'bay-logistics', shares: 1 }).ok).toBe(false);
+
+    s.factory.built = true;
+    expect(isStocksUnlocked(s)).toBe(true);
+    const val0 = getIndustrialValuation(s);
+    expect(val0.productive).toBe(PHASE_A.factoryCost);
+    expect(val0.capBase).toBe(val0.productive + Math.min(s.cash, Math.floor(0.5 * val0.productive)));
+    expect(val0.total).toBe(50_000 + PHASE_A.factoryCost);
+    expect(val0.stockCap).toBe(Math.floor(val0.capBase * PHASE_B.stockCapRatio));
+    expect(val0.capRatio).toBe(0.2);
+
+    // 拒绝非法买卖
+    expect(dispatchCommand(s, { type: 'buy-stock', stockId: 'bay-logistics', shares: 0 }).ok).toBe(false);
+    expect(dispatchCommand(s, { type: 'buy-stock', stockId: 'bay-logistics', shares: 1.5 }).ok).toBe(false);
+    expect(dispatchCommand(s, { type: 'sell-stock', stockId: 'bay-logistics', shares: 1 }).ok).toBe(false);
+
+    // 买满上限
+    const quote = getStockQuote(s, 'bay-logistics');
+    expect(quote.unlocked).toBe(true);
+    expect(quote.maxBuyableShares).toBeGreaterThan(0);
+    const overRes = dispatchCommand(s, {
+      type: 'buy-stock',
+      stockId: 'bay-logistics',
+      shares: quote.maxBuyableShares + 1,
+    });
+    expect(overRes.ok).toBe(false);
+
+    const buyRes = dispatchCommand(s, {
+      type: 'buy-stock',
+      stockId: 'bay-logistics',
+      shares: quote.maxBuyableShares,
+    });
+    expect(buyRes.ok).toBe(true);
+
+    // 买入后持仓成本仍严格 <= 交易后实业估值 20%
+    const valAfter = getIndustrialValuation(s);
+    expect(valAfter.stockInvested).toBeLessThanOrEqual(valAfter.stockCap);
+    expect(s.cash).toBeGreaterThanOrEqual(PHASE_A.reserve);
+    expect(s.stocks.lifetimeFees).toBe(stockTradeFee(quote.maxBuyableShares * quote.price));
+
+    // 再多买 1 股星穹动力也应被总仓位上限拦截
+    expect(dispatchCommand(s, { type: 'buy-stock', stockId: 'aero-dynamics', shares: 1 }).ok).toBe(false);
+
+    // 离线 12 小时补算：绝不自动平仓、不产生交易与新闻
+    const sharesBefore = s.stocks.positions['bay-logistics'].shares;
+    const basisBefore = s.stocks.positions['bay-logistics'].costBasis;
+    const realizedBefore = s.stocks.realizedPnl;
+    const newsBefore = s.stocks.news;
+    const receipt = applyOfflineCatchUp(s, 12 * hour);
+    expect(receipt.capped).toBe(false);
+    expect(s.stocks.positions['bay-logistics'].shares).toBe(sharesBefore);
+    expect(s.stocks.positions['bay-logistics'].costBasis).toBe(basisBefore);
+    expect(s.stocks.realizedPnl).toBe(realizedBefore);
+    expect(s.stocks.news).toEqual(newsBefore);
+    expect(isGameState(s)).toBe(true);
+
+    // 卖出部分与全部，账面成本与已实现盈亏精确闭合
+    const half = Math.floor(sharesBefore / 2);
+    expect(dispatchCommand(s, { type: 'sell-stock', stockId: 'bay-logistics', shares: half }).ok).toBe(true);
+    expect(s.stocks.positions['bay-logistics'].shares).toBe(sharesBefore - half);
+    expect(
+      dispatchCommand(s, {
+        type: 'sell-stock',
+        stockId: 'bay-logistics',
+        shares: sharesBefore - half,
+      }).ok,
+    ).toBe(true);
+    expect(s.stocks.positions['bay-logistics'].shares).toBe(0);
+    expect(s.stocks.positions['bay-logistics'].costBasis).toBe(0);
+    expect(s.stocks.positions['bay-logistics'].avgCost).toBe(0);
+    expect(isGameState(s)).toBe(true);
+  });
+
+  it('股票情报发酵机制：4 拍线性发酵 + 信号明细与总分精确一致', () => {
+    const s = createInitialState(0);
+    s.factory.built = true;
+    s.deliveries = 30;
+    s.factory.batches = 20;
+    s.simTimeMs = 120_000;
+    triggerStockNews(s, 'aero-dynamics', 0.08, '测试利好新闻');
+
+    // 第 0 拍：尚未计入（给情报买家低位上车窗口）
+    expect(newsRampProgress(s, 'aero-dynamics')).toBe(0);
+    const q0 = getStockQuote(s, 'aero-dynamics');
+    expect(q0.newsRampSteps).toBe(0);
+    expect(q0.newsRampTotalSteps).toBe(4);
+    expect(q0.signalScore).toBe(
+      Number(getStockSignalBreakdown(s, 'aero-dynamics').reduce((a, b) => a + b.value, 0).toFixed(4)),
+    );
+
+    // 推进 2 拍（24s）：发酵一半
+    advanceGame(s, 24_000);
+    expect(newsRampProgress(s, 'aero-dynamics')).toBeCloseTo(0.5, 4);
+    const q2 = getStockQuote(s, 'aero-dynamics');
+    expect(q2.newsRampSteps).toBe(2);
+    expect(q2.price).toBeGreaterThanOrEqual(q0.price);
+
+    // 再推进 2 拍（48s 总计）：完全发酵到位
+    advanceGame(s, 24_000);
+    expect(newsRampProgress(s, 'aero-dynamics')).toBe(1);
+    const q4 = getStockQuote(s, 'aero-dynamics');
+    expect(q4.newsRampSteps).toBe(4);
+    expect(q4.signalScore).toBe(
+      Number(q4.signalBreakdown.reduce((a, b) => a + b.value, 0).toFixed(4)),
+    );
+    expect(q4.signalScore).toBeCloseTo(computeStockSignalScore(s, 'aero-dynamics'), 4);
+  });
+
+  it('股票信号联动：建厂与火箭发射显著正向驱动星穹动力价格', () => {
+    const s = createInitialState(0);
+    s.cash = 300_000;
+    const beforeFactory = getStockQuote(s, 'aero-dynamics').price;
+    expect(dispatchCommand(s, { type: 'build-factory' }).ok).toBe(true);
+    const afterFactory = getStockQuote(s, 'aero-dynamics').price;
+    expect(afterFactory).toBeGreaterThan(beforeFactory);
+
+    s.deliveries = 95;
+    s.factory.batches = 40;
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'pad' }).ok).toBe(true);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'vehicle' }).ok).toBe(true);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'fueling' }).ok).toBe(true);
+    const beforeLaunch = getStockQuote(s, 'aero-dynamics').price;
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(true);
+    advanceGame(
+      s,
+      rocketPhaseDurationMs('countdown') +
+        rocketPhaseDurationMs('launching') +
+        rocketPhaseDurationMs('landing'),
+    );
+    const afterLaunch = getStockQuote(s, 'aero-dynamics').price;
+    expect(afterLaunch).toBeGreaterThan(beforeLaunch);
+    expect(getStockQuotes(s)).toHaveLength(2);
+  });
+
+  it('防反客为主回归：知情策略达标正反馈 (>=3%)、盲猜波动无利 (<=1%)、火箭占比 <=20%', () => {
+    const calcRocketNet = (s: ReturnType<typeof createInitialState>) =>
+      s.rocket.lifetimeRewards -
+      (s.rocket.launches > 1 ? (s.rocket.launches - 1) * PHASE_B.rocketRelaunchCost : 0);
+
+    const runScenario = (strategy: 'informed' | 'blind') => {
+      const s = createInitialState(0);
+      s.progression = {
+        shuttleUnlocked: true,
+        shuttlePurchased: true,
+        loopUnlocked: true,
+        loopPurchased: true,
+        smartUnlocked: true,
+        smartPurchased: true,
+      };
+      dispatchCommand(s, { type: 'set-autopilot', autopilot: { mode: 'smart' } });
+      const snaps = new Map<
+        number,
+        { industrialNet: number; tradeFactoryNet: number; rocketNet: number; stockPnl: number }
+      >();
+
+      for (let t = 1; t <= 180 * 6; t++) {
+        advanceGame(s, 10_000);
+        const next = nextVehicle(s);
+        if (next && next.id !== 'trike') dispatchCommand(s, { type: 'buy-vehicle', tier: next.id });
+        if (!s.factory.built) dispatchCommand(s, { type: 'build-factory' });
+        if (s.rocket.unlocked && getRocketStatus(s).nextStage) {
+          dispatchCommand(s, { type: 'advance-rocket-stage' });
+        }
+        if (getRocketStatus(s).canLaunch) {
+          dispatchCommand(s, { type: 'launch-rocket' });
+        }
+
+        if (isStocksUnlocked(s)) {
+          if (strategy === 'informed') {
+            for (const stockId of STOCK_IDS) {
+              const q = getStockQuote(s, stockId);
+              if (
+                q.sharesOwned > 0 &&
+                (q.activeNews === null || q.newsRampProgress >= 1 || q.newsRemainingMs <= 12_000)
+              ) {
+                dispatchCommand(s, { type: 'sell-stock', stockId, shares: q.sharesOwned });
+              } else if (
+                q.sharesOwned === 0 &&
+                q.activeNews !== null &&
+                q.activeNews.impact >= 0.04 &&
+                q.newsRampProgress < 0.3 &&
+                q.maxBuyableShares > 0
+              ) {
+                dispatchCommand(s, { type: 'buy-stock', stockId, shares: q.maxBuyableShares });
+              }
+            }
+          } else {
+            // 盲猜波段策略：完全无视新闻，仅看价格相对于基准价的偏离
+            for (const stockId of STOCK_IDS) {
+              const q = getStockQuote(s, stockId);
+              if (q.sharesOwned > 0 && q.price >= q.basePrice * 1.03) {
+                dispatchCommand(s, { type: 'sell-stock', stockId, shares: q.sharesOwned });
+              } else if (
+                q.sharesOwned === 0 &&
+                q.maxBuyableShares > 0 &&
+                q.price <= q.basePrice * 0.98
+              ) {
+                dispatchCommand(s, { type: 'buy-stock', stockId, shares: q.maxBuyableShares });
+              }
+            }
+          }
+        }
+
+        expect(s.cash).toBeGreaterThanOrEqual(0);
+        expect(isGameState(s)).toBe(true);
+
+        const min = t / 6;
+        if ([15, 60, 120, 180].includes(min)) {
+          const rocketNet = calcRocketNet(s);
+          const tradeFactoryNet = s.lifetimeNet - rocketNet;
+          const unrealized = STOCK_IDS.reduce(
+            (sum, id) => sum + getStockQuote(s, id).unrealizedPnl,
+            0,
+          );
+          const stockPnl = s.stocks.realizedPnl + unrealized;
+          snaps.set(min, { industrialNet: s.lifetimeNet, tradeFactoryNet, rocketNet, stockPnl });
+        }
+      }
+      return { s, snaps };
+    };
+
+    const informed = runScenario('informed');
+    const blind = runScenario('blind');
+
+    for (const min of [15, 60, 120, 180]) {
+      const inf = informed.snaps.get(min)!;
+      const bld = blind.snaps.get(min)!;
+      console.info(
+        `[balance] ${min}m tf=${inf.tradeFactoryNet}, rocket=${inf.rocketNet} (${((inf.rocketNet / Math.max(1, inf.industrialNet)) * 100).toFixed(1)}%), informedStock=${inf.stockPnl} (${((inf.stockPnl / Math.max(1, inf.tradeFactoryNet)) * 100).toFixed(1)}%), blindStock=${bld.stockPnl} (${((bld.stockPnl / Math.max(1, bld.tradeFactoryNet)) * 100).toFixed(1)}%), launches=${informed.s.rocket.launches}`,
+      );
+      expect(inf.stockPnl).toBeLessThan(inf.tradeFactoryNet * 0.25);
+    }
+
+    const inf180 = informed.snaps.get(180)!;
+    const bld180 = blind.snaps.get(180)!;
+    // 火箭净利占比 <= 20%
+    expect(inf180.rocketNet).toBeLessThanOrEqual(inf180.industrialNet * 0.2);
+    // 知情玩家在 180m 时代二周期获得真实正向回报（>= 3%）
+    expect(inf180.stockPnl).toBeGreaterThanOrEqual(inf180.tradeFactoryNet * 0.03);
+    // 盲猜波段无显著套利空间（<= 1%）
+    expect(bld180.stockPnl).toBeLessThanOrEqual(bld180.tradeFactoryNet * 0.01);
+    expect(informed.s.rocket.launches).toBeGreaterThanOrEqual(1);
+    expect(informed.s.rocket.launches).toBeLessThanOrEqual(16);
+  });
+
+  it('个人空间与穿搭：5 槽位购置、穿戴切换、里程碑解锁门槛与实业估值计入', () => {
+    const s = createInitialState(0);
+    for (const slot of ROOM_SLOTS) {
+      const items = getRoomItemsBySlot(slot);
+      expect(items.length).toBeGreaterThanOrEqual(3);
+      expect(items[0].tier).toBe(0);
+      expect(items[0].price).toBe(0);
+      expect(s.room.owned).toContain(items[0].id);
+      expect(s.room.equipped[slot]).toBe(items[0].id);
+    }
+
+    const deskUpgrade = ROOM_ITEMS.find((i) => i.id === 'desk-dual')!;
+    // 资金不足拒绝购买（需保留 reserve）
+    expect(dispatchCommand(s, { type: 'buy-room-item', itemId: deskUpgrade.id }).ok).toBe(false);
+    // 未拥有禁止装备
+    expect(
+      dispatchCommand(s, { type: 'equip-room-item', slot: 'desk', itemId: deskUpgrade.id }).ok,
+    ).toBe(false);
+
+    s.cash = 200_000;
+    // 里程碑门槛拦截：工坊/发射坪/加注/首飞
+    const founder = ROOM_ITEMS.find((i) => i.id === 'outfit-founder')!;
+    const suite = ROOM_ITEMS.find((i) => i.id === 'wall-suite')!;
+    const holo = ROOM_ITEMS.find((i) => i.id === 'desk-holo')!;
+    const flight = ROOM_ITEMS.find((i) => i.id === 'outfit-flight')!;
+    const museum = ROOM_ITEMS.find((i) => i.id === 'display-museum')!;
+    expect(getRoomItemLockReason(s, founder)).toContain('工坊');
+    expect(dispatchCommand(s, { type: 'buy-room-item', itemId: founder.id }).ok).toBe(false);
+    expect(getRoomItemLockReason(s, suite)).toContain('发射坪');
+    expect(getRoomItemLockReason(s, holo)).toContain('燃料加注');
+    expect(getRoomItemLockReason(s, flight)).toContain('首飞回收');
+    expect(getRoomItemLockReason(s, museum)).toContain('首飞回收');
+
+    s.factory.built = true;
+    expect(getRoomItemLockReason(s, founder)).toBeNull();
+    expect(dispatchCommand(s, { type: 'buy-room-item', itemId: founder.id }).ok).toBe(true);
+
+    s.rocket.stages.pad = true;
+    expect(getRoomItemLockReason(s, suite)).toBeNull();
+    s.rocket.stages.fueling = true;
+    expect(getRoomItemLockReason(s, holo)).toBeNull();
+    s.rocket.launches = 1;
+    expect(getRoomItemLockReason(s, flight)).toBeNull();
+    expect(getRoomItemLockReason(s, museum)).toBeNull();
+
+    const valBefore = getIndustrialValuation(s).total;
+    const capBaseBefore = getIndustrialValuation(s).capBase;
+    const buyRes = dispatchCommand(s, { type: 'buy-room-item', itemId: deskUpgrade.id });
+    expect(buyRes.ok).toBe(true);
+    expect(s.room.equipped.desk).toBe('desk-dual');
+    expect(s.room.lifetimeSpent).toBe(founder.price + deskUpgrade.price);
+    expect(getIndustrialValuation(s).total).toBe(valBefore); // 现金转为小屋资产，展示总估值守恒
+    expect(getIndustrialValuation(s).capBase).toBeLessThanOrEqual(capBaseBefore); // 小屋消费不抬高股票额度
+
+    // 重复购买拒绝
+    expect(dispatchCommand(s, { type: 'buy-room-item', itemId: deskUpgrade.id }).ok).toBe(false);
+    // 槽位不匹配拒绝装备
+    expect(
+      dispatchCommand(s, { type: 'equip-room-item', slot: 'outfit', itemId: 'desk-dual' }).ok,
+    ).toBe(false);
+    // 可切回默认物品再切回来
+    expect(
+      dispatchCommand(s, { type: 'equip-room-item', slot: 'desk', itemId: 'desk-folding' }).ok,
+    ).toBe(true);
+    expect(s.room.equipped.desk).toBe('desk-folding');
+    expect(
+      dispatchCommand(s, { type: 'equip-room-item', slot: 'desk', itemId: 'desk-dual' }).ok,
+    ).toBe(true);
+    expect(s.room.equipped.desk).toBe('desk-dual');
+    expect(isGameState(s)).toBe(true);
+  });
+
+  it('可回收火箭：3 阶段顺序建造、梯度门槛、发射/回收状态机与不重置时代一资产', () => {
+    const s = createInitialState(0);
+    s.cash = 300_000;
+
+    // 建厂前锁定
+    expect(getRocketStatus(s).unlocked).toBe(false);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage' }).ok).toBe(false);
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(false);
+
+    // 建厂后解锁，但未达货运/工坊批次门槛不能建
+    expect(dispatchCommand(s, { type: 'build-factory' }).ok).toBe(true);
+    expect(getRocketStatus(s).unlocked).toBe(true);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'pad' }).ok).toBe(false);
+
+    // 购入箱式货车并模拟已有时代一资产
+    expect(dispatchCommand(s, { type: 'buy-vehicle', tier: 'microvan' }).ok).toBe(true);
+    expect(dispatchCommand(s, { type: 'buy-vehicle', tier: 'box-truck' }).ok).toBe(true);
+    s.deliveries = 30;
+    s.factory.batches = 10;
+
+    // 不能跳过 pad 直接建 vehicle；pad 建成后未达 60/20 不能建 vehicle
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'vehicle' }).ok).toBe(false);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'pad' }).ok).toBe(true);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'vehicle' }).ok).toBe(false);
+
+    s.deliveries = 60;
+    s.factory.batches = 20;
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'vehicle' }).ok).toBe(true);
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'fueling' }).ok).toBe(false);
+
+    s.deliveries = 90;
+    s.factory.batches = 35;
+    expect(dispatchCommand(s, { type: 'advance-rocket-stage', stage: 'fueling' }).ok).toBe(true);
+
+    const expectedStageCost = ROCKET_STAGES.reduce((sum, st) => sum + ROCKET_STAGE_SPECS[st].cost, 0);
+    expect(s.rocket.lifetimeSpent).toBe(expectedStageCost);
+    expect(getRocketStatus(s).canLaunch).toBe(true);
+    expect(getRocketStatus(s).relaunchCost).toBe(0); // 首飞免加注费
+
+    // 首飞状态机：idle -> countdown (3s) -> launching (8s) -> landing (6s) -> idle + cooldown
+    const cashBeforeLaunch = s.cash;
+    const netBeforeLaunch = s.lifetimeNet;
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(true);
+    expect(s.rocket.phase).toBe('countdown');
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(false); // 发射中拒绝重复发射
+
+    advanceGame(s, 3_000);
+    expect(s.rocket.phase).toBe('launching');
+    expect(isGameState(s)).toBe(true);
+
+    advanceGame(s, 8_000);
+    expect(s.rocket.phase).toBe('landing');
+    expect(isGameState(s)).toBe(true);
+
+    advanceGame(s, 6_000);
+    expect(s.rocket.phase).toBe('idle');
+    expect(s.rocket.launches).toBe(1);
+    expect(s.rocket.cooldownRemainingMs).toBe(PHASE_B.rocketCooldownMs);
+    expect(s.cash).toBe(cashBeforeLaunch + PHASE_B.rocketFirstLaunchReward);
+    expect(s.lifetimeNet).toBe(netBeforeLaunch + PHASE_B.rocketFirstLaunchReward);
+
+    // 关键红线：发射回收永不重置时代一车队/工坊/路线/里程碑
+    expect(s.vehicle.tier).toBe('box-truck');
+    expect(s.factory.built).toBe(true);
+    expect(s.factory.batches).toBeGreaterThanOrEqual(35);
+    expect(s.deliveries).toBeGreaterThanOrEqual(90);
+
+    // 冷却期禁止发射；冷却结束后复用发射仅收 fuel/refurbishment fee
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(false);
+    advanceGame(s, PHASE_B.rocketCooldownMs);
+    expect(getRocketStatus(s).canLaunch).toBe(true);
+    expect(getRocketStatus(s).relaunchCost).toBe(PHASE_B.rocketRelaunchCost);
+
+    const cashBeforeRelaunch = s.cash;
+    expect(dispatchCommand(s, { type: 'launch-rocket' }).ok).toBe(true);
+    advanceGame(s, 3_000 + 8_000 + 6_000);
+    expect(s.rocket.launches).toBe(2);
+    expect(s.cash).toBe(
+      cashBeforeRelaunch - PHASE_B.rocketRelaunchCost + PHASE_B.rocketRelaunchReward,
+    );
+    expect(isGameState(s)).toBe(true);
+  });
+
+  it('v2 -> v3 无损迁移与 JSON 便携导入导出往返校验', () => {
+    const v2Save = {
+      schemaVersion: 2,
+      cash: 12_345,
+      lifetimeNet: 24_000,
+      simTimeMs: 420_000,
+      lastTickAt: 500_000,
+      deliveries: 18,
+      progression: {
+        shuttleUnlocked: true,
+        shuttlePurchased: true,
+        loopUnlocked: true,
+        loopPurchased: false,
+      },
+      factory: { built: true, progressMs: 12_000, batches: 4, lifetimeNet: 2_800 },
+      vehicle: {
+        id: 'night-runner-01',
+        tier: 'microvan',
+        pendingTier: null,
+        status: 'docked',
+        currentCity: 'tidal',
+        previousCity: 'alley',
+        route: { from: 'alley', to: 'tidal', goodId: 'tea-base', autoCruise: true },
+        autopilot: { mode: 'shuttle', a: 'alley', b: 'tidal' },
+        progressMs: 0,
+        durationMs: routeDurationMs('microvan', 'alley', 'tidal'),
+        arrivingMs: 0,
+        cargoGoodId: null,
+        cargoQuantity: 0,
+        cargoCost: 0,
+        cargoUnitPrice: 0,
+        lockedProfit: 0,
+        lastDeliveryNet: 880,
+        lastDeliveryCity: 'tidal',
+        lastDeliveryAtMs: 418_400,
+        deliveries: 18,
+      },
+      saturation: { 'alley:tidal:tea-base': 0.2 },
+      marketTip: null,
+      feed: [{ id: 1, atMs: 0, kind: 'system', text: 'v2 记录' }],
+      nextId: 9,
+    };
+
+    const store = makeMemoryStorage({ [LEGACY_V2_SAVE_KEY]: JSON.stringify(v2Save) });
+    const loaded = loadGame(store, 500_000);
+    expect(loaded.recovered).toBe(false);
+    expect(loaded.state.schemaVersion).toBe(3);
+    expect(loaded.state.cash).toBe(12_345);
+    expect(loaded.state.vehicle.tier).toBe('microvan');
+    expect(loaded.state.factory.built).toBe(true);
+    expect(loaded.state.factory.batches).toBe(4);
+    expect(loaded.state.rocket.unlocked).toBe(true); // 建厂存档迁移后自动解锁火箭
+    expect(loaded.state.saturation['alley:tidal:tea-base']).toBe(0.2);
+    expect(isGameState(loaded.state)).toBe(true);
+
+    // 导出 / 导入 v3 JSON 往返一致
+    expect(dispatchCommand(loaded.state, { type: 'buy-room-item', itemId: 'decor-monstera' }).ok).toBe(true);
+    const json = exportSaveJson(loaded.state);
+    const imported = importSaveJson(json, 500_000);
+    expect(imported.ok).toBe(true);
+    expect(imported.migratedFrom).toBeUndefined();
+    expect(imported.state).toEqual(loaded.state);
+
+    // 导入 v2 JSON 自动迁移
+    const importedV2 = importSaveJson(JSON.stringify(v2Save), 500_000);
+    expect(importedV2.ok).toBe(true);
+    expect(importedV2.migratedFrom).toBe(2);
+    expect(importedV2.state?.schemaVersion).toBe(3);
+
+    // 非法导入安全报错
+    expect(importSaveJson('').ok).toBe(false);
+    expect(importSaveJson('{broken').ok).toBe(false);
+    expect(importSaveJson('{"schemaVersion":99}').ok).toBe(false);
+    expect(importSaveJson('{"schemaVersion":3,"cash":-1}').ok).toBe(false);
   });
 });
