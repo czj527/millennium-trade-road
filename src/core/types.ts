@@ -3,6 +3,9 @@ import type { CityId, GoodId } from './balance';
 export type VehicleTier = 'trike' | 'microvan' | 'box-truck';
 export type VehicleStatus = 'docked' | 'traveling' | 'arriving';
 export type FeedKind = 'delivery' | 'factory' | 'system' | 'event';
+export type FactoryMode = 'managed' | 'self-operated';
+export type CargoKind = 'standard' | 'factory-raw' | 'factory-finished';
+export type HeatLevel = 'fresh' | 'warm' | 'hot';
 
 export type AutopilotPlan =
   | null
@@ -15,6 +18,8 @@ export interface ProgressionState {
   shuttlePurchased: boolean;
   loopUnlocked: boolean;
   loopPurchased: boolean;
+  smartUnlocked: boolean;
+  smartPurchased: boolean;
 }
 
 export interface RoutePlan {
@@ -37,9 +42,11 @@ export interface VehicleState {
   durationMs: number;
   arrivingMs: number;
   cargoGoodId: GoodId | null;
+  cargoKind: CargoKind;
   cargoQuantity: number;
   cargoCost: number;
   cargoUnitPrice: number;
+  cargoCommissionBonus: number;
   lockedProfit: number;
   lastDeliveryNet: number;
   lastDeliveryCity: CityId | null;
@@ -49,9 +56,15 @@ export interface VehicleState {
 
 export interface FactoryState {
   built: boolean;
+  mode: FactoryMode;
   progressMs: number;
   batches: number;
+  selfBatches: number;
   lifetimeNet: number;
+  rawStock: number;
+  rawCostBasis: number;
+  finishedStock: number;
+  finishedCostBasis: number;
 }
 
 export interface FeedEntry {
@@ -65,9 +78,14 @@ export interface FeedEntry {
 export interface RoadsideEvent {
   id: number;
   goodId: GoodId;
+  from: CityId;
+  to: CityId;
+  bonusRate: number;
+  flatBonus: number;
   title: string;
   detail: string;
   expiresAtMs: number;
+  accepted: boolean;
 }
 
 export interface GameState {
@@ -87,18 +105,28 @@ export interface GameState {
 }
 
 export type Command =
-  | { type: 'dispatch'; to: CityId; goodId: GoodId | null; quantity?: number }
-  | { type: 'purchase-automation'; tier: 'shuttle' | 'loop'; autoStart?: AutopilotPlan }
+  | { type: 'dispatch'; to: CityId; goodId: GoodId | null; quantity?: number; cargoKind?: CargoKind }
+  | { type: 'purchase-automation'; tier: 'shuttle' | 'loop' | 'smart'; autoStart?: AutopilotPlan }
   | { type: 'set-autopilot'; autopilot: AutopilotPlan }
   | { type: 'take-over' }
   | { type: 'buy-vehicle'; tier: Exclude<VehicleTier, 'trike'> }
   | { type: 'build-factory' }
+  | { type: 'set-factory-mode'; mode: FactoryMode }
   | { type: 'dismiss-event' }
   | { type: 'follow-event' };
 
 export interface CommandResult {
   ok: boolean;
   message: string;
+}
+
+export interface HeatExplain {
+  heat: number;
+  heatPct: number;
+  retentionPct: number;
+  cooldownSec: number;
+  level: HeatLevel;
+  label: string;
 }
 
 export interface RouteQuote {
@@ -111,19 +139,23 @@ export interface RouteQuote {
 
 export interface TripGoodQuote {
   goodId: GoodId;
+  cargoKind: CargoKind;
   buy: number;
   sell: number;
   margin: number;
   quantity: number;
   cost: number;
   gross: number;
+  commissionBonus: number;
   net: number;
   netPerMin: number;
   heat: number;
   saturationFactor: number;
   marketFactor: number;
+  cooldownSec: number;
   isOrigin: boolean;
   isDemand: boolean;
+  hasCommission: boolean;
 }
 
 export interface TripQuoteSummary {
@@ -133,18 +165,28 @@ export interface TripQuoteSummary {
   goods: TripGoodQuote[];
   best: TripGoodQuote;
   heat: number;
+  cooldownSec: number;
+  returnBest: RouteBestSummary;
+  twoLegNet: number;
+  twoLegDurationMs: number;
+  twoLegNetPerMin: number;
+  hasCommission: boolean;
+  factorySupplyReady: boolean;
+  factoryPickupReady: boolean;
 }
 
 export interface RouteBestSummary {
   from: CityId;
   to: CityId;
   goodId: GoodId;
+  cargoKind: CargoKind;
   quantity: number;
   cost: number;
   net: number;
   netPerMin: number;
   durationMs: number;
   heat: number;
+  commissionBonus: number;
 }
 
 export interface CityGoodsProfile {

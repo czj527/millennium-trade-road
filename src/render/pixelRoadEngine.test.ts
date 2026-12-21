@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { AMBIENCES, spriteAmbienceTint } from './lighting';
+import { CITY_LP, hitTestMap } from './mapCanvas';
+import {
+  DISPATCH_TOWER_LP,
+  FACTORY_PLOT_LP,
+  FLEET_DEPOT_LP,
+  isReservedDistrictFootprint,
+} from './mapDistricts';
 import { computeAtmosphere, type AtlasManifest } from './pixelRoadEngine';
 
 describe('computeAtmosphere', () => {
@@ -75,5 +83,29 @@ describe('Option A v2 pixel atlas manifest', () => {
       expect(entry.w).toBeGreaterThan(0);
       expect(entry.h).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('Batch 3 bay map districts, hit-testing and night readability', () => {
+  it('reserves footprints for districts, fleet depot, workshop, and dispatch center without blocking open hillsides', () => {
+    expect(isReservedDistrictFootprint(FACTORY_PLOT_LP.x, FACTORY_PLOT_LP.y)).toBe(true);
+    expect(isReservedDistrictFootprint(FLEET_DEPOT_LP.x, FLEET_DEPOT_LP.y)).toBe(true);
+    expect(isReservedDistrictFootprint(DISPATCH_TOWER_LP.x, DISPATCH_TOWER_LP.y)).toBe(true);
+    expect(isReservedDistrictFootprint(290, 275)).toBe(true); // Tidal container yard
+    expect(isReservedDistrictFootprint(560, 80)).toBe(true); // Glass Bay R&D campus
+    expect(isReservedDistrictFootprint(110, 40)).toBe(false); // Open northern highland forest
+  });
+
+  it('hit-tests all 4 cities and the West Valley Battery Workshop plot distinctly', () => {
+    for (const id of ['alley', 'night', 'tidal', 'glass'] as const) {
+      expect(hitTestMap(CITY_LP[id].x, CITY_LP[id].y)).toEqual({ kind: 'city', cityId: id });
+    }
+    expect(hitTestMap(FACTORY_PLOT_LP.x, FACTORY_PLOT_LP.y)).toEqual({ kind: 'factory' });
+  });
+
+  it('keeps night sprite ambience tint legible so buildings do not crush to dark mud', () => {
+    const nightTint = spriteAmbienceTint(AMBIENCES.night);
+    expect(nightTint.tintAlpha).toBeGreaterThan(0.2);
+    expect(nightTint.tintAlpha).toBeLessThanOrEqual(0.4);
   });
 });

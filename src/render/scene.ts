@@ -12,7 +12,7 @@
  *   - Smooth 4-phase day/night atmosphere synced with the bay map (`sunlit`/`golden`/`dusk`/`night`)
  */
 
-import { getRoadLink, type CityId, type GoodId, type RoadKind } from '../core/balance';
+import { getRoadLink, type CityId, type RoadKind } from '../core/balance';
 import { vehicleSpec } from '../core/economy';
 import { currentVehicleProgress } from '../core/simulation';
 import type { GameState, VehicleTier } from '../core/types';
@@ -22,8 +22,21 @@ import {
   computeAtmosphere,
   type PointLight2D,
 } from './pixelRoadEngine';
+import {
+  drawAtaoSignatureOverlay,
+  drawDockedStationActivity,
+  drawDynamicVehicleCargo,
+  drawRoadMilestoneCelebration,
+  drawRoadsideAmbientLife,
+  type AmbientBenchNpcSeed,
+  type AmbientGullSeed,
+  type AmbientPedestrianSeed,
+  type RoadMilestoneFx,
+  type RoadMilestoneKind,
+} from './roadLife';
 
 export type { AmbienceId } from './lighting';
+export type { RoadMilestoneKind } from './roadLife';
 
 export interface RoadRendererApi {
   draw: (
@@ -36,6 +49,7 @@ export interface RoadRendererApi {
   setHover: (hovering: boolean) => void;
   setShaderEnabled: (enabled: boolean) => void;
   triggerLoadBounce: () => void;
+  triggerMilestone: (kind: RoadMilestoneKind, label: string, tier?: VehicleTier) => void;
   getBedViewportPos: () => { x: number; y: number } | null;
   dispose: () => void;
 }
@@ -57,6 +71,8 @@ interface StreetProp {
 
 interface CorridorLayout {
   key: string;
+  from: CityId;
+  to: CityId;
   totalLen: number;
   bridgeStart: number;
   bridgeEnd: number;
@@ -64,6 +80,10 @@ interface CorridorLayout {
   lanternXs: number[];
   lampXs: number[];
   boatXs: number[];
+  pedestrians: AmbientPedestrianSeed[];
+  benchNpcs: AmbientBenchNpcSeed[];
+  gulls: AmbientGullSeed[];
+  factoryWorldX: number | null;
   glassTowerAnchor: number;
 }
 
@@ -91,24 +111,103 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function cargoCrateKey(goodId: GoodId | null, slotIndex: number): string {
-  if (!goodId) return 'cargo.fruit';
-  switch (goodId) {
-    case 'tea-base':
-      return slotIndex === 2 ? 'cargo.coffee' : 'cargo.fruit';
-    case 'night-snacks':
-      return slotIndex === 1 ? 'cargo.fruit' : 'cargo.coffee';
-    case 'blind-boxes':
-      return slotIndex === 0 ? 'cargo.coffee' : 'cargo.fruit';
-    case 'used-gpu':
-    case 'reclaimed-cells':
-    case 'data-cables':
-    case 'portable-power':
-    case 'compute-chips':
-      return slotIndex === 2 ? 'cargo.coffee' : 'cargo.tech';
-    default:
-      return 'cargo.fruit';
+function populateAmbientLife(
+  props: readonly StreetProp[],
+  totalLen: number,
+  from: CityId,
+  to: CityId,
+  bridgeStart: number,
+  bridgeEnd: number,
+): {
+  pedestrians: AmbientPedestrianSeed[];
+  benchNpcs: AmbientBenchNpcSeed[];
+  gulls: AmbientGullSeed[];
+  factoryWorldX: number | null;
+} {
+  const pedestrians: AmbientPedestrianSeed[] = [];
+  const benchNpcs: AmbientBenchNpcSeed[] = [];
+  const gulls: AmbientGullSeed[] = [];
+  let factoryWorldX: number | null = null;
+
+  const coatPal = ['#4A7BA8', '#C95A49', '#3D8E70', '#8A5FA0', '#C48A3A'];
+  const pantsPal = ['#2A384A', '#3B4254', '#263440'];
+  const hairPal = ['#2D201A', '#4A3426', '#1F2937'];
+
+  let idx = 0;
+  for (const p of props) {
+    if (p.key === 'road.factory') {
+      factoryWorldX = p.x;
+    } else if (p.key === 'env.bench') {
+      benchNpcs.push({
+        x: p.x + 2,
+        coat: coatPal[idx % coatPal.length],
+        hair: hairPal[idx % hairPal.length],
+      });
+      idx++;
+    }
   }
+
+  // Gentle strolling sidewalk pedestrians near departure, mid-promenade & destination
+  pedestrians.push(
+    {
+      homeX: -94,
+      range: 34,
+      speed: 0.42,
+      phase: 0.4,
+      coat: '#4A7BA8',
+      pants: '#2A384A',
+      hat: from === 'tidal' ? '#F4C430' : undefined,
+    },
+    {
+      homeX: 146,
+      range: 40,
+      speed: 0.36,
+      phase: 2.1,
+      coat: '#C95A49',
+      pants: '#3B4254',
+    },
+  );
+  if (to !== from) {
+    pedestrians.push({
+      homeX: totalLen - 96,
+      range: 36,
+      speed: 0.4,
+      phase: 1.3,
+      coat: '#3D8E70',
+      pants: '#263440',
+      hat: to === 'glass' ? '#38BDF8' : undefined,
+    });
+    const mid = Math.round(totalLen * 0.5);
+    if (mid < bridgeStart || mid > bridgeEnd) {
+      pedestrians.push({
+        homeX: mid + 46,
+        range: 38,
+        speed: 0.34,
+        phase: 3.7,
+        coat: pantsPal[0],
+        pants: '#1E293B',
+      });
+    }
+  } else {
+    pedestrians.push({
+      homeX: 392,
+      range: 44,
+      speed: 0.35,
+      phase: 4.1,
+      coat: '#3D8E70',
+      pants: '#2A384A',
+    });
+  }
+
+  // Perched coastal seagulls along the promenade railing
+  gulls.push({ x: -162, phase: 0.2 }, { x: 268, phase: 1.9 });
+  if (to !== from) {
+    gulls.push({ x: Math.round(totalLen * 0.45), phase: 3.1 }, { x: totalLen - 220, phase: 4.5 });
+  } else {
+    gulls.push({ x: 520, phase: 2.8 });
+  }
+
+  return { pedestrians, benchNpcs, gulls, factoryWorldX };
 }
 
 /**
@@ -291,8 +390,11 @@ function buildCorridorLayout(
       lampXs.push(rightStart + 124, rightStart + 284);
     }
     boatXs.push(280, 560, 860);
+    const ambient = populateAmbientLife(props, totalLen, from, to, -9999, -9999);
     return {
       key,
+      from,
+      to,
       totalLen,
       bridgeStart: -9999,
       bridgeEnd: -9999,
@@ -300,6 +402,7 @@ function buildCorridorLayout(
       lanternXs,
       lampXs,
       boatXs,
+      ...ambient,
       glassTowerAnchor: from === 'glass' ? 140 : 480,
     };
   }
@@ -401,9 +504,12 @@ function buildCorridorLayout(
 
   const glassTowerAnchor =
     to === 'glass' ? totalLen * 0.22 + 240 : from === 'glass' ? 180 : Math.round(totalLen * 0.12) + 320;
+  const ambient = populateAmbientLife(props, totalLen, from, to, bridgeStart, bridgeEnd);
 
   return {
     key,
+    from,
+    to,
     totalLen,
     bridgeStart,
     bridgeEnd,
@@ -411,6 +517,7 @@ function buildCorridorLayout(
     lanternXs,
     lampXs,
     boatXs,
+    ...ambient,
     glassTowerAnchor,
   };
 }
@@ -500,6 +607,7 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
 
   const puffs: DustPuff[] = [];
   const sparkles: SparklePop[] = [];
+  let activeMilestone: RoadMilestoneFx | null = null;
   let cachedCorridor: CorridorLayout | null = null;
   let bedScreenLP = { x: 240, y: 120 };
 
@@ -533,6 +641,31 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
     triggerLoadBounce() {
       loadBounce = 1;
       suspVy = 18;
+    },
+
+    triggerMilestone(kind: RoadMilestoneKind, label: string, tier?: VehicleTier) {
+      const durationSec = kind === 'co-driver' ? 4.0 : kind === 'vehicle' ? 3.6 : 4.2;
+      activeMilestone = {
+        kind,
+        startedAtSec: elapsedSec,
+        durationSec,
+        label,
+        tier,
+      };
+      loadBounce = 1;
+      suspVy = kind === 'vehicle' ? 24 : 16;
+      const vx = Math.round(engine.logW * 0.3);
+      const vy = engine.logH - 48 - 10;
+      for (let i = 0; i < 12; i++) {
+        sparkles.push({
+          x: vx - 24 + i * 5,
+          y: vy - 18 - (i % 3) * 8,
+          vx: (Math.random() - 0.5) * 36,
+          vy: -20 - Math.random() * 24,
+          age: 0,
+          life: 1.1 + Math.random() * 0.5,
+        });
+      }
     },
 
     getBedViewportPos() {
@@ -834,8 +967,49 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
         }
       }
 
+      // Subtle living sidewalk & mid-bay details (strolling commuters, seated bench passerby,
+      // perched coastal gulls, distant ferry, and live Battery Workshop mode beacon & yard stocks)
+      drawRoadsideAmbientLife(
+        fgAlbCtx,
+        fgEmiCtx,
+        worldToScreenX,
+        cameraWorldX,
+        horizonY,
+        roadTopY,
+        buildingBaseY,
+        curbY,
+        vehicleScreenX,
+        corridor.pedestrians,
+        corridor.benchNpcs,
+        corridor.gulls,
+        corridor.factoryWorldX,
+        state.factory,
+        elapsedSec,
+        lampPower,
+        reducedMotion,
+      );
+
+      // Gentle atmospheric figure-ground contrast softening right behind the vehicle lane
+      // (`source-atop` modifies ONLY opaque buildings/sidewalk behind hero; never touches sky/water!)
+      fgAlbCtx.save();
+      fgAlbCtx.globalCompositeOperation = 'source-atop';
+      const hazeCol =
+        atmo.nightFactor > 0.45
+          ? 'rgba(18, 28, 48, 0.22)'
+          : atmo.sunsetFactor > 0.35
+            ? 'rgba(252, 224, 188, 0.16)'
+            : 'rgba(232, 244, 252, 0.18)';
+      const laneGrad = fgAlbCtx.createLinearGradient(0, buildingBaseY - 64, 0, roadTopY + 5);
+      laneGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      laneGrad.addColorStop(0.55, hazeCol);
+      laneGrad.addColorStop(1, hazeCol);
+      fgAlbCtx.fillStyle = laneGrad;
+      fgAlbCtx.fillRect(0, buildingBaseY - 64, logW, 69);
+      fgAlbCtx.restore();
+
       // =====================================================================
-      // LAYER 5: Live Hero Vehicle (Trike / Microvan / Box Truck) + Dynamic Cargo
+      // LAYER 5: Live Hero Vehicle (Outlined + A-Tao Signature + Dynamic Cargo)
+      //          + City Station Loading Zone & Porter Activity
       // =====================================================================
       const rig = VEHICLE_RIGS[v.tier];
       const roadVib =
@@ -846,41 +1020,89 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
             : 0;
       const vehicleBaseY = Math.round(vehicleWheelY + roadVib + Math.max(-2, Math.min(3, suspY)));
 
-      // Ground contact shadow beneath vehicle on asphalt
-      const halfSh = Math.round(rig.shadowW / 2);
-      fgAlbCtx.fillStyle = 'rgba(22, 28, 42, 0.38)';
-      fgAlbCtx.fillRect(vehicleScreenX - halfSh, vehicleWheelY - 2, rig.shadowW, 4);
-      fgAlbCtx.fillStyle = 'rgba(22, 28, 42, 0.20)';
-      fgAlbCtx.fillRect(vehicleScreenX - halfSh - 4, vehicleWheelY - 1, rig.shadowW + 8, 2);
+      // Station curbside loading bays & city porter NPCs at departure (`x = 0`) and arrival (`x = totalLen`)
+      drawDockedStationActivity(
+        fgAlbCtx,
+        fgEmiCtx,
+        corridor.from,
+        worldToScreenX(0),
+        vehicleScreenX,
+        vehicleBaseY,
+        curbY,
+        v.status,
+        v.tier,
+        v.cargoGoodId,
+        v.cargoKind,
+        loadBounce,
+        elapsedSec,
+        lampPower,
+        reducedMotion,
+      );
+      if (corridor.to !== corridor.from) {
+        drawDockedStationActivity(
+          fgAlbCtx,
+          fgEmiCtx,
+          corridor.to,
+          worldToScreenX(corridor.totalLen),
+          vehicleScreenX,
+          vehicleBaseY,
+          curbY,
+          v.status === 'traveling' ? 'docked' : v.status,
+          v.tier,
+          v.cargoGoodId,
+          v.cargoKind,
+          0,
+          elapsedSec,
+          lampPower,
+          reducedMotion,
+        );
+      }
 
-      engine.stampFg(rig.spriteKey, vehicleScreenX, vehicleBaseY);
+      // Crisp ground contact shadow beneath hero vehicle on asphalt
+      const halfSh = Math.round(rig.shadowW / 2);
+      fgAlbCtx.fillStyle = 'rgba(16, 22, 34, 0.48)';
+      fgAlbCtx.fillRect(vehicleScreenX - halfSh, vehicleWheelY - 2, rig.shadowW, 4);
+      fgAlbCtx.fillStyle = 'rgba(16, 22, 34, 0.24)';
+      fgAlbCtx.fillRect(vehicleScreenX - halfSh - 5, vehicleWheelY - 1, rig.shadowW + 10, 2);
+
+      // Stamp hero vehicle with cached 1px crisp pixel silhouette outline for instant dock readability
+      engine.stampFgOutlined(rig.spriteKey, vehicleScreenX, vehicleBaseY, '#141E2E');
 
       const vLeft = vehicleScreenX - rig.anchorX;
       const vTop = vehicleBaseY - rig.h;
 
-      // Dynamic cargo crates proportional to actual loaded quantity!
-      const spec = vehicleSpec(state);
-      const loadRatio =
-        v.cargoQuantity > 0 ? Math.min(1, v.cargoQuantity / Math.max(1, spec.capacity)) : 0;
-      const crateCount = loadRatio <= 0 ? 0 : loadRatio < 0.4 ? 1 : loadRatio < 0.78 ? 2 : 3;
+      // Unified A-Tao vermilion cap + amber courier vest + co-driver pennant / roof beacon
+      drawAtaoSignatureOverlay(
+        fgAlbCtx,
+        fgEmiCtx,
+        v.tier,
+        vLeft,
+        vTop,
+        elapsedSec,
+        state.progression.shuttlePurchased,
+        v.autopilot !== null,
+        lampPower,
+        reducedMotion,
+      );
 
-      if (v.tier === 'trike' && crateCount > 0) {
-        if (crateCount >= 1) {
-          engine.stampFg(cargoCrateKey(v.cargoGoodId, 0), vLeft + 14, vTop + 26);
-        }
-        if (crateCount >= 2) {
-          engine.stampFg(cargoCrateKey(v.cargoGoodId, 1), vLeft + 26, vTop + 26);
-        }
-        if (crateCount >= 3) {
-          engine.stampFg(cargoCrateKey(v.cargoGoodId, 2), vLeft + 20, vTop + 18);
-        }
-      } else if (v.tier === 'microvan' && crateCount >= 1) {
-        // Strapped wooden roof-rack cargo parcels when loaded
-        engine.stampFg(cargoCrateKey(v.cargoGoodId, 0), vLeft + 26, vTop + 5);
-        if (crateCount >= 2) {
-          engine.stampFg(cargoCrateKey(v.cargoGoodId, 1), vLeft + 42, vTop + 5);
-        }
-      }
+      // Distinct visual cargo packs matched to cargo type, supply-chain role & commission express seal!
+      const spec = vehicleSpec(state);
+      drawDynamicVehicleCargo(
+        fgAlbCtx,
+        fgEmiCtx,
+        v.tier,
+        vLeft,
+        vTop,
+        v.cargoGoodId,
+        v.cargoKind,
+        v.cargoQuantity,
+        spec.capacity,
+        v.cargoCommissionBonus > 0,
+        state.factory.built,
+        elapsedSec,
+        lampPower,
+        reducedMotion,
+      );
 
       // Live 4-frame spinning wheels synced to real travel velocity
       const wheelFrame = Math.floor(wheelPhase) % 4;
@@ -895,11 +1117,28 @@ export function roadRenderer(canvas: HTMLCanvasElement, onReady?: () => void): R
         vTop + rig.frontWheel[1],
       );
 
-      // Fluttering courier scarf on electric trike (brisk in motion, gentle coastal breeze when docked)
+      // Fluttering crimson courier scarf on electric trike (brisk in motion, gentle coastal breeze when docked)
       if (rig.hasScarf) {
         const scarfRate = speedNorm > 0.05 ? 7.4 : 2.1;
         const scarfFrame = reducedMotion ? 0 : Math.floor(elapsedSec * scarfRate) % 2;
         engine.stampFg(`trike.scarf.${scarfFrame}`, vLeft + 46, vTop + 11);
+      }
+
+      // Non-blocking in-scene milestone celebration vignette (co-driver hire / vehicle handover / workshop launch)
+      if (activeMilestone) {
+        const stillAlive = drawRoadMilestoneCelebration(
+          fgAlbCtx,
+          fgEmiCtx,
+          activeMilestone,
+          vehicleScreenX,
+          vehicleBaseY,
+          curbY,
+          rig.w,
+          rig.h,
+          elapsedSec,
+          reducedMotion,
+        );
+        if (!stillAlive) activeMilestone = null;
       }
 
       // Update bed viewport anchor so floating receipts & coin arcs launch from vehicle

@@ -60,10 +60,10 @@
   pointer-events: none;
 }
 
-/* Crisp Readable Pixel City Plaque (bumping font-size >= 12px & contrast) */
+/* Crisp Readable Pixel City Plaque (placed cleanly beneath diorama plinth so landmarks stay unobstructed) */
 .map-city-pin {
   position: absolute;
-  transform: translate(-50%, 16px);
+  transform: translate(-50%, 21px);
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -84,7 +84,7 @@
   .map-city-pin:hover {
     border-color: var(--accent);
     background: var(--bg-hover);
-    transform: translate(-50%, 14px);
+    transform: translate(-50%, 19px);
   }
 }
 
@@ -112,6 +112,26 @@
   padding: 0 4px;
   background: var(--highlight);
   color: #ffffff;
+}
+
+.pin-comm-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0 4px;
+  background: var(--highlight);
+  color: #ffffff;
+}
+
+.pin-fac-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0 4px;
+  background: var(--profit);
+  color: #ffffff;
+}
+
+.map-city-pin.is-comm {
+  border-color: var(--highlight);
 }
 
 .pin-loop-idx {

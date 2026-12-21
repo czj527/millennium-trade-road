@@ -1,6 +1,8 @@
 import {
   CITIES,
   CITY_IDS,
+  FACTORY_CITY,
+  FACTORY_RAW_GOOD,
   GOODS,
   PHASE_A,
   formatMoney as money,
@@ -11,7 +13,9 @@ import {
 import { shortfall } from '../core/commands';
 import {
   cityGoodsProfile,
+  heatExplain,
   nextVehicle,
+  quoteFactoryRawSupply,
   quoteSnapshotKey,
   quoteTrip,
   recommendedDestinations,
@@ -29,11 +33,14 @@ import {
   hitTestMap,
   routeCurvePoint,
   type MapHit,
+  type MapMilestoneKind,
 } from '../render/mapCanvas';
+import { FACTORY_PLOT_LP } from '../render/mapDistricts';
 import type { AmbienceId } from '../render/lighting';
 
 export interface MapControllerApi {
   drawFrame: (timeMs: number, ambience: AmbienceId, reducedMotion: boolean) => void;
+  triggerMilestone: (kind: MapMilestoneKind) => void;
   syncUi: (force?: boolean) => void;
   fitViewport: () => void;
   getSelectedDest: () => CityId;
@@ -48,6 +55,8 @@ export interface MapControllerApi {
 
 const fmtSec = (ms: number) => `${Math.max(1, Math.round(ms / 1000))}s`;
 const fmtRate = (v: number) => (v >= 1000 ? `¥${(v / 1000).toFixed(1)}k/分` : `¥${Math.round(v)}/分`);
+const fmtCooldown = (sec: number) =>
+  sec <= 0 ? '无冷却' : sec >= 60 ? `约${Math.ceil(sec / 60)}分回冷` : `约${sec}s回冷`;
 
 function satClass(heat: number): 'ok' | 'warn' | 'high' {
   if (heat >= 0.65) return 'high';
@@ -200,6 +209,7 @@ export function createMapController(
       type: 'dispatch',
       to: selectedDest,
       goodId: chosen.quantity > 0 ? chosen.goodId : null,
+      cargoKind: chosen.quantity > 0 ? chosen.cargoKind : 'standard',
     });
     if (ok) {
       goodManuallyPicked = false;
@@ -229,19 +239,29 @@ export function createMapController(
       if (!isHere) {
         const q = quoteTrip(state, cid);
         const link = getRoadLink(state.vehicle.currentCity, cid);
+        const hex = heatExplain(q.best.heat);
         tripHtml = `
           <div class="hc-row">
             <span>经由 ${link.label}</span>
             <b>${fmtSec(q.durationMs)}</b>
           </div>
           <div class="hc-row">
-            <span>最优推荐 · ${GOODS[q.best.goodId].name}</span>
+            <span>最优推荐 · ${GOODS[q.best.goodId].name}${q.best.cargoKind === 'factory-finished' ? '（工坊直发）' : ''}</span>
             <b class="hc-profit">+${money(q.best.net)} (${money(q.best.netPerMin)}/分)</b>
           </div>
           <div class="hc-row">
-            <span>市场热度</span>
-            <b><i class="sat-dot ${satClass(q.best.heat)}"></i>${Math.round(q.best.heat * 100)}%</b>
+            <span>返程衔接 · →${CITIES[q.returnBest.to].name}</span>
+            <b>+${money(q.returnBest.net)} · 两程 ${fmtRate(q.twoLegNetPerMin)}</b>
           </div>
+          <div class="hc-row">
+            <span>路线热度 · 保留${hex.retentionPct}%价差</span>
+            <b><i class="sat-dot ${satClass(q.best.heat)}"></i>${hex.heatPct}%${hex.cooldownSec > 0 ? ` (${fmtCooldown(hex.cooldownSec)})` : ''}</b>
+          </div>
+          ${
+            q.best.hasCommission
+              ? `<div class="hc-row"><span>货运急单补贴</span><b class="hc-profit">+${money(q.best.commissionBonus)}</b></div>`
+              : ''
+          }
         `;
       } else {
         tripHtml = `<div class="hc-row"><span>车队当前停靠于此</span><b>点其他城市发车</b></div>`;
@@ -258,6 +278,46 @@ export function createMapController(
         </div>
         ${tripHtml}
       `;
+    } else if (hovered.kind === 'factory') {
+      anchorPct = renderer.logicalToPercent(FACTORY_PLOT_LP);
+      const f = state.factory;
+      hovercard.innerHTML = f.built
+        ? `
+          <div class="hc-head">
+            <strong>便携电源工坊</strong>
+            <span>${f.mode === 'self-operated' ? '自营供应链' : '托管采购中'}</span>
+          </div>
+          <div class="hc-row">
+            <span>原料仓（回收电芯）</span>
+            <b>${f.rawStock} / ${PHASE_A.factoryRawCap} 件</b>
+          </div>
+          <div class="hc-row">
+            <span>成品仓（便携电源）</span>
+            <b class="hc-profit">${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 件</b>
+          </div>
+          <div class="hc-row">
+            <span>累计产值净利</span>
+            <b>+${money(f.lifetimeNet)}</b>
+          </div>
+          <div class="hc-row">
+            <span>点击地块管理产线</span>
+            <b>巷口西谷</b>
+          </div>
+        `
+        : `
+          <div class="hc-head">
+            <strong>西谷工业地块</strong>
+            <span>待开发 · 临近货运铁路支线</span>
+          </div>
+          <div class="hc-row">
+            <span>可建设施</span>
+            <b>便携电源工坊 (${money(PHASE_A.factoryCost)})</b>
+          </div>
+          <div class="hc-row">
+            <span>点击打开工坊面板</span>
+            <b>潮汐港电芯直供</b>
+          </div>
+        `;
     } else {
       const rl = hovered.link;
       const mid = routeCurvePoint(rl.from, rl.to, 0.5);
@@ -302,6 +362,7 @@ export function createMapController(
     const recs = recommendedDestinations(state);
     const recMap = new Map(recs.map((r) => [r.to, r]));
 
+    const tip = state.marketTip;
     overlay.innerHTML = CITY_IDS.map((cid) => {
       const city = CITIES[cid];
       const pos = renderer.logicalToPercent(CITY_LP[cid]);
@@ -310,11 +371,20 @@ export function createMapController(
       const isDest = cid === selectedDest && cid !== v.currentCity;
       const loopIdx = loopDraft ? loopDraft.indexOf(cid) : -1;
       const rec = recMap.get(cid);
+      const isTipTarget =
+        !!tip &&
+        ((v.currentCity === tip.from && cid === tip.to) ||
+          (v.currentCity !== tip.from && cid === tip.from));
+      const hasFactoryStock =
+        cid === FACTORY_CITY &&
+        state.factory.built &&
+        state.factory.mode === 'self-operated' &&
+        state.factory.finishedStock > 0;
 
       return `
         <button
           type="button"
-          class="map-city-pin ${isHere ? 'is-here' : ''} ${isDest ? 'is-dest' : ''}"
+          class="map-city-pin ${isHere ? 'is-here' : ''} ${isDest ? 'is-dest' : ''} ${isTipTarget ? 'is-comm' : ''}"
           data-map-city="${cid}"
           style="left:${pos.leftPct.toFixed(2)}%;top:${pos.topPct.toFixed(2)}%"
           aria-pressed="${isDest}"
@@ -323,6 +393,8 @@ export function createMapController(
           ${loopIdx >= 0 ? `<span class="pin-loop-idx">${loopIdx + 1}</span>` : ''}
           ${isHere ? `<span class="pin-badge">停靠</span>` : `<span class="pin-arrow">▸</span>`}
           <span>${city.name}</span>
+          ${isTipTarget ? `<span class="pin-comm-tag">急</span>` : ''}
+          ${hasFactoryStock ? `<span class="pin-fac-tag">产${state.factory.finishedStock}</span>` : ''}
           ${!isHere && rec ? `<span class="pin-yield">+${money(rec.best.net)}</span>` : ''}
         </button>
       `;
@@ -331,19 +403,28 @@ export function createMapController(
 
   function renderCargoRow(g: TripGoodQuote, chosenId: GoodId, isTopRec: boolean): string {
     const picked = g.goodId === chosenId;
+    const hex = heatExplain(g.heat);
+    const isFactoryFin = g.cargoKind === 'factory-finished';
+    const heatTip =
+      hex.heatPct > 0
+        ? `当前热度 ${hex.heatPct}%（价差保留 ${hex.retentionPct}%，${fmtCooldown(hex.cooldownSec)}）`
+        : '线路冷门，保留 100% 满额价差';
+    const priceDetail = isFactoryFin
+      ? `工坊自产 · 0现金垫付 · ${g.quantity}件 · 售${money(g.sell)}`
+      : `${money(g.buy)}→${money(g.sell)} · ${g.quantity}件 · <i class="sat-dot ${satClass(g.heat)}"></i>${hex.heatPct}%${hex.heatPct >= 20 ? `(留${hex.retentionPct}%)` : ''}`;
     return `
-      <button type="button" class="cargo-row ${picked ? 'is-picked' : ''}" data-pick-good="${g.goodId}" role="option" aria-selected="${picked}">
+      <button type="button" class="cargo-row ${picked ? 'is-picked' : ''} ${g.hasCommission ? 'is-comm' : ''}" data-pick-good="${g.goodId}" role="option" aria-selected="${picked}" title="${heatTip}">
         <canvas data-good="${g.goodId}" width="16" height="16" aria-hidden="true"></canvas>
         <div class="cargo-info">
           <div class="cargo-name-line">
             <span class="cargo-name-text">${GOODS[g.goodId].name}</span>
-            ${isTopRec ? '<span class="mini-tag rec">推荐</span>' : ''}
-            ${g.isOrigin ? '<span class="mini-tag origin">产地</span>' : ''}
+            ${g.hasCommission ? `<span class="mini-tag comm">急单+${money(g.commissionBonus)}</span>` : ''}
+            ${isFactoryFin ? '<span class="mini-tag factory">工坊直发</span>' : ''}
+            ${!isFactoryFin && !g.hasCommission && isTopRec ? '<span class="mini-tag rec">推荐</span>' : ''}
+            ${!isFactoryFin && g.isOrigin ? '<span class="mini-tag origin">产地</span>' : ''}
             ${g.isDemand ? '<span class="mini-tag demand">热销</span>' : ''}
           </div>
-          <div class="cargo-price-line">
-            ${money(g.buy)}→${money(g.sell)} · ${g.quantity}件 · <i class="sat-dot ${satClass(g.heat)}"></i>${Math.round(g.heat * 100)}%
-          </div>
+          <div class="cargo-price-line">${priceDetail}</div>
         </div>
         <div class="cargo-yield">
           <strong>+${money(g.net)}</strong>
@@ -375,6 +456,7 @@ export function createMapController(
       v.route.from,
       v.route.to,
       v.cargoGoodId ?? '-',
+      v.cargoKind,
       v.cargoQuantity,
       v.autopilot?.mode ?? 'manual',
       selectedDest,
@@ -385,7 +467,12 @@ export function createMapController(
       p.shuttlePurchased,
       p.loopUnlocked,
       p.loopPurchased,
+      p.smartUnlocked,
+      p.smartPurchased,
       state.factory.built,
+      state.factory.mode,
+      state.factory.rawStock,
+      state.factory.finishedStock,
       Math.floor(state.factory.progressMs / 3000),
       loopDraft?.join(',') ?? '',
     ].join('|');
@@ -464,33 +551,83 @@ export function createMapController(
     } else {
       const isAuto = v.autopilot !== null;
       const loopBuyGap = shortfall(state, PHASE_A.loopCost);
+      const smartBuyGap = shortfall(state, PHASE_A.smartCost);
       const shuttleShort = `${CITIES[shuttleFrom].name}⇄${CITIES[shuttleTo].name}`;
+      const tierBadge = p.smartPurchased
+        ? 'L3 智能调度中心'
+        : p.loopPurchased
+          ? 'L2 多城环线'
+          : 'L1 副驾往返';
+      const activeModeLabel =
+        v.autopilot?.mode === 'smart'
+          ? 'L3 低热均衡巡航中'
+          : v.autopilot?.mode === 'loop'
+            ? `L2 ${v.autopilot.cities.length}城环线巡航中`
+            : 'L1 副驾往返巡航中';
       autoHtml = `
         <div class="auto-box ${isAuto ? 'is-active' : ''}">
           <div class="sec-head">
-            <strong>${isAuto ? '自动巡航运行中' : '自动调度'}</strong>
-            <span>${p.loopPurchased ? 'L2 智能环线' : 'L1 副驾往返'}</span>
+            <strong>${isAuto ? activeModeLabel : '自动调度'}</strong>
+            <span>${tierBadge}</span>
           </div>
           ${
             isAuto
               ? `<button type="button" class="btn-secondary" data-act="take-over">接管手操（到站停靠）</button>`
               : `<div class="btn-row">
-                   <button type="button" class="btn-secondary" data-act="start-shuttle" title="往返 ${shuttleShort}">开启往返</button>
-                   ${p.loopPurchased ? `<button type="button" class="btn-secondary" data-act="edit-loop">绘环线</button>` : ''}
-                   ${p.loopPurchased ? `<button type="button" class="btn-secondary" data-act="start-smart">智能全城</button>` : ''}
+                   <button type="button" class="btn-secondary" data-act="start-shuttle" title="固定往返 ${shuttleShort}">开启往返</button>
+                   ${p.loopPurchased ? `<button type="button" class="btn-secondary" data-act="edit-loop" title="规划 2–4 城环线，支持自营工坊全自动联运">绘环线</button>` : ''}
+                   ${p.smartPurchased ? `<button type="button" class="btn-secondary" data-act="start-smart" title="全网低热均衡巡航（稳健防拥堵）">智能巡航</button>` : ''}
                  </div>`
           }
           ${
             !p.loopPurchased && p.loopUnlocked
               ? `<button type="button" class="btn-secondary" data-act="buy-loop" ${loopBuyGap ? 'disabled' : ''}>
-                   ${loopBuyGap ? `L2 环线还差 ${money(loopBuyGap)}` : `解锁 L2 多城智能 (${money(PHASE_A.loopCost)})`}
+                   ${loopBuyGap ? `L2 多城环线还差 ${money(loopBuyGap)}` : `开通 L2 多城环线 (${money(PHASE_A.loopCost)})`}
                  </button>`
-              : ''
+              : !p.smartPurchased && p.smartUnlocked
+                ? `<button type="button" class="btn-secondary" data-act="buy-smart" ${smartBuyGap ? 'disabled' : ''}>
+                     ${smartBuyGap ? `L3 智能调度还差 ${money(smartBuyGap)}` : `建立 L3 智能调度中心 (${money(PHASE_A.smartCost)})`}
+                   </button>`
+                : ''
           }
         </div>
       `;
     }
 
+    const rawSupply =
+      v.status !== 'traveling' && selectedDest === FACTORY_CITY && trip.factorySupplyReady
+        ? quoteFactoryRawSupply(state)
+        : null;
+    const rawSupplyHtml =
+      rawSupply && rawSupply.quantity > 0
+        ? `
+          <div class="factory-supply-strip">
+            <div class="factory-supply-info">
+              <strong>工坊自营供料 · 回收电芯 ×${rawSupply.quantity}</strong>
+              <span>原料仓 ${state.factory.rawStock}/${PHASE_A.factoryRawCap} · 成品销玻璃湾预计 +${money(rawSupply.projectedChainNet)}${rawSupply.leavesLowCash ? '（余现较紧）' : ''}</span>
+            </div>
+            <button type="button" class="factory-supply-btn" data-act="supply-factory-raw">运回入库</button>
+          </div>
+        `
+        : '';
+
+    const transitCargoLabel =
+      v.cargoKind === 'factory-raw'
+        ? `工坊原料 · ${GOODS[FACTORY_RAW_GOOD].name} × ${v.cargoQuantity}`
+        : v.cargoKind === 'factory-finished'
+          ? `工坊直发 · 便携电源 × ${v.cargoQuantity}`
+          : v.cargoGoodId
+            ? `${GOODS[v.cargoGoodId].name} × ${v.cargoQuantity}`
+            : '空车调拨';
+
+    const transitProfitLabel =
+      v.cargoKind === 'factory-raw'
+        ? '抵巷口入原料仓'
+        : v.lockedProfit > 0
+          ? `预计 +${money(v.lockedProfit)}${v.cargoCommissionBonus > 0 ? ' (含急单)' : ''}`
+          : '无货款';
+
+    const tip = state.marketTip;
     const bodyHtml =
       v.status === 'traveling'
         ? (() => {
@@ -503,8 +640,8 @@ export function createMapController(
                 </div>
                 <div class="transit-bar"><span style="width:${pct}%"></span></div>
                 <div class="fleet-sub">
-                  <span>${v.cargoGoodId ? `${GOODS[v.cargoGoodId].name} × ${v.cargoQuantity}` : '空车调拨'}</span>
-                  <strong style="color:var(--profit)">${v.lockedProfit > 0 ? `预计 +${money(v.lockedProfit)}` : '无货款'}</strong>
+                  <span>${transitCargoLabel}</span>
+                  <strong style="color:var(--profit)">${transitProfitLabel}</strong>
                 </div>
                 <span class="auto-hint">抵达${CITIES[v.route.to].name}自动结算${v.pendingTier ? `并完成${pendingCarName}交车` : v.autopilot ? '并按巡航发车' : '并停靠待命'}</span>
               </div>
@@ -512,15 +649,15 @@ export function createMapController(
               <div class="card-section">
                 <div class="sec-head">
                   <strong>下一站参考 · 从${CITIES[v.route.to].name}出发</strong>
-                  <span>实时快照</span>
+                  <span>两程联动快照</span>
                 </div>
                 <div class="next-hop-list">
                   ${nextHops
                     .map(
                       (nh) => `
-                        <div class="next-hop-row">
+                        <div class="next-hop-row" title="下一程最优：${GOODS[nh.best.goodId].name} +${money(nh.best.net)}，返程→${CITIES[nh.returnBest.to].name} 两程 ${fmtRate(nh.twoLegNetPerMin)}">
                           <strong>→ ${CITIES[nh.to].name}</strong>
-                          <span>${GOODS[nh.best.goodId].name}</span>
+                          <span>${GOODS[nh.best.goodId].name} · 返${CITIES[nh.returnBest.to].name.slice(0, 2)}</span>
                           <b>+${money(nh.best.net)}</b>
                         </div>
                       `,
@@ -534,27 +671,37 @@ export function createMapController(
           <div class="card-section">
             <div class="sec-head">
               <strong>目的地</strong>
-              <span>快捷键 1–3 / 点击地图</span>
+              <span>1–3 快选 · 含返程两程率</span>
             </div>
             <div class="dest-chips">
               ${recs
-                .map(
-                  (r, idx) => `
-                  <button type="button" class="dest-chip ${r.to === selectedDest ? 'is-picked' : ''}" data-pick-dest="${r.to}" title="${CITIES[r.to].name} · 预计 +${money(r.best.net)}（${money(r.best.netPerMin)}/分）· ${fmtSec(r.durationMs)}">
-                    <b>${idx + 1}. ${CITIES[r.to].name}</b>
+                .map((r, idx) => {
+                  const isTipDest = !!tip && v.currentCity === tip.from && r.to === tip.to;
+                  const isTipOrigin = !!tip && tip.accepted && v.currentCity !== tip.from && r.to === tip.from;
+                  const hex = heatExplain(r.best.heat);
+                  const chipTitle = `${CITIES[r.to].name} · 本程 +${money(r.best.net)} (${money(r.best.netPerMin)}/分) · 返程→${CITIES[r.returnBest.to].name} +${money(r.returnBest.net)} · 两程合计 ${fmtRate(r.twoLegNetPerMin)} · ${hex.label}`;
+                  return `
+                  <button type="button" class="dest-chip ${r.to === selectedDest ? 'is-picked' : ''} ${isTipDest || isTipOrigin ? 'is-comm' : ''}" data-pick-dest="${r.to}" title="${chipTitle}">
+                    <b>${idx + 1}. ${CITIES[r.to].name}${isTipDest ? '·急' : isTipOrigin ? '·接' : ''}</b>
                     <small>+${money(r.best.net)}</small>
-                    <em>${fmtSec(r.durationMs)}·${fmtRate(r.best.netPerMin)}</em>
+                    <em>两程 ${fmtRate(r.twoLegNetPerMin)}</em>
                   </button>
-                `,
-                )
+                `;
+                })
                 .join('')}
             </div>
+            <div class="return-preview-strip" title="抵${CITIES[selectedDest].name}后若顺势发往${CITIES[trip.returnBest.to].name}（${GOODS[trip.returnBest.goodId].name}），两程总净利 ${money(trip.twoLegNet)}">
+              <span>返程→<b>${CITIES[trip.returnBest.to].name}</b>(${GOODS[trip.returnBest.goodId].name} +${money(trip.returnBest.net)})</span>
+              <strong>两程 ${fmtRate(trip.twoLegNetPerMin)}</strong>
+            </div>
           </div>
+
+          ${rawSupplyHtml}
 
           <div class="card-section">
             <div class="sec-head">
               <strong>推荐货物 · ${link.label}</strong>
-              <span>${fmtSec(trip.durationMs)}</span>
+              <span>${fmtSec(trip.durationMs)}${trip.cooldownSec > 0 ? ` · 热度${Math.round(trip.best.heat * 100)}%` : ''}</span>
             </div>
             <div class="cargo-list" role="listbox" aria-label="本趟可装载货品">
               ${trip.goods
@@ -574,6 +721,15 @@ export function createMapController(
           </div>
         `;
 
+    const launchMeta =
+      chosen.quantity > 0
+        ? chosen.cargoKind === 'factory-finished'
+          ? `工坊直发·0垫资 · ${fmtSec(trip.durationMs)}`
+          : chosen.commissionBonus > 0
+            ? `含急单 +${money(chosen.commissionBonus)} · ${fmtSec(trip.durationMs)}`
+            : `本金 ${money(chosen.cost)} · ${fmtSec(trip.durationMs)}`
+        : `免费调车 · ${fmtSec(trip.durationMs)}`;
+
     const launchFooterHtml =
       v.status === 'traveling'
         ? ''
@@ -581,7 +737,7 @@ export function createMapController(
           <div class="launch-summary">
             <div class="launch-summary-left">
               <span class="launch-summary-profit">${chosen.quantity > 0 ? `+${money(chosen.net)}` : '空车调拨'}</span>
-              <span class="launch-summary-meta">${chosen.quantity > 0 ? `本金 ${money(chosen.cost)} · ${fmtSec(trip.durationMs)}` : `免费调车 · ${fmtSec(trip.durationMs)}`}</span>
+              <span class="launch-summary-meta">${launchMeta}</span>
             </div>
             ${
               chosen.quantity > 0
@@ -592,11 +748,17 @@ export function createMapController(
           <button type="button" class="btn-primary pixel-cut" data-act="launch">
             <span>${
               chosen.quantity > 0
-                ? `装满发车 · ${GOODS[chosen.goodId].name} ×${chosen.quantity}`
+                ? `${chosen.cargoKind === 'factory-finished' ? '工坊直发' : '装满发车'} · ${GOODS[chosen.goodId].name} ×${chosen.quantity}`
                 : `空车前往 ${CITIES[selectedDest].name}`
             }</span>
           </button>
         `;
+
+    const factorySubLabel = state.factory.built
+      ? state.factory.mode === 'self-operated'
+        ? `自营工坊 料${state.factory.rawStock}/成${state.factory.finishedStock}`
+        : `托管工坊 ${Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100)}%`
+      : `建工坊 ${money(PHASE_A.factoryCost)}`;
 
     dispatchCard.innerHTML = `
       <div class="dispatch-head">
@@ -609,9 +771,7 @@ export function createMapController(
         </div>
         <div class="fleet-sub">
           <span>运力 ${car.capacity} 件 · 累计 ${state.deliveries} 单</span>
-          <button type="button" class="inline-link-btn" data-act="open-factory">
-            ${state.factory.built ? `工坊 ${Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100)}%` : `建工坊 ${money(PHASE_A.factoryCost)}`}
-          </button>
+          <button type="button" class="inline-link-btn" data-act="open-factory">${factorySubLabel}</button>
         </div>
       </div>
 
@@ -721,6 +881,8 @@ export function createMapController(
     if (!hit) return;
     if (hit.kind === 'city') {
       pickDestination(hit.cityId);
+    } else if (hit.kind === 'factory') {
+      onOpenFactory();
     } else {
       const target =
         hit.link.from === state.vehicle.currentCity
@@ -816,6 +978,21 @@ export function createMapController(
         }
         break;
       }
+      case 'supply-factory-raw': {
+        if (
+          act({
+            type: 'dispatch',
+            to: FACTORY_CITY,
+            goodId: FACTORY_RAW_GOOD,
+            cargoKind: 'factory-raw',
+          })
+        ) {
+          goodManuallyPicked = false;
+          onManualDispatch();
+          syncUi(true);
+        }
+        break;
+      }
       case 'upgrade-car': {
         onRequestUpgrade();
         break;
@@ -837,6 +1014,17 @@ export function createMapController(
       }
       case 'buy-loop':
         if (act({ type: 'purchase-automation', tier: 'loop' })) syncUi(true);
+        break;
+      case 'buy-smart':
+        if (
+          act({
+            type: 'purchase-automation',
+            tier: 'smart',
+            autoStart: { mode: 'smart' },
+          })
+        ) {
+          syncUi(true);
+        }
         break;
       case 'start-shuttle': {
         ensureValidSelection();
@@ -865,6 +1053,11 @@ export function createMapController(
 
   function updateFleetBubble() {
     const v = state.vehicle;
+    // When docked idle, the city pin already shows an orange "停靠" badge — hide redundant "待命" bubble so landmarks stay unobstructed!
+    if (v.status === 'docked') {
+      fleetBubble.hidden = true;
+      return;
+    }
     let pt;
     if (v.status === 'traveling') {
       pt = routeCurvePoint(v.route.from, v.route.to, Math.min(1, Math.max(0, currentVehicleProgress(state))));
@@ -872,8 +1065,8 @@ export function createMapController(
       fleetBubble.className = `fleet-bubble ${v.autopilot ? 'is-auto' : ''}`;
     } else {
       const dock = CITY_LP[v.currentCity];
-      pt = { x: dock.x - 18, y: dock.y + 8 };
-      fleetBubble.textContent = v.status === 'arriving' ? '结算中' : '待命';
+      pt = { x: dock.x - 24, y: dock.y + 12 };
+      fleetBubble.textContent = '结算中';
       fleetBubble.className = 'fleet-bubble is-docked';
     }
     const pos = renderer.logicalToPercent({ x: pt.x, y: pt.y - 10 });
@@ -913,6 +1106,9 @@ export function createMapController(
         reducedMotion,
       });
       updateFleetBubble();
+    },
+    triggerMilestone(kind) {
+      renderer.triggerMilestone(kind);
     },
     syncUi,
     fitViewport,

@@ -23,7 +23,7 @@ import {
   vehicleSpec,
   vehicleUpgradeForecast,
 } from './core/economy';
-import { backupAndClearSave, loadGame, saveGame, type StorageLike } from './core/save';
+import { backupAndClearSave, importSaveJson, loadGame, saveGame, type StorageLike } from './core/save';
 import { advanceGame, applyOfflineCatchUp, currentVehicleProgress } from './core/simulation';
 import type { Command, VehicleTier } from './core/types';
 import {
@@ -34,7 +34,7 @@ import {
 import { createAssetPackRegistry } from './render/assetPack';
 import { illustrate } from './render/emblems';
 import { AMBIENCES, AMBIENCE_CYCLE, type AmbienceId } from './render/lighting';
-import { roadRenderer } from './render/scene';
+import { roadRenderer, type RoadMilestoneKind } from './render/scene';
 import { createMapController } from './ui/map';
 import { createSheetWorkbook, type SheetWorkbookApi } from './ui/sheetWorkbook';
 import {
@@ -352,9 +352,14 @@ installToolbarFallback(el('mapZoomToolbar'));
 installToolbarFallback(el('wbRibbonTools'));
 installToolbarFallback(el('wbTablist'));
 
-function playChime(kind: 'earn' | 'depart' = 'earn') {
+function playChime(kind: 'earn' | 'depart' | 'milestone' = 'earn') {
   if (!audio || muted || document.hidden) return;
-  const notes = kind === 'depart' ? [[0, 523], [0.07, 659]] : [[0, 784], [0.08, 1046], [0.16, 1318]];
+  const notes =
+    kind === 'depart'
+      ? [[0, 523], [0.07, 659]]
+      : kind === 'milestone'
+        ? [[0, 523], [0.08, 659], [0.16, 784], [0.24, 1046]]
+        : [[0, 784], [0.08, 1046], [0.16, 1318]];
   for (const [delay, freq] of notes) {
     const at = audio.currentTime + delay;
     const osc = audio.createOscillator();
@@ -395,6 +400,41 @@ function persist() {
   text('wbSaveBadge', saveOk ? '本地自动保存' : '只读模式');
 }
 
+function triggerMilestoneCelebration(
+  kind: RoadMilestoneKind,
+  title: string,
+  subtitle: string,
+  tier?: VehicleTier,
+) {
+  road.triggerMilestone(kind, title, tier);
+  mapCtrl?.triggerMilestone(kind);
+  if (document.hidden || skin === 'sheet') return;
+
+  playChime('milestone');
+
+  // Remove any stale milestone ribbon before mounting a new one so they never stack
+  fxLayer.querySelectorAll('.fx-milestone').forEach((n) => n.remove());
+
+  const badgeText =
+    kind === 'co-driver' ? '团队扩编' : kind === 'vehicle' ? '新车交付' : '实业落成';
+  const variant =
+    kind === 'co-driver' ? 'is-codriver' : kind === 'factory' ? 'is-factory' : 'is-vehicle';
+  const card = document.createElement('div');
+  card.className = `fx-milestone ${variant}`;
+  card.setAttribute('role', 'status');
+  card.setAttribute('aria-live', 'polite');
+  card.innerHTML = `
+    <span class="fx-milestone-badge">${badgeText}</span>
+    <div class="fx-milestone-copy">
+      <strong>${title}</strong>
+      <span>${subtitle}</span>
+    </div>
+  `;
+  fxLayer.appendChild(card);
+  window.setTimeout(() => card.classList.add('is-leaving'), 4000);
+  window.setTimeout(() => card.remove(), 4400);
+}
+
 function triggerArrivalJuice(net: number, cityName: string) {
   if (document.hidden || net <= 0 || skin === 'sheet') return;
 
@@ -410,6 +450,7 @@ function triggerArrivalJuice(net: number, cityName: string) {
     pop.style.top = `${Math.max(54, bedPos.y - 26)}px`;
     pop.innerHTML = `+${money(net)}<small>${cityName} 到站结算</small>`;
     fxLayer.appendChild(pop);
+    window.setTimeout(() => pop.classList.add('is-leaving'), 1150);
     window.setTimeout(() => pop.remove(), 1550);
   }
 
@@ -426,6 +467,7 @@ function triggerArrivalJuice(net: number, cityName: string) {
   for (let i = 0; i < coinCount; i++) {
     const coin = document.createElement('div');
     coin.className = 'fx-coin';
+    coin.setAttribute('aria-hidden', 'true');
     fxLayer.appendChild(coin);
 
     const startX = bedPos.x + (Math.random() - 0.5) * 26;
@@ -497,10 +539,15 @@ function updateHud() {
     text('roadCorridorTag', link.label);
     statusGroup.title = `路线：${link.label} · 预计 ${timer(v.durationMs - v.progressMs)} 抵达`;
     text('roadEta', timer(v.durationMs - v.progressMs));
-    text(
-      'roadCargoBadge',
-      v.cargoGoodId ? `${GOODS[v.cargoGoodId].name} ×${v.cargoQuantity} +${money(v.lockedProfit)}` : '空车调拨',
-    );
+    const badgeText =
+      v.cargoKind === 'factory-raw'
+        ? `工坊原料 · 回收电芯 ×${v.cargoQuantity} (入库)`
+        : v.cargoKind === 'factory-finished'
+          ? `工坊直发 · 便携电源 ×${v.cargoQuantity} +${money(v.lockedProfit)}`
+          : v.cargoGoodId
+            ? `${v.cargoCommissionBonus > 0 ? '急单 · ' : ''}${GOODS[v.cargoGoodId].name} ×${v.cargoQuantity} +${money(v.lockedProfit)}`
+            : '空车调拨';
+    text('roadCargoBadge', badgeText);
   } else if (v.status === 'arriving') {
     pill.textContent = '进站结算';
     pill.classList.remove('is-moving');
@@ -508,7 +555,7 @@ function updateHud() {
     text('roadCorridorTag', '自动卸货入账');
     statusGroup.title = `正在${CITIES[v.currentCity].name}结算货款`;
     text('roadEta', '已到站');
-    text('roadCargoBadge', v.lastDeliveryNet > 0 ? `刚赚 +${money(v.lastDeliveryNet)}` : '空车到站');
+    text('roadCargoBadge', v.lastDeliveryNet > 0 ? `刚赚 +${money(v.lastDeliveryNet)}` : '已入库/到站');
   } else {
     pill.textContent = '停靠待命';
     pill.classList.remove('is-moving');
@@ -526,8 +573,18 @@ function updateHud() {
   const tipBtn = el('eventBtn');
   tipBtn.hidden = !s.marketTip;
   if (s.marketTip) {
-    text('eventHeadline', s.marketTip.title);
-    tipBtn.title = `${s.marketTip.detail}（点击响应）`;
+    const remSec = Math.max(1, Math.ceil((s.marketTip.expiresAtMs - s.simTimeMs) / 1000));
+    const readyHere = s.vehicle.currentCity === s.marketTip.from && s.vehicle.status !== 'traveling';
+    tipBtn.classList.toggle('is-accepted', s.marketTip.accepted);
+    text(
+      'eventHeadline',
+      s.marketTip.accepted
+        ? readyHere
+          ? `急单就绪：装${GOODS[s.marketTip.goodId].name}→${CITIES[s.marketTip.to].name} (${remSec}s)`
+          : `已锁急单：前往${CITIES[s.marketTip.from].name}装${GOODS[s.marketTip.goodId].name} (${remSec}s)`
+        : `${s.marketTip.title} · ${remSec}s`,
+    );
+    tipBtn.title = `${s.marketTip.detail}（${s.marketTip.accepted ? '已锁定，点击发车履约' : '点击锁定或立即执行'}）`;
   }
 
   if (skin === 'sheet') {
@@ -660,12 +717,46 @@ function openResetModal() {
   if (!actionModal.open) actionModal.showModal();
 }
 
+function openImportModal() {
+  actionModalTitle.textContent = '导入本地存档 JSON（Schema v2）';
+  actionModalBody.innerHTML = `
+    <p>粘贴此前通过「复制存档 JSON」导出的完整文本。导入前会校验字段合法性并自动备份当前进度。</p>
+    <textarea id="importSaveInput" class="import-json-input" rows="5" spellcheck="false" placeholder='{"schemaVersion":2,...}' aria-label="存档 JSON 内容"></textarea>
+    <div id="importSaveError" class="forecast-callout is-warn" hidden></div>
+  `;
+  actionModalForm.innerHTML = `
+    <button type="submit" value="cancel" class="btn-secondary">取消</button>
+    <button type="button" id="confirmImportBtn" class="btn-primary pixel-cut">校验并导入存档</button>
+  `;
+  pendingModalAction = null;
+  if (!actionModal.open) actionModal.showModal();
+
+  const confirmBtn = actionModalForm.querySelector<HTMLButtonElement>('#confirmImportBtn');
+  const textarea = actionModalBody.querySelector<HTMLTextAreaElement>('#importSaveInput');
+  const errBox = actionModalBody.querySelector<HTMLElement>('#importSaveError');
+  if (confirmBtn && textarea && errBox) {
+    confirmBtn.onclick = () => {
+      const res = importSaveJson(store, s, textarea.value, Date.now());
+      if (!res.ok) {
+        errBox.textContent = res.message;
+        errBox.hidden = false;
+        return;
+      }
+      isResetting = true;
+      actionModal.close('cancel');
+      location.reload();
+    };
+  }
+}
+
 let mapCtrl!: ReturnType<typeof createMapController>;
 let drawerCtrl!: ReturnType<typeof createDrawerController>;
 
 function act(cmd: Command): boolean {
   tick();
+  const prevTier = s.vehicle.tier;
   const result = dispatchCommand(s, cmd);
+  let milestoneShown = false;
   if (result.ok) {
     lastVehicleTier = s.vehicle.tier;
     persist();
@@ -676,12 +767,46 @@ function act(cmd: Command): boolean {
       if (mini && miniMapOpen) {
         window.setTimeout(() => setMiniMapOpen(false), 700);
       }
+    } else if (cmd.type === 'purchase-automation' && cmd.tier === 'shuttle') {
+      triggerMilestoneCelebration(
+        'co-driver',
+        '第一位副驾入职上岗',
+        '副驾已接过货单，自动往返巡航与调度亭同步启用',
+      );
+      milestoneShown = skin !== 'sheet';
+    } else if (cmd.type === 'purchase-automation') {
+      triggerMilestoneCelebration(
+        'co-driver',
+        cmd.tier === 'smart' ? 'L3 智能调度中心建成' : 'L2 多城环线指挥站升级',
+        cmd.tier === 'smart'
+          ? '海湾调度塔已升级雷达中枢，开启全网低热均衡巡航'
+          : '调度站已扩容，可编排多城与自营工坊联运环线',
+      );
+      milestoneShown = skin !== 'sheet';
+    } else if (cmd.type === 'buy-vehicle' && s.vehicle.tier !== prevTier) {
+      const spec = vehicleSpec(s);
+      triggerMilestoneCelebration(
+        'vehicle',
+        `${spec.name} 正式交付`,
+        `单趟运力跃升至 ${spec.capacity} 件 · 巷口自有车库同步扩建`,
+        spec.id,
+      );
+      milestoneShown = skin !== 'sheet';
+    } else if (cmd.type === 'build-factory') {
+      triggerMilestoneCelebration(
+        'factory',
+        '便携电源工坊破土投产',
+        '巷口西谷工业地块施工落成 · 默认托管盈利，可切自营供应链',
+      );
+      milestoneShown = skin !== 'sheet';
     } else {
       playChime('earn');
     }
     drawOnce();
   }
-  notify(result.message);
+  if (!milestoneShown) {
+    notify(result.message);
+  }
   mapCtrl?.syncUi(true);
   sheetWb?.sync(true);
   drawerCtrl?.refresh();
@@ -749,6 +874,10 @@ drawerCtrl = createDrawerController(
     onRequestResetSave: () => {
       drawerCtrl.close();
       openResetModal();
+    },
+    onRequestImportSave: () => {
+      drawerCtrl.close();
+      openImportModal();
     },
     desktop: desktop.isDesktop
       ? {
@@ -828,7 +957,12 @@ function tick() {
     lastVehicleTier = s.vehicle.tier;
     const spec = vehicleSpec(s);
     notify(`新车交接完成：${spec.name} 已在${CITIES[s.vehicle.currentCity].name}投入运营（运力 ${spec.capacity} 件）`);
-    playChime('earn');
+    triggerMilestoneCelebration(
+      'vehicle',
+      `${spec.name} 到站交接完成`,
+      `已在${CITIES[s.vehicle.currentCity].name}换装投入运营（运力 ${spec.capacity} 件）`,
+      spec.id,
+    );
   }
 
   if (s.deliveries > prevDeliveries && !asleep) {

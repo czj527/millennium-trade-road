@@ -1,6 +1,8 @@
 import {
   CITIES,
   CITY_IDS,
+  FACTORY_CITY,
+  FACTORY_RAW_GOOD,
   GOODS,
   GOOD_IDS,
   PHASE_A,
@@ -14,8 +16,13 @@ import { shortfall } from '../core/commands';
 import {
   batchQuote,
   cityGoodsProfile,
+  commissionMatches,
+  factoryFinishedUnitPrice,
   getRouteQuote,
+  heatExplain,
   nextVehicle,
+  quoteFactoryFinished,
+  quoteFactoryRawSupply,
   quoteSnapshotKey,
   quoteTrip,
   recommendedDestinations,
@@ -89,6 +96,7 @@ function sanitizeCorpText(raw: string): string {
     .replace(/新桥夜市/g, '新桥分拨')
     .replace(/潮汐港/g, '港区保税')
     .replace(/玻璃湾/g, '科技湾园')
+    .replace(/巷口工坊|巷口工业地块|巷口/g, '华南A仓产线')
     .replace(/货郎捎了张订单/g, '区域调度中心加急通知')
     .replace(/电三轮/g, '轻型电运-T1')
     .replace(/微面|小面包/g, '城配厢车-T2')
@@ -99,6 +107,9 @@ function sanitizeCorpText(raw: string): string {
     .replace(/茶饮原料/g, '饮品基料')
     .replace(/回收电芯/g, '储能电芯')
     .replace(/便携电源/g, '便携储能电源')
+    .replace(/工坊/g, '自研产线')
+    .replace(/急单委托|急单/g, '加急调拨单')
+    .replace(/副驾往返巡航|副驾/g, '定班巡航')
     .replace(/跑商/g, '调拨')
     .replace(/发车/g, '调拨执行')
     .replace(/游戏/g, '图形视图')
@@ -390,7 +401,10 @@ export function createSheetWorkbook(
         el.textContent = `${fPct}% (${fEta})`;
       });
       root.querySelectorAll<HTMLElement>('[data-wb-node-factory]').forEach((el) => {
-        el.textContent = `产线 ${fPct}%`;
+        el.textContent =
+          state.factory.mode === 'self-operated'
+            ? `自营 料${state.factory.rawStock}/成${state.factory.finishedStock}`
+            : `产线 ${fPct}%`;
       });
     }
 
@@ -412,10 +426,9 @@ export function createSheetWorkbook(
       ? Math.round((state.factory.progressMs / PHASE_A.factoryCycleMs) * 100)
       : 0;
 
-    // Event hotspot city (first high-demand hub for the event SKU)
-    const tipGood = state.marketTip ? GOODS[state.marketTip.goodId] : null;
-    const tipTargetCity: CityId | null = tipGood ? (tipGood.destinations[0] ?? null) : null;
-    const tipOriginCity: CityId | null = tipGood ? tipGood.origin : null;
+    // Event hotspot city (commission destination / origin)
+    const tipTargetCity: CityId | null = state.marketTip ? state.marketTip.to : null;
+    const tipOriginCity: CityId | null = state.marketTip ? state.marketTip.from : null;
 
     // Gridlines (0, 20, 40, 60, 80, 100)
     const ticks = [0, 20, 40, 60, 80, 100];
@@ -536,11 +549,15 @@ export function createSheetWorkbook(
       }
 
       const badges: string[] = [];
-      if (cid === 'tidal' && state.factory.built) {
-        badges.push(`<span class="wb-node-badge is-fac" data-wb-node-factory>产线 ${fPct}%</span>`);
+      if (cid === FACTORY_CITY && state.factory.built) {
+        const facBadgeText =
+          state.factory.mode === 'self-operated'
+            ? `自营 料${state.factory.rawStock}/成${state.factory.finishedStock}`
+            : `产线 ${fPct}%`;
+        badges.push(`<span class="wb-node-badge is-fac" data-wb-node-factory>${facBadgeText}</span>`);
       }
       if (isTip) {
-        badges.push('<span class="wb-node-badge is-tip">▲ 溢价</span>');
+        badges.push('<span class="wb-node-badge is-tip">▲ 加急</span>');
       }
       if (loopIdx >= 0) {
         badges.push(`<span class="wb-node-badge is-seq">#${loopIdx + 1}</span>`);
@@ -956,6 +973,8 @@ export function createSheetWorkbook(
         const isTransitTarget = isMoving && v.route.to === r.to;
         const isSelected = !isMoving ? r.to === dest : isTransitTarget;
         const heatPct = Math.round(r.best.heat * 100);
+        const hex = heatExplain(r.best.heat);
+        const coolLabel = hex.cooldownSec > 0 ? ` · 约${Math.ceil(hex.cooldownSec / 60)}分回冷` : '';
         const statusCell = isTransitTarget
           ? `<div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
                <span class="wb-databar-fill" data-wb-transit-fill style="width:${pct}%"></span>
@@ -966,19 +985,19 @@ export function createSheetWorkbook(
             : `<button type="button" class="wb-cell-act" data-wb-pick-dest="${r.to}">${isSelected ? '● 已选定' : '选定'}</button>`;
 
         return `
-          <tr class="${isSelected ? 'is-selected-row' : ''}" data-wb-row-dest="${r.to}">
+          <tr class="${isSelected ? 'is-selected-row' : ''}" data-wb-row-dest="${r.to}" title="返程衔接→${HUB_META[r.returnBest.to].short} (+${money(r.returnBest.net)}) · 两程 ${money(r.twoLegNetPerMin)}/分 · 保留${hex.retentionPct}%价差${coolLabel}">
             <th scope="row">${rowNum}</th>
             <td class="mono">TR-260${i + 1}</td>
             <td>${HUB_META[v.currentCity].short}</td>
             <td class="${isSelected ? 'is-active-cell' : ''}">
-              <button type="button" class="wb-cell-link" data-wb-pick-dest="${r.to}">${HUB_META[r.to].name}</button>
+              <button type="button" class="wb-cell-link" data-wb-pick-dest="${r.to}">${HUB_META[r.to].name}${r.hasCommission ? ' ★' : ''}</button>
             </td>
             <td>${ROAD_KIND_CORP[link.kind]}</td>
-            <td>${SKU_META[r.best.goodId].name}</td>
+            <td>${SKU_META[r.best.goodId].name}${r.best.cargoKind === 'factory-finished' ? '(自产)' : ''}</td>
             <td class="num ${highlightMargins && i === 0 ? 'wb-hi-pos' : ''}">+${money(r.best.net)}</td>
             <td class="num">${fmtSec(r.durationMs)}</td>
-            <td class="num">${money(r.best.netPerMin)}/分</td>
-            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}">${heatPct}%</td>
+            <td class="num" title="本程 ${money(r.best.netPerMin)}/分 · 返→${HUB_META[r.returnBest.to].short} 两程 ${money(r.twoLegNetPerMin)}/分">${money(r.twoLegNetPerMin)}/分</td>
+            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}" title="保留 ${hex.retentionPct}% 价差${coolLabel}">${heatPct}%</td>
             <td>${statusCell}</td>
           </tr>
         `;
@@ -992,15 +1011,27 @@ export function createSheetWorkbook(
         const isPicked = g.goodId === pickedGood;
         const isOrigin = def.origin === v.currentCity;
         const isDemand = def.destinations.includes(dest);
-        const attr = isOrigin && isDemand ? '源产/高需' : isOrigin ? '本仓源产' : isDemand ? '目标紧缺' : '常规流通';
+        const isFactoryFin = g.cargoKind === 'factory-finished';
+        const attr = isFactoryFin
+          ? '产线直发/0垫资'
+          : g.hasCommission
+            ? `加急补贴+${money(g.commissionBonus)}`
+            : isOrigin && isDemand
+              ? '源产/高需'
+              : isOrigin
+                ? '本仓源产'
+                : isDemand
+                  ? '目标紧缺'
+                  : '常规流通';
         const heatPct = Math.round(g.heat * 100);
+        const hex = heatExplain(g.heat);
         const canSend = !isMoving && g.quantity > 0;
         const actHtml = isMoving
           ? v.cargoGoodId === g.goodId
             ? '<span class="wb-tag-run">在途装运</span>'
             : '<span class="wb-muted">—</span>'
           : isPicked
-            ? `<button type="button" class="wb-cell-confirm" data-wb-act="launch" ${canSend ? '' : 'disabled'}>${canSend ? '确认调拨 ↵' : '资金不足'}</button>`
+            ? `<button type="button" class="wb-cell-confirm" data-wb-act="launch" ${canSend ? '' : 'disabled'}>${canSend ? (isFactoryFin ? '产线直发 ↵' : '确认调拨 ↵') : '资金不足'}</button>`
             : `<button type="button" class="wb-cell-act" data-wb-pick-good="${g.goodId}">切换配载</button>`;
 
         return `
@@ -1010,12 +1041,12 @@ export function createSheetWorkbook(
             <td class="${isPicked ? 'is-active-cell' : ''}">
               <button type="button" class="wb-cell-link" data-wb-pick-good="${g.goodId}">${SKU_META[g.goodId].name}</button>
             </td>
-            <td>${attr}</td>
-            <td class="num">${money(g.buy)}</td>
+            <td class="${g.hasCommission || isFactoryFin ? 'wb-hi-pos' : ''}">${attr}</td>
+            <td class="num">${isFactoryFin ? '¥0(自产)' : money(g.buy)}</td>
             <td class="num">${money(g.sell)}</td>
             <td class="num">${g.quantity} 托</td>
             <td class="num ${highlightMargins && g.net >= trip.best.net * 0.9 ? 'wb-hi-pos' : ''}">+${money(g.net)}</td>
-            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}">${heatPct}%</td>
+            <td class="num ${heatPct >= 65 ? 'wb-hi-neg' : heatPct >= 30 ? 'wb-hi-warn' : ''}" title="保留 ${hex.retentionPct}% 价差">${heatPct}%</td>
             <td class="num">${money(g.netPerMin)}/分</td>
             <td>${actHtml}</td>
           </tr>
@@ -1023,13 +1054,22 @@ export function createSheetWorkbook(
       })
       .join('');
 
+    const rawSupply = !isMoving && dest === FACTORY_CITY ? quoteFactoryRawSupply(state) : null;
     const row18Html = isMoving
       ? `<tr>
            <th scope="row">18</th>
            <td class="mono">TRANSIT</td>
            <td colspan="2">当前单据：${HUB_META[v.route.from].short} → ${HUB_META[v.route.to].short}</td>
-           <td colspan="2">${v.cargoGoodId ? `${SKU_META[v.cargoGoodId].name} ×${v.cargoQuantity}托` : '空车调配'}</td>
-           <td class="num wb-hi-pos">+${money(v.lockedProfit)}</td>
+           <td colspan="2">${
+             v.cargoKind === 'factory-raw'
+               ? `产线原料·${SKU_META[FACTORY_RAW_GOOD].name} ×${v.cargoQuantity}托`
+               : v.cargoKind === 'factory-finished'
+                 ? `产线直发·便携储能电源 ×${v.cargoQuantity}托`
+                 : v.cargoGoodId
+                   ? `${SKU_META[v.cargoGoodId].name} ×${v.cargoQuantity}托`
+                   : '空车调配'
+           }</td>
+           <td class="num wb-hi-pos">${v.cargoKind === 'factory-raw' ? '入原料仓' : `+${money(v.lockedProfit)}`}</td>
            <td colspan="3">
              <div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
                <span class="wb-databar-fill" data-wb-transit-fill style="width:${pct}%"></span>
@@ -1038,17 +1078,28 @@ export function createSheetWorkbook(
            </td>
            <td><span class="wb-tag-run">核销在途</span></td>
          </tr>`
-      : `<tr>
-           <th scope="row">18</th>
-           <td class="mono">RELOC</td>
-           <td colspan="2">空车调配至 ${HUB_META[dest].short}</td>
-           <td colspan="2">零货款占用 · ${fmtSec(trip.durationMs)}</td>
-           <td class="num">¥0</td>
-           <td class="num">0%</td>
-           <td class="num">—</td>
-           <td>调仓备选</td>
-           <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">执行空调</button></td>
-         </tr>`;
+      : rawSupply && rawSupply.quantity > 0
+        ? `<tr class="wb-alert-row">
+             <th scope="row">18</th>
+             <td class="mono">MAT-IN</td>
+             <td colspan="2">自营产线供料：${SKU_META[FACTORY_RAW_GOOD].name} ×${rawSupply.quantity}托 → ${HUB_META[FACTORY_CITY].short}</td>
+             <td colspan="2">原料仓 ${state.factory.rawStock}/${PHASE_A.factoryRawCap} · 链条预估 +${money(rawSupply.projectedChainNet)}</td>
+             <td class="num">${money(rawSupply.cost)}</td>
+             <td colspan="2">入库加工后直发 WH-D4</td>
+             <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">空调</button></td>
+             <td><button type="button" class="wb-cell-confirm" data-wb-act="supply-factory-raw">供料入库</button></td>
+           </tr>`
+        : `<tr>
+             <th scope="row">18</th>
+             <td class="mono">RELOC</td>
+             <td colspan="2">空车调配至 ${HUB_META[dest].short}</td>
+             <td colspan="2">零货款占用 · ${fmtSec(trip.durationMs)}</td>
+             <td class="num">¥0</td>
+             <td class="num">0%</td>
+             <td class="num">—</td>
+             <td>调仓备选</td>
+             <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">执行空调</button></td>
+           </tr>`;
 
     const fleetRow = v.pendingTier
       ? `<tr>
@@ -1094,13 +1145,21 @@ export function createSheetWorkbook(
     } else if (!p.loopPurchased) {
       const gap = shortfall(state, PHASE_A.loopCost);
       autoDesc = p.loopUnlocked
-        ? `L1 可用；L2 全网环线排班已达标（开通费 ${money(PHASE_A.loopCost)}）`
-        : `L1 往返就绪；L2 需扩容至城配厢车或累计净利达 ${money(PHASE_A.loopUnlockNet)}`;
+        ? `L1 可用；L2 多仓环线排班已达标（开通费 ${money(PHASE_A.loopCost)}，支持产线联运）`
+        : `L1 往返就绪；L2 需城配厢车完成 ${PHASE_A.loopUnlockDeliveriesWithVan} 批或累计净利达 ${money(PHASE_A.loopUnlockNet)}`;
       autoCellActions = p.loopUnlocked
         ? `<button type="button" class="wb-cell-act" data-wb-act="start-shuttle">启L1</button> <button type="button" class="wb-cell-act" data-wb-act="buy-loop" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? '资金不足' : '开L2'}</button>`
         : `<button type="button" class="wb-cell-act" data-wb-act="start-shuttle">启往返</button>`;
+    } else if (!p.smartPurchased) {
+      const gap = shortfall(state, PHASE_A.smartCost);
+      autoDesc = p.smartUnlocked
+        ? `L1/L2 可用；L3 全网均衡调度中心已达标（开通费 ${money(PHASE_A.smartCost)}）`
+        : `L1 往返 & L2 环线已授权（右侧散点图可编排）；L3 需投产产线且净利达 ${money(PHASE_A.smartUnlockNetWithFactory)}`;
+      autoCellActions = p.smartUnlocked
+        ? `<button type="button" class="wb-cell-act" data-wb-chart-act="toggle-loop">环线</button> <button type="button" class="wb-cell-act" data-wb-act="buy-smart" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? '资金不足' : '开L3'}</button>`
+        : `<button type="button" class="wb-cell-act" data-wb-chart-act="toggle-loop">环线</button> <button type="button" class="wb-cell-act" data-wb-act="start-shuttle">往返</button>`;
     } else {
-      autoDesc = `L1 往返 & L2 环线/全网智能排班已授权，支持在右侧散点图编排环线`;
+      autoDesc = `L1 往返 / L2 环线（支持自营产线联运） / L3 全网低热均衡排班已全授权`;
       autoCellActions = `<button type="button" class="wb-cell-act" data-wb-act="start-smart">智能</button> <button type="button" class="wb-cell-act" data-wb-chart-act="toggle-loop">环线</button> <button type="button" class="wb-cell-act" data-wb-act="start-shuttle">往返</button>`;
     }
 
@@ -1117,16 +1176,16 @@ export function createSheetWorkbook(
     const tipRow = state.marketTip
       ? `<tr class="wb-alert-row">
            <th scope="row">22</th>
-           <td class="mono">NOTICE</td>
+           <td class="mono">${state.marketTip.accepted ? 'LOCKED' : 'URGENT'}</td>
            <td colspan="2"><strong>${sanitizeCorpText(state.marketTip.title)}</strong></td>
-           <td colspan="6">${sanitizeCorpText(state.marketTip.detail)}</td>
-           <td><button type="button" class="wb-cell-confirm" data-wb-act="follow-event">采纳调拨</button></td>
+           <td colspan="6">${sanitizeCorpText(state.marketTip.detail)}（剩 ${Math.max(1, Math.ceil((state.marketTip.expiresAtMs - state.simTimeMs) / 1000))}s）</td>
+           <td><button type="button" class="wb-cell-confirm" data-wb-act="follow-event">${state.marketTip.accepted ? '执行履约' : isMoving ? '锁定单据' : '接单调拨'}</button></td>
          </tr>`
       : `<tr>
            <th scope="row">22</th>
            <td class="mono">NOTICE</td>
            <td colspan="2">区域市场简报</td>
-           <td colspan="6" class="wb-muted">挂牌价平稳运行；自研产线状态：${state.factory.built ? `运转中 (${fPct}%)` : '未立项（见工作表3）'}</td>
+           <td colspan="6" class="wb-muted">挂牌价平稳运行；自研产线状态：${state.factory.built ? `${state.factory.mode === 'self-operated' ? `自营联运 (料${state.factory.rawStock}/成${state.factory.finishedStock})` : `托管运转 (${fPct}%)`}` : '未立项（见工作表3）'}</td>
            <td><button type="button" class="wb-cell-act" data-wb-jump="factory">查看产线</button></td>
          </tr>`;
 
@@ -1172,7 +1231,7 @@ export function createSheetWorkbook(
             <td>推荐物料</td>
             <td class="num">满载净利</td>
             <td class="num">时效</td>
-            <td class="num">分钟产出</td>
+            <td class="num">两程时薪</td>
             <td class="num">饱和度</td>
             <td>执行状态</td>
           </tr>
@@ -1225,9 +1284,11 @@ export function createSheetWorkbook(
       const isOriginHere = g.origin === fromCity;
 
       const destCells = quotes
-        .map(({ to, q }) => {
+        .map(({ to, heat, q }) => {
           const isBest = q.margin === bestQ.q.margin;
           const isDemand = g.destinations.includes(to);
+          const isComm = commissionMatches(state.marketTip, fromCity, to, gid, state.simTimeMs);
+          const hex = heatExplain(heat);
           const cls = highlightMargins
             ? isBest
               ? 'num wb-hi-pos'
@@ -1235,7 +1296,7 @@ export function createSheetWorkbook(
                 ? 'num wb-hi-warn'
                 : 'num'
             : 'num';
-          return `<td class="${cls}">${money(q.sell)} (+${q.margin})</td>`;
+          return `<td class="${cls}" title="热度 ${hex.heatPct}% · 保留 ${hex.retentionPct}% 价差">${money(q.sell)} (+${q.margin})${isComm ? ' ★' : ''}</td>`;
         })
         .join('');
 
@@ -1291,10 +1352,14 @@ export function createSheetWorkbook(
     const b = batchQuote(state.simTimeMs);
     const gap = shortfall(state, PHASE_A.factoryCost);
     const pct = Math.round((f.progressMs / PHASE_A.factoryCycleMs) * 100);
+    const rawPct = Math.round((f.rawStock / PHASE_A.factoryRawCap) * 100);
+    const finPct = Math.round((f.finishedStock / PHASE_A.factoryFinishedCap) * 100);
+    const d4UnitSell = factoryFinishedUnitPrice('glass', state.simTimeMs, 0, false);
+    const finPreview = quoteFactoryFinished(state, 'glass', false, false);
 
     return `
       <table class="wb-table">
-        <caption id="wbTableCap">自研便携储能产线排产与离线结算核算表</caption>
+        <caption id="wbTableCap">自研便携储能产线双模式排产与供应链核算表</caption>
         <thead>
           <tr>
             <th class="wb-corner" scope="col"></th>
@@ -1304,36 +1369,43 @@ export function createSheetWorkbook(
         <tbody>
           <tr class="wb-title-row">
             <th scope="row">1</th>
-            <td colspan="10"><strong>自研便携储能组装产线（PCBA-01）资本开支与稳健产出核算表</strong></td>
+            <td colspan="10"><strong>自研便携储能组装产线（PCBA-01 · 驻留 ${HUB_META[FACTORY_CITY].name}）资本开支与双模式核算表</strong></td>
           </tr>
           <tr class="wb-kpi-row">
             <th scope="row">2</th>
             <td class="wb-kpi-k">立项投资</td>
             <td class="num wb-kpi-v">${money(PHASE_A.factoryCost)}</td>
-            <td class="wb-kpi-k">单批净利</td>
+            <td class="wb-kpi-k">托管单批</td>
             <td class="num wb-kpi-v wb-hi-pos">+${money(b.net)}</td>
-            <td class="wb-kpi-k">排产周期</td>
-            <td class="num wb-kpi-v">60s</td>
+            <td class="wb-kpi-k">当前模式</td>
+            <td>${f.built ? (f.mode === 'self-operated' ? '自营供应链' : '托管采购') : '未立项'}</td>
             <td class="wb-kpi-k">累计产出</td>
             <td class="num wb-kpi-v">${f.batches}批/${money(f.lifetimeNet)}</td>
-            <td class="wb-kpi-k">状态</td>
-            <td>${f.built ? '运转中' : '未立项'}</td>
+            <td class="wb-kpi-k">WH-D4直发价</td>
+            <td class="num wb-kpi-v">${money(d4UnitSell)}/托</td>
           </tr>
           <tr class="wb-subhead-row">
             <th scope="row">3</th>
             <td>产线号</td>
-            <td colspan="2">项目名称</td>
-            <td class="num">单批产值</td>
-            <td colspan="4">当前批次排产进度</td>
-            <td>结算口径</td>
-            <td>审批操作</td>
+            <td>项目名称</td>
+            <td class="num">产值/库存</td>
+            <td>操作/模式</td>
+            <td colspan="3">排产进度与库存水位</td>
+            <td colspan="3">供应链流转口径</td>
           </tr>
           <tr>
             <th scope="row">4</th>
             <td class="mono">LINE-01</td>
-            <td colspan="2">便携储能自动化组装线</td>
-            <td class="num wb-hi-pos">+${money(b.net)}</td>
-            <td colspan="4">
+            <td>便携储能组装线</td>
+            <td class="num wb-hi-pos">${f.mode === 'self-operated' ? '8托/分(自营)' : `+${money(b.net)}`}</td>
+            <td class="wb-multi-act">
+              ${
+                f.built
+                  ? `<button type="button" class="${f.mode === 'managed' ? 'wb-cell-confirm' : 'wb-cell-act'}" data-wb-act="factory-managed">托管</button> <button type="button" class="${f.mode === 'self-operated' ? 'wb-cell-confirm' : 'wb-cell-act'}" data-wb-act="factory-self">自营</button>`
+                  : `<button type="button" class="wb-cell-confirm" data-wb-act="build-factory" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '立项投产'}</button>`
+              }
+            </td>
+            <td colspan="3">
               ${
                 f.built
                   ? `<div class="wb-databar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
@@ -1343,21 +1415,36 @@ export function createSheetWorkbook(
                   : '<span class="wb-muted">尚未立项投产</span>'
               }
             </td>
-            <td>自动入账</td>
-            <td>
-              ${
-                f.built
-                  ? '<span class="wb-tag-run">运行正常</span>'
-                  : `<button type="button" class="wb-cell-confirm" data-wb-act="build-factory" ${gap > 0 ? 'disabled' : ''}>${gap > 0 ? `差 ${money(gap)}` : '立项投产'}</button>`
-              }
-            </td>
+            <td colspan="3">${f.built ? (f.mode === 'self-operated' ? '自营联运（缺料自动保底）' : '托管采购（6托/分自动入账）') : '待立项审批'}</td>
           </tr>
           <tr>
             <th scope="row">5</th>
-            <td class="mono">RULE-12H</td>
-            <td colspan="9" class="wb-muted">离线补算口径：闭市/离线最长累计 12 小时，按稳健实业基线 75% 自动核销入账，不产生额外亏损或弹窗提醒。</td>
+            <td class="mono">INV-RAW</td>
+            <td>原料仓 · 储能电芯</td>
+            <td class="num">${f.rawStock} / ${PHASE_A.factoryRawCap} 托</td>
+            <td class="num">${money(f.rawCostBasis)}</td>
+            <td colspan="3">
+              <div class="wb-databar"><span class="wb-databar-fill" style="width:${rawPct}%"></span><b class="wb-databar-txt">原料水位 ${rawPct}%</b></div>
+            </td>
+            <td colspan="3">WH-C3 采运至 WH-A1 入库</td>
           </tr>
-          ${emptyRowsHtml(6, 26)}
+          <tr>
+            <th scope="row">6</th>
+            <td class="mono">INV-FIN</td>
+            <td>成品仓 · 便携储能电源</td>
+            <td class="num">${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 托</td>
+            <td class="num wb-hi-pos">${finPreview ? `+${money(finPreview.net)}` : '—'}</td>
+            <td colspan="3">
+              <div class="wb-databar"><span class="wb-databar-fill" style="width:${finPct}%"></span><b class="wb-databar-txt">成品水位 ${finPct}%</b></div>
+            </td>
+            <td colspan="3">WH-A1 零垫资直发 WH-D4</td>
+          </tr>
+          <tr>
+            <th scope="row">7</th>
+            <td class="mono">CHAIN-SOP</td>
+            <td colspan="9" class="wb-muted">供应链口径：托管模式 6托/分 自动稳健结算；自营模式 8托/分，由车队从 WH-C3 运储能电芯入 WH-A1 原料仓并直发成品至 WH-D4（缺料自动回退 75% 托管保底；离线统一按 75% 托管基线补算 12h）。</td>
+          </tr>
+          ${emptyRowsHtml(8, 26)}
         </tbody>
       </table>
     `;
@@ -1532,8 +1619,10 @@ export function createSheetWorkbook(
       dest,
       good,
       state.deliveries,
-      state.factory.built ? state.factory.batches : -1,
-      state.marketTip ? state.marketTip.id : 0,
+      state.progression.smartUnlocked ? 1 : 0,
+      state.progression.smartPurchased ? 1 : 0,
+      state.factory.built ? `${state.factory.mode}:${state.factory.batches}:${state.factory.rawStock}:${state.factory.finishedStock}` : -1,
+      state.marketTip ? `${state.marketTip.id}:${state.marketTip.accepted ? 1 : 0}` : 0,
     ].join(':');
 
     if (force || sig !== lastRenderSig) {
@@ -1640,6 +1729,14 @@ export function createSheetWorkbook(
         case 'launch-empty':
           cb.act({ type: 'dispatch', to: cb.getSelectedDest(), goodId: null });
           return;
+        case 'supply-factory-raw':
+          cb.act({
+            type: 'dispatch',
+            to: FACTORY_CITY,
+            goodId: FACTORY_RAW_GOOD,
+            cargoKind: 'factory-raw',
+          });
+          return;
         case 'upgrade-car': {
           cb.onRequestUpgrade();
           return;
@@ -1656,6 +1753,19 @@ export function createSheetWorkbook(
         }
         case 'buy-loop':
           cb.act({ type: 'purchase-automation', tier: 'loop' });
+          return;
+        case 'buy-smart':
+          cb.act({
+            type: 'purchase-automation',
+            tier: 'smart',
+            autoStart: { mode: 'smart' },
+          });
+          return;
+        case 'factory-managed':
+          cb.act({ type: 'set-factory-mode', mode: 'managed' });
+          return;
+        case 'factory-self':
+          cb.act({ type: 'set-factory-mode', mode: 'self-operated' });
           return;
         case 'start-shuttle': {
           const a = state.vehicle.status === 'traveling' ? state.vehicle.route.from : state.vehicle.currentCity;

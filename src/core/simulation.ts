@@ -1,14 +1,31 @@
-import { CITIES, CITY_IDS, GOODS, GOOD_IDS, PHASE_A, type CityId, type GoodId } from './balance';
+import {
+  CITIES,
+  CITY_IDS,
+  FACTORY_CITY,
+  FACTORY_FINISHED_GOOD,
+  FACTORY_RAW_GOOD,
+  GOODS,
+  GOOD_IDS,
+  PHASE_A,
+  type CityId,
+  type GoodId,
+} from './balance';
 import {
   afterFees,
   batchQuote,
+  canPickupFactoryFinished,
+  canSupplyFactoryRaw,
+  commissionBonusForOrder,
+  factoryFinishedUnitPrice,
   getRouteQuote,
+  marketFactor,
+  order,
   quoteTrip,
   routeDurationMs,
   routeKey,
   vehicleSpec,
 } from './economy';
-import type { CommandResult, FeedKind, GameState, OfflineReceipt } from './types';
+import type { CargoKind, CommandResult, FeedKind, GameState, OfflineReceipt } from './types';
 
 export function log(state: GameState, kind: FeedKind, text: string, amount?: number) {
   state.feed.unshift({ id: state.nextId++, atMs: state.simTimeMs, kind, text, amount });
@@ -22,17 +39,32 @@ export function updateProgression(state: GameState) {
       state.lifetimeNet >= PHASE_A.shuttleUnlockNet)
   ) {
     state.progression.shuttleUnlocked = true;
-    log(state, 'system', '达标解锁「副驾往返巡航」，可在车队面板付费开通！');
+    log(state, 'system', '达标解锁「L1 副驾往返巡航」，可在车队面板付费开通！');
   }
   if (
     !state.progression.loopUnlocked &&
-    (state.vehicle.tier !== 'trike' ||
-      state.vehicle.pendingTier !== null ||
+    ((state.vehicle.tier !== 'trike' &&
+      state.deliveries >= PHASE_A.loopUnlockDeliveriesWithVan) ||
+      state.vehicle.tier === 'box-truck' ||
       state.lifetimeNet >= PHASE_A.loopUnlockNet)
   ) {
     state.progression.loopUnlocked = true;
-    log(state, 'system', '达标解锁「多城环线与智能巡航」，可付费开通高阶调度！');
+    log(state, 'system', '达标解锁「L2 多城环线规划」，可在地图编排多城与工坊联运环线！');
   }
+  if (
+    !state.progression.smartUnlocked &&
+    ((state.factory.built && state.lifetimeNet >= PHASE_A.smartUnlockNetWithFactory) ||
+      state.vehicle.tier === 'box-truck' ||
+      state.lifetimeNet >= PHASE_A.smartUnlockNet)
+  ) {
+    state.progression.smartUnlocked = true;
+    log(state, 'system', '达标解锁「L3 智能调度中心」，可开启全网低热均衡巡航！');
+  }
+}
+
+export interface StartTripOptions {
+  cargoKind?: CargoKind;
+  allowCommission?: boolean;
 }
 
 export function startTrip(
@@ -41,8 +73,10 @@ export function startTrip(
   goodId: GoodId | null,
   quantity?: number,
   offline = false,
+  options: StartTripOptions = {},
 ): CommandResult {
   const v = state.vehicle;
+  const f = state.factory;
   if (v.status === 'traveling') {
     return { ok: false, message: '车队正在途中，无法发车' };
   }
@@ -59,6 +93,8 @@ export function startTrip(
   const from = v.currentCity;
   const requestedQty = quantity === undefined ? undefined : Math.floor(quantity);
   const isEmpty = goodId === null || requestedQty === 0;
+  const cargoKind: CargoKind = options.cargoKind ?? 'standard';
+  const allowCommission = options.allowCommission ?? !offline;
 
   if (isEmpty) {
     if (v.status === 'arriving') {
@@ -70,17 +106,127 @@ export function startTrip(
     v.arrivingMs = 0;
     v.durationMs = routeDurationMs(state, from, to);
     v.cargoGoodId = null;
+    v.cargoKind = 'standard';
     v.cargoQuantity = 0;
     v.cargoUnitPrice = 0;
     v.cargoCost = 0;
+    v.cargoCommissionBonus = 0;
     v.lockedProfit = 0;
     v.route = { from, to, goodId: v.route.goodId, autoCruise: v.autopilot !== null };
     return { ok: true, message: `空车调拨前往${CITIES[to].name}` };
   }
 
+  const capacity = vehicleSpec(state).capacity;
+
+  // --- Branch 1: Self-Operated Workshop Finished Portable-Power Pickup (from FACTORY_CITY) ---
+  if (cargoKind === 'factory-finished') {
+    if (!canPickupFactoryFinished(state, from, to) || goodId !== FACTORY_FINISHED_GOOD) {
+      return { ok: false, message: '当前无可提货的工坊自产便携电源' };
+    }
+    const maxPossible = Math.min(capacity, f.finishedStock);
+    const actualQuantity =
+      requestedQty === undefined ? maxPossible : Math.min(maxPossible, requestedQty);
+    if (actualQuantity <= 0) {
+      return { ok: false, message: '工坊成品仓暂无足够库存' };
+    }
+
+    if (v.status === 'arriving') {
+      v.status = 'docked';
+      v.arrivingMs = 0;
+    }
+
+    const costPortion =
+      actualQuantity >= f.finishedStock
+        ? f.finishedCostBasis
+        : Math.round((f.finishedCostBasis * actualQuantity) / f.finishedStock);
+    f.finishedStock -= actualQuantity;
+    f.finishedCostBasis -= costPortion;
+
+    const heat = state.saturation[routeKey(from, to, FACTORY_FINISHED_GOOD)] ?? 0;
+    const unitSell = factoryFinishedUnitPrice(to, state.simTimeMs, heat, offline);
+    const assemblyFee = actualQuantity * PHASE_A.factoryAssemblyFeePerUnit;
+    const gross = Math.max(actualQuantity, actualQuantity * unitSell - costPortion - assemblyFee);
+    const commissionBonus = allowCommission
+      ? commissionBonusForOrder(
+          state.marketTip,
+          from,
+          to,
+          FACTORY_FINISHED_GOOD,
+          state.simTimeMs,
+          actualQuantity,
+          gross,
+        )
+      : 0;
+    const net = afterFees(gross) + commissionBonus;
+
+    v.status = 'traveling';
+    v.progressMs = 0;
+    v.arrivingMs = 0;
+    v.durationMs = routeDurationMs(state, from, to);
+    v.cargoGoodId = FACTORY_FINISHED_GOOD;
+    v.cargoKind = 'factory-finished';
+    v.cargoQuantity = actualQuantity;
+    v.cargoCost = costPortion;
+    v.cargoUnitPrice = Math.round(costPortion / actualQuantity);
+    v.cargoCommissionBonus = commissionBonus;
+    v.lockedProfit = net;
+    v.route = { from, to, goodId: FACTORY_FINISHED_GOOD, autoCruise: v.autopilot !== null };
+
+    if (commissionBonus > 0) {
+      state.marketTip = null;
+    }
+
+    return {
+      ok: true,
+      message: `工坊直发便携电源 × ${actualQuantity} 前往${CITIES[to].name}（预计净赚 +¥${net.toLocaleString('zh-CN')}）`,
+    };
+  }
+
+  // --- Branch 2: Self-Operated Workshop Raw Cell Supply (to FACTORY_CITY) ---
+  if (cargoKind === 'factory-raw') {
+    if (!canSupplyFactoryRaw(state, to) || goodId !== FACTORY_RAW_GOOD) {
+      return { ok: false, message: '工坊未处于自营供货状态或原料仓已满' };
+    }
+    const heat = state.saturation[routeKey(from, to, FACTORY_RAW_GOOD)] ?? 0;
+    const quote = getRouteQuote(from, to, FACTORY_RAW_GOOD, state.simTimeMs, heat, offline);
+    const space = Math.max(0, PHASE_A.factoryRawCap - f.rawStock);
+    const maxAffordable = Math.floor(state.cash / quote.buy);
+    const maxPossible = Math.min(capacity, space, maxAffordable);
+    const actualQuantity =
+      requestedQty === undefined ? maxPossible : Math.min(maxPossible, requestedQty);
+    if (actualQuantity <= 0) {
+      return { ok: false, message: '流动资金不足或原料仓无空位，无法采购工坊电芯' };
+    }
+
+    if (v.status === 'arriving') {
+      v.status = 'docked';
+      v.arrivingMs = 0;
+    }
+
+    const cost = actualQuantity * quote.buy;
+    state.cash -= cost;
+    v.status = 'traveling';
+    v.progressMs = 0;
+    v.arrivingMs = 0;
+    v.durationMs = routeDurationMs(state, from, to);
+    v.cargoGoodId = FACTORY_RAW_GOOD;
+    v.cargoKind = 'factory-raw';
+    v.cargoQuantity = actualQuantity;
+    v.cargoUnitPrice = quote.buy;
+    v.cargoCost = cost;
+    v.cargoCommissionBonus = 0;
+    v.lockedProfit = 0;
+    v.route = { from, to, goodId: FACTORY_RAW_GOOD, autoCruise: v.autopilot !== null };
+
+    return {
+      ok: true,
+      message: `装运工坊原料·回收电芯 × ${actualQuantity} 运往${CITIES[to].name}入库`,
+    };
+  }
+
+  // --- Branch 3: Standard Commercial Freight (+ Optional Active Commission Bonus) ---
   const heat = state.saturation[routeKey(from, to, goodId)] ?? 0;
   const quote = getRouteQuote(from, to, goodId, state.simTimeMs, heat, offline);
-  const capacity = vehicleSpec(state).capacity;
   const maxAffordable = Math.floor(state.cash / quote.buy);
   const maxPossible = Math.min(capacity, maxAffordable);
   const actualQuantity =
@@ -97,7 +243,18 @@ export function startTrip(
 
   const cost = actualQuantity * quote.buy;
   const gross = actualQuantity * quote.margin;
-  const net = afterFees(gross);
+  const commissionBonus = allowCommission
+    ? commissionBonusForOrder(
+        state.marketTip,
+        from,
+        to,
+        goodId,
+        state.simTimeMs,
+        actualQuantity,
+        gross,
+      )
+    : 0;
+  const net = afterFees(gross) + commissionBonus;
 
   state.cash -= cost;
   v.status = 'traveling';
@@ -105,20 +262,44 @@ export function startTrip(
   v.arrivingMs = 0;
   v.durationMs = routeDurationMs(state, from, to);
   v.cargoGoodId = goodId;
+  v.cargoKind = 'standard';
   v.cargoQuantity = actualQuantity;
   v.cargoUnitPrice = quote.buy;
   v.cargoCost = cost;
+  v.cargoCommissionBonus = commissionBonus;
   v.lockedProfit = net;
   v.route = { from, to, goodId, autoCruise: v.autopilot !== null };
 
+  if (commissionBonus > 0) {
+    state.marketTip = null;
+  }
+
   return {
     ok: true,
-    message: `装运${GOODS[goodId].name} × ${actualQuantity} 前往${CITIES[to].name}`,
+    message:
+      commissionBonus > 0
+        ? `已接急单！装运${GOODS[goodId].name} × ${actualQuantity} 前往${CITIES[to].name}（含委托补贴 +¥${commissionBonus.toLocaleString('zh-CN')}）`
+        : `装运${GOODS[goodId].name} × ${actualQuantity} 前往${CITIES[to].name}`,
   };
+}
+
+function bestStandardOfferForLeg(state: GameState, from: CityId, to: CityId, offline: boolean) {
+  let bestGood: GoodId = GOOD_IDS[0];
+  let bestOffer = order(state, { from, to, goodId: bestGood, autoCruise: true }, offline, false);
+  for (let i = 1; i < GOOD_IDS.length; i++) {
+    const gid = GOOD_IDS[i];
+    const cand = order(state, { from, to, goodId: gid, autoCruise: true }, offline, false);
+    if (cand.net > bestOffer.net || (cand.net === bestOffer.net && cand.netPerMin > bestOffer.netPerMin)) {
+      bestGood = gid;
+      bestOffer = cand;
+    }
+  }
+  return { goodId: bestGood, offer: bestOffer };
 }
 
 export function autopilotDepart(state: GameState, offline = false): void {
   const v = state.vehicle;
+  const f = state.factory;
   if (v.status !== 'docked' || v.autopilot === null) return;
 
   let to: CityId;
@@ -137,15 +318,20 @@ export function autopilotDepart(state: GameState, offline = false): void {
     plan.index = nextIndex;
     to = plan.cities[nextIndex];
   } else {
+    // L3 Smart Dispatch: congestion-first whole-bay steady patrol.
+    // Prioritizes the coolest non-backtracking corridor across all 4 hubs (keeping network saturation
+    // balanced without chasing short-term wave peaks, commissions, or hand-crafted optimal triangles).
     const candidates = CITY_IDS.filter((cityId) => cityId !== v.currentCity);
     let bestTarget = candidates[0];
     let bestScore = -Infinity;
     for (const candidate of candidates) {
-      const summary = quoteTrip(state, candidate, offline);
-      const score =
-        summary.best.netPerMin *
-        (summary.best.heat > 0.75 ? 0.6 : 1) *
-        (candidate === v.previousCity ? 0.92 : 1);
+      const catalog = bestStandardOfferForLeg(state, v.currentCity, candidate, true);
+      // Strongly prefer low heat & non-backtracking; use gentle cube-root of catalog yield
+      // so smart avoids terrible routes without collapsing into the single optimal 3-city triangle.
+      const coolness = Math.max(0.1, 1.05 - catalog.offer.heat);
+      const backtrackPenalty = candidate === v.previousCity ? 0.35 : 1;
+      const yieldWeight = Math.cbrt(Math.max(1, catalog.offer.netPerMin));
+      const score = coolness * backtrackPenalty * yieldWeight;
       if (score > bestScore) {
         bestScore = score;
         bestTarget = candidate;
@@ -154,11 +340,60 @@ export function autopilotDepart(state: GameState, offline = false): void {
     to = bestTarget;
   }
 
-  const summary = quoteTrip(state, to, offline);
-  if (summary.best.quantity > 0) {
-    startTrip(state, to, summary.best.goodId, summary.best.quantity, offline);
+  // L2 Custom Loop uniquely supports self-operated Battery Workshop logistics automation!
+  if (!offline && plan.mode === 'loop' && f.built && f.mode === 'self-operated') {
+    // 1. Outbound from workshop hub: pick up finished portable-power when ready
+    if (
+      canPickupFactoryFinished(state, v.currentCity, to) &&
+      f.finishedStock >= Math.min(PHASE_A.factoryUnits, vehicleSpec(state).capacity)
+    ) {
+      const summary = quoteTrip(state, to, offline, v.currentCity, false);
+      const fin = summary.goods.find((g) => g.cargoKind === 'factory-finished');
+      if (fin && fin.net >= summary.best.net * 0.9) {
+        const res = startTrip(state, to, FACTORY_FINISHED_GOOD, fin.quantity, offline, {
+          cargoKind: 'factory-finished',
+          allowCommission: false,
+        });
+        if (res.ok) return;
+      }
+    }
+
+    // 2. Inbound from Tidal Port to workshop hub: resupply raw reclaimed-cells while keeping reserve cash
+    if (
+      v.currentCity === GOODS[FACTORY_RAW_GOOD].origin &&
+      canSupplyFactoryRaw(state, to) &&
+      f.rawStock <= PHASE_A.factoryRawCap - PHASE_A.factorySelfUnits
+    ) {
+      const q = getRouteQuote(v.currentCity, to, FACTORY_RAW_GOOD, state.simTimeMs, 0, offline);
+      const spendable = Math.max(0, state.cash - PHASE_A.reserve);
+      const affordable = Math.floor(spendable / q.buy);
+      const space = PHASE_A.factoryRawCap - f.rawStock;
+      const qty = Math.min(vehicleSpec(state).capacity, space, affordable);
+      if (qty >= 4) {
+        const res = startTrip(state, to, FACTORY_RAW_GOOD, qty, offline, {
+          cargoKind: 'factory-raw',
+          allowCommission: false,
+        });
+        if (res.ok) return;
+      }
+    }
+  }
+
+  // Standard commercial freight dispatch (autopilot does not claim manual brokerage commissions).
+  // Smart dispatch selects cargo by steady catalog baseline rather than sniping live market waves.
+  const std = bestStandardOfferForLeg(
+    state,
+    v.currentCity,
+    to,
+    offline || plan.mode === 'smart',
+  );
+  if (std.offer.quantity > 0) {
+    startTrip(state, to, std.goodId, std.offer.quantity, offline, {
+      cargoKind: 'standard',
+      allowCommission: false,
+    });
   } else {
-    startTrip(state, to, null, 0, offline);
+    startTrip(state, to, null, 0, offline, { cargoKind: 'standard', allowCommission: false });
   }
 }
 
@@ -167,25 +402,104 @@ const settle = (net: number, offline: boolean) =>
 
 function deliver(state: GameState, offline: boolean) {
   const v = state.vehicle;
+  const f = state.factory;
   const { from, to } = v.route;
   const goodId = v.cargoGoodId;
+  const cargoKind = v.cargoKind;
 
   if (v.cargoQuantity > 0 && goodId !== null) {
-    const key = routeKey(from, to, goodId);
-    const net = settle(v.lockedProfit, offline);
-    state.cash += v.cargoCost + net;
-    state.lifetimeNet += net;
-    state.deliveries++;
-    v.deliveries++;
-    state.saturation[key] = Math.min(
-      1,
-      (state.saturation[key] ?? 0) + PHASE_A.saturationDecayPerDelivery,
-    );
-    v.lastDeliveryNet = net;
-    v.lastDeliveryCity = to;
-    v.lastDeliveryAtMs = state.simTimeMs;
-    if (!offline) {
-      log(state, 'delivery', `${GOODS[goodId].name} × ${v.cargoQuantity} 已送达${CITIES[to].name}`, net);
+    if (cargoKind === 'factory-raw' && f.built && to === FACTORY_CITY) {
+      const space = Math.max(0, PHASE_A.factoryRawCap - f.rawStock);
+      const toStore = Math.min(v.cargoQuantity, space);
+      const overflow = v.cargoQuantity - toStore;
+      const storeCost =
+        toStore === v.cargoQuantity
+          ? v.cargoCost
+          : Math.round((v.cargoCost * toStore) / v.cargoQuantity);
+      const overflowCost = v.cargoCost - storeCost;
+
+      f.rawStock += toStore;
+      f.rawCostBasis += storeCost;
+
+      let overflowNet = 0;
+      if (overflow > 0) {
+        const key = routeKey(from, to, goodId);
+        const heat = state.saturation[key] ?? 0;
+        const quote = getRouteQuote(from, to, goodId, state.simTimeMs, heat, offline);
+        overflowNet = settle(afterFees(overflow * quote.margin), offline);
+        state.cash += overflowCost + overflowNet;
+        state.lifetimeNet += overflowNet;
+        state.saturation[key] = Math.min(1, heat + PHASE_A.saturationDecayPerDelivery * 0.5);
+      }
+
+      state.deliveries++;
+      v.deliveries++;
+      v.lastDeliveryNet = overflowNet;
+      v.lastDeliveryCity = to;
+      v.lastDeliveryAtMs = state.simTimeMs;
+      if (!offline) {
+        log(
+          state,
+          'factory',
+          overflow > 0
+            ? `工坊入库回收电芯 × ${toStore}（余 ${overflow} 件市价售出）`
+            : `工坊入库回收电芯 × ${toStore}（原料仓 ${f.rawStock}/${PHASE_A.factoryRawCap}）`,
+          overflowNet > 0 ? overflowNet : undefined,
+        );
+      }
+    } else if (cargoKind === 'factory-finished') {
+      const key = routeKey(from, to, goodId);
+      const net = settle(v.lockedProfit, offline);
+      state.cash += v.cargoCost + net;
+      state.lifetimeNet += net;
+      f.lifetimeNet += net;
+      state.deliveries++;
+      v.deliveries++;
+      state.saturation[key] = Math.min(
+        1,
+        (state.saturation[key] ?? 0) + PHASE_A.saturationDecayPerDelivery * 0.65,
+      );
+      v.lastDeliveryNet = net;
+      v.lastDeliveryCity = to;
+      v.lastDeliveryAtMs = state.simTimeMs;
+      if (!offline) {
+        const commText =
+          v.cargoCommissionBonus > 0
+            ? `（含委托 +¥${v.cargoCommissionBonus.toLocaleString('zh-CN')}）`
+            : '';
+        log(
+          state,
+          'factory',
+          `工坊直供便携电源 × ${v.cargoQuantity} 售予${CITIES[to].name}${commText}`,
+          net,
+        );
+      }
+    } else {
+      const key = routeKey(from, to, goodId);
+      const net = settle(v.lockedProfit, offline);
+      state.cash += v.cargoCost + net;
+      state.lifetimeNet += net;
+      state.deliveries++;
+      v.deliveries++;
+      state.saturation[key] = Math.min(
+        1,
+        (state.saturation[key] ?? 0) + PHASE_A.saturationDecayPerDelivery,
+      );
+      v.lastDeliveryNet = net;
+      v.lastDeliveryCity = to;
+      v.lastDeliveryAtMs = state.simTimeMs;
+      if (!offline) {
+        const commText =
+          v.cargoCommissionBonus > 0
+            ? `【急单补贴 +¥${v.cargoCommissionBonus.toLocaleString('zh-CN')}】`
+            : '';
+        log(
+          state,
+          v.cargoCommissionBonus > 0 ? 'event' : 'delivery',
+          `${commText}${GOODS[goodId].name} × ${v.cargoQuantity} 已送达${CITIES[to].name}`,
+          net,
+        );
+      }
     }
   } else {
     v.lastDeliveryNet = 0;
@@ -199,9 +513,11 @@ function deliver(state: GameState, offline: boolean) {
   v.previousCity = from;
   v.currentCity = to;
   v.cargoGoodId = null;
+  v.cargoKind = 'standard';
   v.cargoQuantity = 0;
   v.cargoUnitPrice = 0;
   v.cargoCost = 0;
+  v.cargoCommissionBonus = 0;
   v.lockedProfit = 0;
   v.progressMs = 0;
 
@@ -210,7 +526,11 @@ function deliver(state: GameState, offline: boolean) {
     v.pendingTier = null;
     const spec = vehicleSpec(state);
     if (!offline) {
-      log(state, 'system', `新车交接：${spec.name}已在${CITIES[to].name}交付运营（载重 ${spec.capacity} 件）`);
+      log(
+        state,
+        'system',
+        `新车交接：${spec.name}已在${CITIES[to].name}交付运营（载重 ${spec.capacity} 件）`,
+      );
     }
   }
 
@@ -226,27 +546,149 @@ function deliver(state: GameState, offline: boolean) {
 }
 
 function manufacture(state: GameState, offline: boolean) {
-  const batch = batchQuote(state.simTimeMs, offline);
+  const f = state.factory;
+
+  // Offline always settles using steady managed industrial baseline (75%) without disturbing stock
+  if (offline) {
+    const batch = batchQuote(state.simTimeMs, true);
+    if (state.cash < batch.input) return;
+    const net = settle(batch.net, true);
+    f.progressMs = 0;
+    f.batches++;
+    f.lifetimeNet += net;
+    state.cash += net;
+    state.lifetimeNet += net;
+    return;
+  }
+
+  if (f.mode === 'self-operated') {
+    if (f.rawStock > 0 && f.finishedStock < PHASE_A.factoryFinishedCap) {
+      const units = Math.min(
+        PHASE_A.factorySelfUnits,
+        f.rawStock,
+        PHASE_A.factoryFinishedCap - f.finishedStock,
+      );
+      const movedCost =
+        units >= f.rawStock ? f.rawCostBasis : Math.round((f.rawCostBasis * units) / f.rawStock);
+      f.rawStock -= units;
+      f.rawCostBasis -= movedCost;
+      f.finishedStock += units;
+      f.finishedCostBasis += movedCost;
+      f.progressMs = 0;
+      f.batches++;
+      f.selfBatches++;
+      log(
+        state,
+        'factory',
+        `工坊自产便携电源 × ${units} 入成品仓（待提货 ${f.finishedStock}/${PHASE_A.factoryFinishedCap}）`,
+      );
+      return;
+    }
+
+    // Idle safety fallback: never freezes at ¥0/min when player gets busy in self-operated mode
+    const batch = batchQuote(state.simTimeMs, false);
+    if (state.cash < batch.input) return;
+    const net = Math.floor(batch.net * PHASE_A.factorySelfFallbackRate);
+    f.progressMs = 0;
+    f.batches++;
+    f.lifetimeNet += net;
+    state.cash += net;
+    state.lifetimeNet += net;
+    log(
+      state,
+      'factory',
+      f.rawStock === 0
+        ? '工坊自供原料暂缺，已按托管保底出货'
+        : '工坊成品仓已满，超额按托管保底出货',
+      net,
+    );
+    return;
+  }
+
+  // Managed mode: seamlessly liquidate any leftover self-supplied stock losslessly before normal batches
+  if (f.finishedStock > 0) {
+    const units = Math.min(PHASE_A.factoryUnits, f.finishedStock);
+    const movedCost =
+      units >= f.finishedStock
+        ? f.finishedCostBasis
+        : Math.round((f.finishedCostBasis * units) / f.finishedStock);
+    const unitWholesale = Math.round(
+      GOODS[FACTORY_FINISHED_GOOD].basePrice * marketFactor(FACTORY_FINISHED_GOOD, state.simTimeMs),
+    );
+    const gross = Math.max(
+      units,
+      units * unitWholesale - movedCost - units * PHASE_A.factoryAssemblyFeePerUnit,
+    );
+    const net = afterFees(gross);
+    f.finishedStock -= units;
+    f.finishedCostBasis -= movedCost;
+    f.progressMs = 0;
+    f.batches++;
+    f.lifetimeNet += net;
+    state.cash += movedCost + net;
+    state.lifetimeNet += net;
+    log(state, 'factory', `工坊托管代销成品电源 × ${units}`, net);
+    return;
+  }
+
+  if (f.rawStock > 0) {
+    const units = Math.min(PHASE_A.factoryUnits, f.rawStock);
+    const movedCost =
+      units >= f.rawStock ? f.rawCostBasis : Math.round((f.rawCostBasis * units) / f.rawStock);
+    const unitWholesale = Math.round(
+      GOODS[FACTORY_FINISHED_GOOD].basePrice * marketFactor(FACTORY_FINISHED_GOOD, state.simTimeMs),
+    );
+    const gross = Math.max(
+      units,
+      units * unitWholesale - movedCost - units * PHASE_A.factoryAssemblyFeePerUnit,
+    );
+    const net = afterFees(gross);
+    f.rawStock -= units;
+    f.rawCostBasis -= movedCost;
+    f.progressMs = 0;
+    f.batches++;
+    f.lifetimeNet += net;
+    state.cash += movedCost + net;
+    state.lifetimeNet += net;
+    log(state, 'factory', `工坊托管消耗库存电芯出货 × ${units}`, net);
+    return;
+  }
+
+  const batch = batchQuote(state.simTimeMs, false);
   if (state.cash < batch.input) return;
-  const net = settle(batch.net, offline);
-  state.factory.progressMs = 0;
-  state.factory.batches++;
-  state.factory.lifetimeNet += net;
+  const net = batch.net;
+  f.progressMs = 0;
+  f.batches++;
+  f.lifetimeNet += net;
   state.cash += net;
   state.lifetimeNet += net;
-  if (!offline) log(state, 'factory', `工坊售出便携电源 × ${PHASE_A.factoryUnits}`, net);
+  log(state, 'factory', `工坊托管出货便携电源 × ${PHASE_A.factoryUnits}`, net);
 }
 
 function newTip(state: GameState) {
+  // Never overwrite an active commission the player has explicitly accepted
+  if (state.marketTip && state.marketTip.accepted && state.marketTip.expiresAtMs > state.simTimeMs) {
+    return;
+  }
   const slot = Math.floor(state.simTimeMs / PHASE_A.eventIntervalMs);
   const goodId: GoodId = GOOD_IDS[slot % GOOD_IDS.length];
   const good = GOODS[goodId];
+  const from = good.origin;
+  const to = good.destinations[Math.floor(slot / GOOD_IDS.length) % good.destinations.length];
+  const bonusRate = PHASE_A.commissionBonusRate;
+  const flatBonus = Math.round(vehicleSpec(state).capacity * PHASE_A.commissionFlatPerCap);
+  const pctLabel = Math.round(bonusRate * 100);
   state.marketTip = {
     id: state.nextId++,
     goodId,
-    title: `${CITIES[good.destinations[0]].name}求购${good.name}`,
-    detail: `货郎捎了张订单：${CITIES[good.origin].name}现货可提。`,
+    from,
+    to,
+    bonusRate,
+    flatBonus,
+    title: `急单：${CITIES[from].name}→${CITIES[to].name} ${good.name} (+${pctLabel}%+¥${flatBonus})`,
+    detail: `${CITIES[to].name}加急委托：从${CITIES[from].name}运送${good.name}，享价差 +${pctLabel}% 且另补 ¥${flatBonus} 准点奖（忽略无惩罚）。`,
     expiresAtMs: state.simTimeMs + PHASE_A.eventLifetimeMs,
+    accepted: false,
   };
 }
 

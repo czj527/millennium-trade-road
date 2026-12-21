@@ -261,8 +261,8 @@ export function blendAmbience(a: AmbienceProfile, b: AmbienceProfile, t: number)
 export function spriteAmbienceTint(profile: AmbienceProfile): { tintColor?: string; tintAlpha: number } {
   if (profile.neonAlpha > 0.12) {
     return {
-      tintColor: '#162546',
-      tintAlpha: Math.min(0.54, 0.14 + profile.neonAlpha * 0.4),
+      tintColor: '#1B2D52',
+      tintAlpha: Math.min(0.36, 0.12 + profile.neonAlpha * 0.24),
     };
   }
   if (profile.lampAlpha > 0.08) {

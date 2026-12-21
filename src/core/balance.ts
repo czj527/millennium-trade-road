@@ -66,8 +66,8 @@ export const CITIES: Record<CityId, CityDefinition> = {
     tag: '深水码头',
     coords: { x: 56, y: 74 },
     sceneVariant: 1,
-    supplyFactor: 0.92,
-    demandFactor: 1.22,
+    supplyFactor: 0.88,
+    demandFactor: 1.18,
   },
   glass: {
     id: 'glass',
@@ -76,7 +76,7 @@ export const CITIES: Record<CityId, CityDefinition> = {
     tag: '科技新区',
     coords: { x: 84, y: 38 },
     sceneVariant: 1,
-    supplyFactor: 1.03,
+    supplyFactor: 0.98,
     demandFactor: 1.42,
   },
   night: {
@@ -86,8 +86,8 @@ export const CITIES: Record<CityId, CityDefinition> = {
     tag: '夜宵潮玩',
     coords: { x: 40, y: 34 },
     sceneVariant: 0,
-    supplyFactor: 0.94,
-    demandFactor: 1.32,
+    supplyFactor: 1.02,
+    demandFactor: 1.38,
   },
 };
 
@@ -196,33 +196,49 @@ export interface VehicleDefinition {
 
 export const VEHICLES: readonly VehicleDefinition[] = [
   { id: 'trike', name: '电三轮', capacity: 10, cycleMs: 42_000, price: 0 },
-  { id: 'microvan', name: '微面', capacity: 16, cycleMs: 36_000, price: 6_200 },
-  { id: 'box-truck', name: '厢式货车', capacity: 26, cycleMs: 32_000, price: 32_800 },
+  { id: 'microvan', name: '微面', capacity: 16, cycleMs: 36_000, price: 9_600 },
+  { id: 'box-truck', name: '厢式货车', capacity: 26, cycleMs: 32_000, price: 46_000 },
 ];
+
+export const FACTORY_CITY: CityId = 'alley';
+export const FACTORY_RAW_GOOD: GoodId = 'reclaimed-cells';
+export const FACTORY_FINISHED_GOOD: GoodId = 'portable-power';
 
 export const PHASE_A = {
   initialCash: 3_200,
-  factoryCost: 8_000,
+  factoryCost: 24_000,
   factoryCycleMs: 60_000,
-  factoryInputCost: 190,
-  reserve: 400,
+  factoryInputCost: 196,
+  factoryAssemblyFeePerUnit: 32,
+  factoryRawCap: 32,
+  factoryFinishedCap: 32,
   factoryUnits: 6,
+  factorySelfUnits: 8,
+  factorySelfFallbackRate: 0.75,
+  reserve: 400,
   operatingCostRate: 0.08,
   saturationFloor: 0.62,
-  saturationDecayPerDelivery: 0.085,
-  saturationRecoveryPerMinute: 0.012,
+  saturationDecayPerDelivery: 0.16,
+  saturationRecoveryPerMinute: 0.062,
   offlineEfficiency: 0.75,
   maxOfflineMs: 12 * 60 * 60 * 1_000,
-  marketWaveAmplitude: 0.055,
+  marketWaveAmplitude: 0.12,
   marketWavePeriodMs: 180_000,
   marketTickMs: 12_000,
-  eventIntervalMs: 120_000,
-  eventLifetimeMs: 45_000,
-  shuttleUnlockDeliveries: 5,
-  shuttleUnlockNet: 1_200,
+  eventIntervalMs: 95_000,
+  eventLifetimeMs: 60_000,
+  eventAcceptedLifetimeMs: 150_000,
+  commissionBonusRate: 0.34,
+  commissionFlatPerCap: 22,
+  shuttleUnlockDeliveries: 4,
+  shuttleUnlockNet: 1_800,
   shuttleCost: 600,
-  loopUnlockNet: 4_800,
-  loopCost: 2_000,
+  loopUnlockNet: 18_000,
+  loopUnlockDeliveriesWithVan: 30,
+  loopCost: 4_200,
+  smartUnlockNet: 92_000,
+  smartUnlockNetWithFactory: 76_000,
+  smartCost: 12_000,
   arrivingDurationMs: 1_600,
 } as const;
 

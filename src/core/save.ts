@@ -1,4 +1,4 @@
-import { CITY_IDS, GOOD_IDS, PHASE_A, VEHICLES, type CityId, type GoodId } from './balance';
+import { CITY_IDS, GOOD_IDS, GOODS, PHASE_A, VEHICLES, type CityId, type GoodId } from './balance';
 import { validAutopilot, validRoute } from './commands';
 import { routeDurationMs } from './economy';
 import { applyOfflineCatchUp, log } from './simulation';
@@ -48,14 +48,24 @@ const validSaturation = (sat: unknown): sat is GameState['saturation'] =>
   !Array.isArray(sat) &&
   Object.values(sat).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1);
 
-const validMarketTip = (tip: unknown): tip is GameState['marketTip'] =>
-  !tip ||
-  (typeof tip === 'object' &&
-    GOOD_IDS.includes((tip as NonNullable<GameState['marketTip']>).goodId) &&
-    natural((tip as NonNullable<GameState['marketTip']>).expiresAtMs) &&
-    natural((tip as NonNullable<GameState['marketTip']>).id) &&
-    typeof (tip as NonNullable<GameState['marketTip']>).title === 'string' &&
-    typeof (tip as NonNullable<GameState['marketTip']>).detail === 'string');
+const validMarketTip = (tip: unknown): tip is GameState['marketTip'] => {
+  if (!tip) return true;
+  if (typeof tip !== 'object') return false;
+  const t = tip as Partial<NonNullable<GameState['marketTip']>>;
+  return (
+    !!t.goodId &&
+    GOOD_IDS.includes(t.goodId) &&
+    natural(t.expiresAtMs) &&
+    natural(t.id) &&
+    typeof t.title === 'string' &&
+    typeof t.detail === 'string' &&
+    (t.from === undefined || CITY_IDS.includes(t.from)) &&
+    (t.to === undefined || CITY_IDS.includes(t.to)) &&
+    (t.bonusRate === undefined || (typeof t.bonusRate === 'number' && t.bonusRate >= 0 && t.bonusRate <= 2)) &&
+    (t.flatBonus === undefined || natural(t.flatBonus)) &&
+    (t.accepted === undefined || typeof t.accepted === 'boolean')
+  );
+};
 
 interface LegacyV1State {
   schemaVersion: 1;
@@ -64,7 +74,12 @@ interface LegacyV1State {
   simTimeMs: number;
   lastTickAt: number;
   deliveries: number;
-  factory: GameState['factory'];
+  factory: {
+    built: boolean;
+    progressMs: number;
+    batches: number;
+    lifetimeNet: number;
+  };
   vehicle: {
     id: string;
     tier: VehicleTier;
@@ -83,6 +98,23 @@ interface LegacyV1State {
   marketTip: GameState['marketTip'];
   feed: GameState['feed'];
   nextId: number;
+}
+
+function normalizeMarketTip(tip: GameState['marketTip']): GameState['marketTip'] {
+  if (!tip) return null;
+  const good = GOODS[tip.goodId];
+  return {
+    id: tip.id,
+    goodId: tip.goodId,
+    from: tip.from && CITY_IDS.includes(tip.from) ? tip.from : good.origin,
+    to: tip.to && CITY_IDS.includes(tip.to) ? tip.to : good.destinations[0],
+    bonusRate: typeof tip.bonusRate === 'number' ? tip.bonusRate : PHASE_A.commissionBonusRate,
+    flatBonus: typeof tip.flatBonus === 'number' ? tip.flatBonus : 180,
+    title: tip.title,
+    detail: tip.detail,
+    expiresAtMs: tip.expiresAtMs,
+    accepted: Boolean(tip.accepted),
+  };
 }
 
 function isLegacyV1State(value: unknown): value is LegacyV1State {
@@ -149,8 +181,24 @@ function migrateLegacyV1(legacy: LegacyV1State): GameState {
       loopUnlocked:
         legacy.vehicle.tier !== 'trike' || legacy.lifetimeNet >= PHASE_A.loopUnlockNet,
       loopPurchased: false,
+      smartUnlocked:
+        (legacy.factory.built && legacy.lifetimeNet >= PHASE_A.smartUnlockNetWithFactory) ||
+        legacy.vehicle.tier === 'box-truck' ||
+        legacy.lifetimeNet >= PHASE_A.smartUnlockNet,
+      smartPurchased: false,
     },
-    factory: { ...legacy.factory },
+    factory: {
+      built: legacy.factory.built,
+      mode: 'managed',
+      progressMs: legacy.factory.progressMs,
+      batches: legacy.factory.batches,
+      selfBatches: 0,
+      lifetimeNet: legacy.factory.lifetimeNet,
+      rawStock: 0,
+      rawCostBasis: 0,
+      finishedStock: 0,
+      finishedCostBasis: 0,
+    },
     vehicle: {
       id: typeof legacy.vehicle.id === 'string' && legacy.vehicle.id ? legacy.vehicle.id : 'night-runner-01',
       tier: legacy.vehicle.tier,
@@ -164,9 +212,11 @@ function migrateLegacyV1(legacy: LegacyV1State): GameState {
       durationMs: routeDurationMs(legacy.vehicle.tier, 'alley', to),
       arrivingMs: 0,
       cargoGoodId: null,
+      cargoKind: 'standard',
       cargoQuantity: 0,
       cargoCost: 0,
       cargoUnitPrice: 0,
+      cargoCommissionBonus: 0,
       lockedProfit: 0,
       lastDeliveryNet: 0,
       lastDeliveryCity: null,
@@ -174,7 +224,7 @@ function migrateLegacyV1(legacy: LegacyV1State): GameState {
       deliveries: legacy.vehicle.deliveries,
     },
     saturation: { ...legacy.saturation },
-    marketTip: legacy.marketTip ? { ...legacy.marketTip } : null,
+    marketTip: normalizeMarketTip(legacy.marketTip),
     feed: legacy.feed.map((entry) => ({ ...entry })),
     nextId: legacy.nextId,
   };
@@ -217,11 +267,22 @@ export function isGameState(value: unknown): value is GameState {
     typeof p.shuttleUnlocked === 'boolean' &&
     typeof p.shuttlePurchased === 'boolean' &&
     typeof p.loopUnlocked === 'boolean' &&
-    typeof p.loopPurchased === 'boolean';
+    typeof p.loopPurchased === 'boolean' &&
+    (p.smartUnlocked === undefined || typeof p.smartUnlocked === 'boolean') &&
+    (p.smartPurchased === undefined || typeof p.smartPurchased === 'boolean');
 
   if (!progressionValid) return false;
 
-  const factoryValid = typeof f.built === 'boolean' && f.progressMs <= PHASE_A.factoryCycleMs;
+  const factoryValid =
+    typeof f.built === 'boolean' &&
+    f.progressMs <= PHASE_A.factoryCycleMs &&
+    (f.mode === undefined || f.mode === 'managed' || f.mode === 'self-operated') &&
+    (f.rawStock === undefined || (natural(f.rawStock) && f.rawStock <= PHASE_A.factoryRawCap)) &&
+    (f.rawCostBasis === undefined || natural(f.rawCostBasis)) &&
+    (f.finishedStock === undefined ||
+      (natural(f.finishedStock) && f.finishedStock <= PHASE_A.factoryFinishedCap)) &&
+    (f.finishedCostBasis === undefined || natural(f.finishedCostBasis)) &&
+    (f.selfBatches === undefined || natural(f.selfBatches));
   if (!factoryValid) return false;
 
   const statusValid = v.status === 'docked' || v.status === 'traveling' || v.status === 'arriving';
@@ -230,8 +291,20 @@ export function isGameState(value: unknown): value is GameState {
     (v.previousCity === null || CITY_IDS.includes(v.previousCity)) &&
     (v.lastDeliveryCity === null || CITY_IDS.includes(v.lastDeliveryCity));
 
+  const cargoKind = v.cargoKind ?? 'standard';
+  const cargoKindValid =
+    cargoKind === 'standard' || cargoKind === 'factory-raw' || cargoKind === 'factory-finished';
+  const commValid = v.cargoCommissionBonus === undefined || natural(v.cargoCommissionBonus);
+
+  const cargoCostMatches =
+    cargoKind === 'factory-finished'
+      ? v.cargoCost >= 0
+      : v.cargoCost === v.cargoQuantity * v.cargoUnitPrice;
+
   const cargoValid =
-    v.cargoCost === v.cargoQuantity * v.cargoUnitPrice &&
+    cargoKindValid &&
+    commValid &&
+    cargoCostMatches &&
     ((v.cargoGoodId === null && v.cargoQuantity === 0 && v.cargoCost === 0 && v.lockedProfit === 0) ||
       (v.cargoGoodId !== null && GOOD_IDS.includes(v.cargoGoodId) && v.cargoQuantity > 0));
 
@@ -281,15 +354,40 @@ export function isGameState(value: unknown): value is GameState {
   );
 }
 
+function hydrateV2Defaults(state: GameState): void {
+  if (state.vehicle.pendingTier === undefined) state.vehicle.pendingTier = null;
+  if (state.vehicle.cargoKind === undefined) state.vehicle.cargoKind = 'standard';
+  if (state.vehicle.cargoCommissionBonus === undefined) state.vehicle.cargoCommissionBonus = 0;
+
+  if (state.factory.mode === undefined) state.factory.mode = 'managed';
+  if (state.factory.selfBatches === undefined) state.factory.selfBatches = 0;
+  if (state.factory.rawStock === undefined) state.factory.rawStock = 0;
+  if (state.factory.rawCostBasis === undefined) state.factory.rawCostBasis = 0;
+  if (state.factory.finishedStock === undefined) state.factory.finishedStock = 0;
+  if (state.factory.finishedCostBasis === undefined) state.factory.finishedCostBasis = 0;
+
+  if (state.progression.smartUnlocked === undefined) {
+    state.progression.smartUnlocked =
+      state.vehicle.autopilot?.mode === 'smart' ||
+      (state.factory.built && state.lifetimeNet >= PHASE_A.smartUnlockNetWithFactory) ||
+      state.vehicle.tier === 'box-truck' ||
+      state.lifetimeNet >= PHASE_A.smartUnlockNet;
+  }
+  if (state.progression.smartPurchased === undefined) {
+    state.progression.smartPurchased =
+      state.progression.loopPurchased && state.vehicle.autopilot?.mode === 'smart';
+  }
+
+  state.marketTip = normalizeMarketTip(state.marketTip);
+}
+
 export function loadGame(storage: StorageLike, now = Date.now()): LoadedGame {
   try {
     const raw = storage.getItem(SAVE_KEY);
     if (raw) {
       const value: unknown = JSON.parse(raw);
       if (!isGameState(value)) throw new Error('Invalid save');
-      if (value.vehicle.pendingTier === undefined) {
-        value.vehicle.pendingTier = null;
-      }
+      hydrateV2Defaults(value);
       const receipt = applyOfflineCatchUp(value, now);
       if (receipt.appliedMs) saveGame(storage, value);
       return { state: value, receipt: receipt.appliedMs ? receipt : null, recovered: false };
@@ -329,5 +427,26 @@ export function backupAndClearSave(storage: StorageLike, state: GameState, now =
     return true;
   } catch {
     return false;
+  }
+}
+
+export function importSaveJson(
+  storage: StorageLike,
+  currentState: GameState,
+  rawJson: string,
+  now = Date.now(),
+): { ok: boolean; message: string } {
+  try {
+    const parsed: unknown = JSON.parse(rawJson.trim());
+    if (!isGameState(parsed)) {
+      return { ok: false, message: '存档 JSON 格式无效或未通过 Schema v2 校验' };
+    }
+    hydrateV2Defaults(parsed);
+    parsed.lastTickAt = now;
+    storage.setItem(BACKUP_SAVE_KEY, JSON.stringify({ backedUpAt: now, state: currentState }));
+    storage.setItem(SAVE_KEY, JSON.stringify(parsed));
+    return { ok: true, message: '存档校验通过，已自动备份当前进度并导入' };
+  } catch {
+    return { ok: false, message: '无法解析 JSON，请检查粘贴内容是否完整' };
   }
 }

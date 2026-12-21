@@ -1,6 +1,7 @@
 import {
   CITIES,
   CITY_IDS,
+  FACTORY_CITY,
   GOODS,
   GOOD_IDS,
   PHASE_A,
@@ -8,7 +9,16 @@ import {
   type CityId,
 } from '../core/balance';
 import { shortfall } from '../core/commands';
-import { batchQuote, getRouteQuote, msUntilNextMarketTick, routeKey } from '../core/economy';
+import {
+  batchQuote,
+  commissionMatches,
+  factoryFinishedUnitPrice,
+  getRouteQuote,
+  heatExplain,
+  msUntilNextMarketTick,
+  quoteFactoryFinished,
+  routeKey,
+} from '../core/economy';
 import type { DesktopSnapshot } from '../desktop/tauriBridge';
 import type { Command, GameState } from '../core/types';
 import { paintGoodIcons } from '../render/emblems';
@@ -35,6 +45,7 @@ export interface DrawerThemeCallbacks {
   getMuted: () => boolean;
   toggleMuted: () => void;
   onRequestResetSave: () => void;
+  onRequestImportSave: () => void;
   onDrawerStateChange?: (openTab: DrawerTab | null) => void;
   desktop?: {
     getSnapshot: () => DesktopSnapshot | null;
@@ -111,9 +122,15 @@ export function createDrawerController(
           .map(({ to, heat, q }) => {
             const isBest = q.margin === maxMargin;
             const isDemand = g.destinations.includes(to);
+            const isComm = commissionMatches(state.marketTip, fromCity, to, gid, state.simTimeMs);
+            const hex = heatExplain(heat);
             const cls = isBest ? 'price-best' : isDemand ? 'price-high' : '';
-            const heatTag = heat >= 0.05 ? ` · 热${Math.round(heat * 100)}%` : '';
-            return `<td class="${cls}">${money(q.sell)}<span class="market-margin-sub">(+${money(q.margin)}${heatTag})</span></td>`;
+            const heatTag = hex.heatPct >= 5 ? ` · 热${hex.heatPct}%(留${hex.retentionPct}%)` : '';
+            const coolTip =
+              hex.cooldownSec > 0
+                ? `热度 ${hex.heatPct}%，保留 ${hex.retentionPct}% 价差，约 ${Math.ceil(hex.cooldownSec / 60)} 分钟回冷`
+                : '低热顺畅，保留 100% 价差';
+            return `<td class="${cls}" title="${coolTip}">${money(q.sell)}${isComm ? ' <b class="market-comm-mark">急</b>' : ''}<span class="market-margin-sub">(+${money(q.margin)}${heatTag})</span></td>`;
           })
           .join('');
 
@@ -183,28 +200,64 @@ export function createDrawerController(
       const b = batchQuote(state.simTimeMs);
       const gap = shortfall(state, PHASE_A.factoryCost);
       const pct = Math.round((f.progressMs / PHASE_A.factoryCycleMs) * 100);
+      const rawPct = Math.round((f.rawStock / PHASE_A.factoryRawCap) * 100);
+      const finPct = Math.round((f.finishedStock / PHASE_A.factoryFinishedCap) * 100);
+      const glassRetailUnit = factoryFinishedUnitPrice('glass', state.simTimeMs, 0, false);
+      const finPreview = quoteFactoryFinished(state, 'glass', false, false);
 
       body.innerHTML = `
         <div class="ledger-stats">
           <div class="stat-card"><small>建造成本</small><strong>${money(PHASE_A.factoryCost)}</strong></div>
-          <div class="stat-card"><small>每批净利（60s）</small><strong style="color:var(--profit)">+${money(b.net)}</strong></div>
+          <div class="stat-card"><small>托管单批（60s）</small><strong style="color:var(--profit)">+${money(b.net)}</strong></div>
           <div class="stat-card"><small>工坊累计净利</small><strong>${money(f.lifetimeNet)}</strong></div>
         </div>
         <div class="auto-box ${f.built ? 'is-active' : ''}">
           <div class="sec-head">
-            <strong>${f.built ? `运转中 · 已出货 ${f.batches} 批` : '尚未建造便携电源工坊'}</strong>
-            <span>${f.built ? `${pct}% · 剩 ${timer(PHASE_A.factoryCycleMs - f.progressMs)}` : '稳定离线产线'}</span>
+            <strong>${f.built ? `${f.mode === 'self-operated' ? '自营供应链模式' : '托管采购模式'} · 已出货 ${f.batches} 批` : `尚未建造便携电源工坊（${CITIES[FACTORY_CITY].name}西侧工业地块）`}</strong>
+            <span>${f.built ? `${pct}% · 剩 ${timer(PHASE_A.factoryCycleMs - f.progressMs)}` : '托管保底 / 自营高溢价'}</span>
           </div>
           ${f.built ? `<div class="transit-bar"><span style="width:${pct}%"></span></div>` : ''}
-          <span class="auto-hint">
-            工坊建成后不仅出现在路途旁，还会在上方海湾地图西侧工业地块实体落成（离线最多补算 12 小时，按 75% 稳健产线结算）。
-          </span>
           ${
-            !f.built
-              ? `<button type="button" class="btn-primary pixel-cut" id="buildFactoryBtn" ${gap ? 'disabled' : ''}>
-                   <span>${gap ? `建造还差 ${money(gap)}（含留存周转金）` : `立即建造便携电源工坊（${money(PHASE_A.factoryCost)}）`}</span>
-                 </button>`
-              : ''
+            f.built
+              ? `
+                <div class="factory-mode-grid" role="group" aria-label="工坊运营模式切换">
+                  <button type="button" class="factory-mode-card ${f.mode === 'managed' ? 'is-selected' : ''}" data-factory-mode="managed" aria-pressed="${f.mode === 'managed'}">
+                    <strong>托管采购（省心保底）</strong>
+                    <span>每 60s 自动采购并批发出货 6 件，净赚约 +${money(b.net)}/批，无需车队维护。</span>
+                  </button>
+                  <button type="button" class="factory-mode-card ${f.mode === 'self-operated' ? 'is-selected' : ''}" data-factory-mode="self-operated" aria-pressed="${f.mode === 'self-operated'}">
+                    <strong>自营供应链（高溢价）</strong>
+                    <span>每 60s 加工 8 件！潮汐港运「回收电芯」入巷口库 → 成品直发玻璃湾（单价 ${money(glassRetailUnit)}），缺料自动保底。</span>
+                  </button>
+                </div>
+                <div class="factory-stock-grid">
+                  <div class="stock-meter">
+                    <div class="sec-head">
+                      <strong>原料仓 · 回收电芯</strong>
+                      <span>${f.rawStock} / ${PHASE_A.factoryRawCap} 件（成本 ${money(f.rawCostBasis)}）</span>
+                    </div>
+                    <div class="auto-progress"><span style="width:${rawPct}%"></span></div>
+                  </div>
+                  <div class="stock-meter">
+                    <div class="sec-head">
+                      <strong>成品仓 · 便携电源</strong>
+                      <span>${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 件${finPreview ? ` · 直发玻璃湾预计 +${money(finPreview.net)}` : ''}</span>
+                    </div>
+                    <div class="auto-progress"><span style="width:${finPct}%"></span></div>
+                  </div>
+                </div>
+                <span class="auto-hint">
+                  供应链闭环：<b>潮汐港采购回收电芯 → 运回${CITIES[FACTORY_CITY].name}入原料仓 → 工坊加工 → 零现金提货直发玻璃湾</b>。开通 L2 多城环线后，规划「潮汐港 → ${CITIES[FACTORY_CITY].name} → 玻璃湾」即可全自动运转！（离线固定按 75% 托管基线补算，不损耗库存）
+                </span>
+              `
+              : `
+                <span class="auto-hint">
+                  工坊落成于<b>${CITIES[FACTORY_CITY].name}西侧工业地块</b>，建成后可在海湾地图与实景路途直接看见。支持「托管保底」与「自营原料/成品联运」双模式自由切换。
+                </span>
+                <button type="button" class="btn-primary pixel-cut" id="buildFactoryBtn" ${gap ? 'disabled' : ''}>
+                  <span>${gap ? `建造还差 ${money(gap)}（含留存周转金）` : `立即建造便携电源工坊（${money(PHASE_A.factoryCost)}）`}</span>
+                </button>
+              `
           }
         </div>
       `;
@@ -214,6 +267,12 @@ export function createDrawerController(
           if (act({ type: 'build-factory' })) renderBody();
         };
       }
+      body.querySelectorAll<HTMLButtonElement>('[data-factory-mode]').forEach((modeBtn) => {
+        modeBtn.onclick = () => {
+          const mode = modeBtn.dataset.factoryMode as 'managed' | 'self-operated';
+          if (act({ type: 'set-factory-mode', mode })) renderBody();
+        };
+      });
       return;
     }
 
@@ -353,6 +412,7 @@ export function createDrawerController(
         </div>
         <div class="btn-row">
           <button type="button" class="btn-secondary" id="exportSaveBtn">复制存档 JSON</button>
+          <button type="button" class="btn-secondary" id="importSaveBtn">导入存档 JSON…</button>
           <button type="button" class="btn-secondary" id="resetSaveBtn">重置全新开局…</button>
         </div>
       </div>
@@ -454,6 +514,13 @@ export function createDrawerController(
           msg.textContent = '剪贴板不可用，请从开发者工具读取 localStorage';
           msg.hidden = false;
         }
+      };
+    }
+
+    const importBtn = body.querySelector<HTMLButtonElement>('#importSaveBtn');
+    if (importBtn) {
+      importBtn.onclick = () => {
+        theme.onRequestImportSave();
       };
     }
 

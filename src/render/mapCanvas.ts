@@ -11,7 +11,18 @@ import {
   type AmbienceId,
   type AmbienceProfile,
 } from './lighting';
+import {
+  FACTORY_PLOT_LP,
+  bakeDistrictSurroundings,
+  drawCityNightAccents,
+  drawPlayerMapAssets,
+  isReservedDistrictFootprint,
+  type MapMilestoneFx,
+  type MapMilestoneKind,
+} from './mapDistricts';
 import { brush, dice, disk, type Ctx } from './sky';
+
+export type { MapMilestoneKind } from './mapDistricts';
 
 export const MAP_W = 640;
 export const MAP_H = 360;
@@ -75,11 +86,13 @@ export function routeCurveTangent(from: CityId, to: CityId, t: number): MapPoint
 
 export type MapHit =
   | { kind: 'city'; cityId: CityId }
+  | { kind: 'factory' }
   | { kind: 'road'; link: RoadLink }
   | null;
 
 /**
  * Hit test in 640x360 logical-pixel space: checks city districts first (radius 34 LP),
+ * then the West Valley Battery Workshop plot (radius 20 LP),
  * then samples each of the 6 road corridors (distance <= 9.5 LP).
  */
 export function hitTestMap(lpX: number, lpY: number): MapHit {
@@ -88,6 +101,9 @@ export function hitTestMap(lpX: number, lpY: number): MapHit {
     if (Math.hypot(lpX - p.x, lpY - p.y) <= 34) {
       return { kind: 'city', cityId: id };
     }
+  }
+  if (Math.hypot(lpX - FACTORY_PLOT_LP.x, lpY - FACTORY_PLOT_LP.y) <= 20) {
+    return { kind: 'factory' };
   }
   let closest: { link: RoadLink; dist: number } | null = null;
   for (const rl of ROAD_LINKS) {
@@ -338,21 +354,21 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
         ? [244, 214, 158]
         : [238, 222, 182];
   const grassLow: [number, number, number] = isNight
-    ? [28, 54, 62]
+    ? [36, 66, 76]
     : isDusk
       ? [98, 128, 122]
       : isGolden
         ? [162, 190, 108]
         : [148, 200, 118];
   const grassMid: [number, number, number] = isNight
-    ? [23, 46, 56]
+    ? [30, 56, 68]
     : isDusk
       ? [82, 112, 112]
       : isGolden
         ? [138, 170, 92]
         : [124, 182, 94];
   const grassHi: [number, number, number] = isNight
-    ? [19, 38, 50]
+    ? [24, 46, 60]
     : isDusk
       ? [68, 96, 102]
       : isGolden
@@ -512,6 +528,7 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
       if (Math.hypot(tx - CITY_LP[cid].x, ty - CITY_LP[cid].y) < 40) return false;
     }
     if (Math.hypot(tx - 170, ty - 210) < 26) return false; // workshop industrial plot
+    if (isReservedDistrictFootprint(tx, ty)) return false;
     for (const f of farms) {
       if (tx >= f.x - 4 && tx <= f.x + f.w + 4 && ty >= f.y - 4 && ty <= f.y + f.h + 4) return false;
     }
@@ -562,6 +579,10 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
   for (const t of trees) {
     drawMapTree(ctx, t.x, t.y, isNight, isGolden, t.kind);
   }
+
+  // Rich 4-City Economic Surroundings: wholesale yards, night-market alleys, container yard,
+  // harbor freight rail spur -> workshop siding, and Glass Bay silicon tech campus!
+  bakeDistrictSurroundings(ctx, profile);
 
   // Cozy southern wooden marina pier & moored fishing boats near Alley/Tidal cove
   put(196, 306, 4, 15, isNight ? '#44382C' : '#A67C52');
@@ -648,6 +669,8 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
         put(400, 173, 2, 2, '#FFE084');
       }
     } else if (rl.kind === 'coastal') {
+      // Grounded coastal embankment shoulder beneath highway
+      strokePixelCurve(ctx, rl.from, rl.to, 9, isNight ? 'rgba(18,28,44,0.65)' : 'rgba(92,102,88,0.45)', 0.004);
       strokePixelCurve(ctx, rl.from, rl.to, 7, isNight ? '#4C5C70' : '#FFFFFF', 0.004);
       strokePixelCurve(ctx, rl.from, rl.to, 4, isNight ? '#525E6E' : '#E2D2AA', 0.004);
       for (let t = 0.2; t <= 0.82; t += 0.12) {
@@ -660,6 +683,9 @@ function bakeStaticTerrain(canvas: HTMLCanvasElement, profile: AmbienceProfile):
         ctx.translate(0, 3);
         strokePixelCurve(ctx, rl.from, rl.to, 7, rgb(profile.shadowInk, 0.25), 0.004);
         ctx.restore();
+      } else {
+        // Grounded gravel/earth embankment shoulder so inland roads sit into the landscape
+        strokePixelCurve(ctx, rl.from, rl.to, 9, isNight ? 'rgba(18,28,44,0.65)' : 'rgba(84,96,74,0.42)', 0.004);
       }
       strokePixelCurve(ctx, rl.from, rl.to, 7, isNight ? '#344052' : '#6A7A8A', 0.004);
       strokePixelCurve(ctx, rl.from, rl.to, 4, isNight ? '#4C5C70' : '#BCC4CC', 0.004);
@@ -687,6 +713,7 @@ function drawMapLandmarks(
   hoveredCity: CityId | null,
   selectedDest: CityId | null,
   currentCity: CityId,
+  activeMilestone: MapMilestoneFx | null,
   assetPack?: AssetPackRegistry,
 ): void {
   const put = brush(ctx);
@@ -745,20 +772,8 @@ function drawMapLandmarks(
         tintAlpha: tint.tintAlpha,
       });
 
-      if (lamp > 0.28) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        ctx.fillStyle =
-          cid === 'glass'
-            ? `rgba(116, 224, 255, ${(lamp * 0.34).toFixed(2)})`
-            : `rgba(255, 214, 126, ${(lamp * 0.36).toFixed(2)})`;
-        ctx.fillRect(
-          x - Math.round(citySprite.slice.w * 0.3),
-          y + 16 - Math.round(citySprite.slice.h * 0.48),
-          Math.round(citySprite.slice.w * 0.6),
-          Math.round(citySprite.slice.h * 0.2),
-        );
-        ctx.restore();
+      if (lamp > 0.22) {
+        drawCityNightAccents(ctx, cid, x, y, timeSec, lamp);
       }
 
       if (cid === 'tidal') {
@@ -902,60 +917,7 @@ function drawMapLandmarks(
   }
 
   // --- Dynamic Player Growth Visualized Directly on the Bay Map! ---
-  // 1. Portable Power Solar Workshop on West Valley industrial plot once built
-  if (state.factory.built) {
-    const fx = 170;
-    const fy = 212;
-    const facSprite = assetPack?.getSlice('map.factory') ?? null;
-    if (facSprite) {
-      const tint = spriteAmbienceTint(profile);
-      put(fx - 18, fy + 6, 36, 3, rgb(profile.shadowInk, 0.3));
-      drawTintedSpriteSlice(ctx, facSprite, fx, fy + 9, {
-        tintColor: tint.tintColor,
-        tintAlpha: tint.tintAlpha,
-      });
-      const puff = Math.floor(timeSec * 4) % 8;
-      disk(ctx, fx + 12 + Math.floor(puff * 0.8), fy - 24 - puff, 2, 'rgba(255,255,255,0.68)');
-    } else {
-      put(fx - 13, fy + 6, 28, 3, rgb(profile.shadowInk, 0.32));
-      put(fx - 12, fy - 5, 24, 12, '#3C3A36');
-      put(fx - 11, fy - 4, 22, 10, night ? '#8894A6' : '#F2ECE0');
-      // Blue solar sawtooth bays
-      for (let i = 0; i < 3; i++) {
-        put(fx - 10 + i * 7, fy - 8, 6, 4, '#2A6EA6');
-        put(fx - 10 + i * 7, fy - 8, 6, 1, '#8CC8F4');
-      }
-      // Glowing workbench windows + smoking chimney
-      put(fx - 8, fy - 1, 5, 4, lamp > 0.25 ? '#FFE084' : '#94D4F0');
-      put(fx - 1, fy - 1, 5, 4, lamp > 0.25 ? '#FFE084' : '#94D4F0');
-      put(fx + 6, fy - 1, 4, 6, '#3886A0');
-      put(fx + 10, fy - 12, 4, 14, '#D6D2C6');
-      put(fx + 10, fy - 9, 4, 2, '#E05A44');
-      const puff = Math.floor(timeSec * 4) % 8;
-      disk(ctx, fx + 12 + Math.floor(puff * 0.8), fy - 14 - puff, 2, 'rgba(255,255,255,0.65)');
-    }
-  }
-
-  // 2. Bay Automation Dispatch Signal Tower once L1 or L2 automation is unlocked
-  if (state.progression.shuttleUnlocked || state.progression.loopUnlocked) {
-    const dx = 286;
-    const dy = 224;
-    put(dx - 5, dy + 3, 11, 3, rgb(profile.shadowInk, 0.3));
-    put(dx - 4, dy - 6, 9, 10, '#2C3E52');
-    put(dx - 3, dy - 5, 7, 8, night ? '#5A728A' : '#EBF2F8');
-    put(dx - 1, dy - 16, 3, 10, '#8A9CAE');
-    const pulseOn = Math.floor(timeSec * 2.2) % 2 === 0;
-    put(dx - 1, dy - 18, 3, 2, pulseOn ? '#34D399' : '#059669');
-    if (pulseOn) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.48)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(dx, dy - 17, 5 + ((timeSec * 8) % 6), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+  drawPlayerMapAssets(ctx, state, timeSec, profile, activeMilestone, assetPack);
 }
 
 /**
@@ -971,6 +933,7 @@ function drawMapVehicleSprite(
   isAutopilot: boolean,
   isNight: boolean,
   timeSec: number,
+  cargoBadgeColor?: string,
 ): void {
   const put = brush(ctx);
   const px = Math.round(x);
@@ -1029,6 +992,11 @@ function drawMapVehicleSprite(
   put(winX, py - 5, 3, 3, '#9AD3F7');
   put(px - Math.floor(w / 2) + 2, py + 1, 3, 2, outline);
   put(px + Math.floor(w / 2) - 5, py + 1, 3, 2, outline);
+  // Special shipment badge pixel atop roof (cyan = raw cells, emerald-gold = factory finished, red-gold = urgent commission)
+  if (cargoBadgeColor) {
+    put(px - 2, py - 9, 4, 2, outline);
+    put(px - 1, py - 9, 2, 2, cargoBadgeColor);
+  }
 }
 
 export interface MapRenderInput {
@@ -1043,6 +1011,7 @@ export interface MapRenderInput {
 
 export interface BayMapRendererApi {
   draw: (input: MapRenderInput) => void;
+  triggerMilestone: (kind: MapMilestoneKind) => void;
   clientToLogical: (clientX: number, clientY: number) => MapPoint | null;
   logicalToPercent: (p: MapPoint) => { leftPct: number; topPct: number };
   getView: () => MapViewState;
@@ -1076,6 +1045,8 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
   let lastDeliveries = -1;
   let hasPainted = false;
   let lastIsNight = false;
+  let lastTimeSec = 0;
+  let activeMilestone: MapMilestoneFx | null = null;
 
   function presentOffscreen(isNight: boolean) {
     if (!canvas.width || !canvas.height) return;
@@ -1138,6 +1109,14 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
   return {
     getView: () => ({ ...view }),
 
+    triggerMilestone(kind: MapMilestoneKind) {
+      activeMilestone = {
+        kind,
+        startedAtSec: lastTimeSec,
+        durationSec: kind === 'factory' ? 4.5 : 3.2,
+      };
+    },
+
     zoomAt(delta: number, normX = 0.5, normY = 0.5) {
       const oldZ = view.zoom;
       const newZ = Math.max(1, Math.min(2.2, oldZ + delta));
@@ -1199,6 +1178,10 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
       }
 
       const timeSec = timeMs * 0.001;
+      lastTimeSec = timeSec;
+      if (activeMilestone && timeSec - activeMilestone.startedAtSec > activeMilestone.durationSec) {
+        activeMilestone = null;
+      }
       const v = state.vehicle;
       const geo = buildGeography();
       const put = brush(oCtx);
@@ -1344,6 +1327,7 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
         hovered?.kind === 'city' ? hovered.cityId : null,
         selectedDest,
         v.currentCity,
+        activeMilestone,
         assetPack,
       );
 
@@ -1388,6 +1372,17 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
         vehPt = { x: dockBase.x - 18, y: dockBase.y + 18 + bob };
       }
 
+      const cargoBadgeColor =
+        v.status === 'traveling'
+          ? v.cargoKind === 'factory-raw'
+            ? '#38BDF8'
+            : v.cargoKind === 'factory-finished'
+              ? '#4ADE80'
+              : v.cargoCommissionBonus > 0
+                ? '#FDE047'
+                : undefined
+          : undefined;
+
       drawMapVehicleSprite(
         oCtx,
         vehPt.x,
@@ -1398,6 +1393,7 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
         v.autopilot !== null,
         isNight,
         timeSec,
+        cargoBadgeColor,
       );
 
       // 9. Blit Zoomed/Panned Region of 640x360 Atlas to Display Canvas with Razor-Sharp Pixels

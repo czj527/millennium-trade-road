@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   CITY_IDS,
   CITIES,
+  FACTORY_CITY,
+  FACTORY_FINISHED_GOOD,
+  FACTORY_RAW_GOOD,
   GOOD_IDS,
-  GOODS,
   PHASE_A,
   ROAD_LINKS,
   getRoadLink,
@@ -14,9 +16,11 @@ import {
   availableCapital,
   cityGoodsProfile,
   getRouteQuote,
+  heatExplain,
   marketEpoch,
   nextVehicle,
   order,
+  quoteFactoryRawSupply,
   quoteSnapshotKey,
   quoteTrip,
   recommendedDestinations,
@@ -31,10 +35,12 @@ import {
   LEGACY_SAVE_KEY,
   SAVE_KEY,
   backupAndClearSave,
+  importSaveJson,
   isGameState,
   loadGame,
   saveGame,
 } from './save';
+import type { GameState } from './types';
 
 const hour = 3_600_000;
 
@@ -198,11 +204,11 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(s.factory.lifetimeNet).toBeGreaterThan(0);
   });
 
-  it('L0 手动跑满 5 单 / ¥1,200 解锁 L1 副驾往返巡航并启用 A⇄B 自动跑商', () => {
+  it('L0 手动前 4 单 / ¥1,800 解锁 L1 副驾往返巡航并启用 A⇄B 自动跑商', () => {
     const s = createInitialState(0);
     const l0Log: Array<{ step: number; from: CityId; to: CityId; timeSec: number; net: number; totalNet: number }> = [];
 
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 4; i++) {
       const from = s.vehicle.currentCity;
       const rec = recommendedDestinations(s)[0];
       const res = dispatchCommand(s, {
@@ -223,8 +229,8 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
       });
     }
 
-    console.info('L0 手动前 5 单轨迹:', l0Log);
-    expect(s.deliveries).toBe(5);
+    console.info('L0 手动前 4 单轨迹:', l0Log);
+    expect(s.deliveries).toBe(4);
     expect(s.progression.shuttleUnlocked).toBe(true);
     expect(s.progression.shuttlePurchased).toBe(false);
 
@@ -249,7 +255,7 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     }
     expect(visitedCities.has('alley')).toBe(true);
     expect(visitedCities.has('tidal')).toBe(true);
-    expect(s.deliveries).toBeGreaterThan(7);
+    expect(s.deliveries).toBeGreaterThan(6);
 
     // 接管回归手动或手动 dispatch 都会清除 autopilot
     expect(dispatchCommand(s, { type: 'take-over' }).ok).toBe(true);
@@ -257,25 +263,28 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(s.vehicle.route.autoCruise).toBe(false);
   });
 
-  it('换微面或达标 ¥4,800 解锁 L2 环线与 smart 智能巡航，且能规避高饱和线路', () => {
-    // 路径 A：通过换购微面直接解锁 L2
+  it('L2 多城环线与 L3 智能调度分阶段解锁：环线支持自定义路径，L3 低热均衡规避高饱和', () => {
+    // 路径 A：微面 + 达标单数解锁 L2，但不立即解锁 L3
     const viaVan = createInitialState(0);
-    viaVan.cash = 10_000;
+    viaVan.cash = 12_000;
+    viaVan.deliveries = PHASE_A.loopUnlockDeliveriesWithVan;
     expect(dispatchCommand(viaVan, { type: 'buy-vehicle', tier: 'microvan' }).ok).toBe(true);
     expect(viaVan.progression.loopUnlocked).toBe(true);
+    expect(viaVan.progression.smartUnlocked).toBe(false);
 
-    // 路径 B：通过累计净赚达标 ¥4,800 解锁 L2 并购买启用 loop & smart
+    // 路径 B：累计净利达标解锁 L2 并购买启用 loop
     const s = createInitialState(0);
-    s.cash = 10_000;
+    s.cash = 12_000;
     s.progression.shuttleUnlocked = true;
     s.progression.shuttlePurchased = true;
-    s.lifetimeNet = 4_800;
+    s.lifetimeNet = PHASE_A.loopUnlockNet;
     dispatchCommand(s, { type: 'dispatch', to: 'tidal', goodId: 'tea-base' });
     advanceGame(s, s.vehicle.durationMs + PHASE_A.arrivingDurationMs);
     expect(s.progression.loopUnlocked).toBe(true);
-
     expect(dispatchCommand(s, { type: 'purchase-automation', tier: 'loop' }).ok).toBe(true);
     expect(s.progression.loopPurchased).toBe(true);
+    // 未解锁 L3 时不能启用 smart
+    expect(dispatchCommand(s, { type: 'set-autopilot', autopilot: { mode: 'smart' } }).ok).toBe(false);
 
     // 启用 3 城环线巡航
     expect(
@@ -291,16 +300,22 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     }
     expect(loopVisits).toEqual(['alley', 'tidal', 'glass', 'alley']);
 
-    // 验证 smart 自动规避高饱和线路
+    // 建厂 + 达标后解锁并开通 L3 智能调度中心，且能规避高饱和线路
     const smartState = createInitialState(0);
-    smartState.cash = 20_000;
+    smartState.cash = 45_000;
+    smartState.lifetimeNet = PHASE_A.smartUnlockNetWithFactory;
     smartState.progression = {
       shuttleUnlocked: true,
       shuttlePurchased: true,
       loopUnlocked: true,
       loopPurchased: true,
+      smartUnlocked: false,
+      smartPurchased: false,
     };
-    // 人为把 alley->tidal 与 alley->night 全货品拉满饱和，保留 alley->glass 0 饱和
+    expect(dispatchCommand(smartState, { type: 'build-factory' }).ok).toBe(true);
+    expect(smartState.progression.smartUnlocked).toBe(true);
+    expect(dispatchCommand(smartState, { type: 'purchase-automation', tier: 'smart' }).ok).toBe(true);
+
     for (const goodId of GOOD_IDS) {
       smartState.saturation[`alley:tidal:${goodId}`] = 1;
       smartState.saturation[`alley:night:${goodId}`] = 1;
@@ -323,7 +338,7 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(smartState.vehicle.route.autoCruise).toBe(false);
   });
 
-  it('变帧推进与整段推进一致，且随行货讯按停靠/在途分别处理', () => {
+  it('变帧推进与整段推进一致，且货运急单委托支持在途锁定、先运货到源地再赚补贴', () => {
     const a = createInitialState(0);
     const b = createInitialState(0);
     a.progression.shuttleUnlocked = b.progression.shuttleUnlocked = true;
@@ -346,44 +361,54 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(a.vehicle).toEqual(b.vehicle);
     expect(a.cash).toBe(b.cash);
 
-    // 停靠在他城先带最优货去货源地；停靠在货源地直接装该货；在途返回友好提示不抢控
+    // 1. 停靠在他城接委托：带最优货前往源地，且委托被锁定保留不消失！
     const evState = createInitialState(0);
-    advanceGame(evState, PHASE_A.eventIntervalMs); // t=120s: blind-boxes (origin: night)
+    advanceGame(evState, PHASE_A.eventIntervalMs); // slot 1: blind-boxes (from: night)
     expect(evState.marketTip?.goodId).toBe('blind-boxes');
+    expect(evState.marketTip?.from).toBe('night');
+    expect(evState.marketTip?.accepted).toBe(false);
+
     const goOrigin = dispatchCommand(evState, { type: 'follow-event' });
     expect(goOrigin.ok).toBe(true);
     expect(evState.vehicle.status).toBe('traveling');
     expect(evState.vehicle.route.to).toBe('night');
+    expect(evState.marketTip).not.toBeNull();
+    expect(evState.marketTip?.accepted).toBe(true);
+
+    // 抵达源地后立即执行第二程委托，锁单利润必须严格包含真实补贴（+30% + flatBonus）
+    advanceGame(evState, evState.vehicle.durationMs + PHASE_A.arrivingDurationMs);
+    expect(evState.vehicle.currentCity).toBe('night');
+    expect(evState.marketTip?.accepted).toBe(true);
+    const tipTo = evState.marketTip!.to;
+    const baseWithoutTip = order(
+      evState,
+      { from: 'night', to: tipTo, goodId: 'blind-boxes', autoCruise: false },
+      false,
+      false,
+    );
+    const fulfill = dispatchCommand(evState, { type: 'follow-event' });
+    expect(fulfill.ok).toBe(true);
+    expect(evState.vehicle.cargoGoodId).toBe('blind-boxes');
+    expect(evState.vehicle.route.to).toBe(tipTo);
+    expect(evState.vehicle.cargoCommissionBonus).toBeGreaterThan(150);
+    expect(evState.vehicle.lockedProfit).toBe(baseWithoutTip.net + evState.vehicle.cargoCommissionBonus);
     expect(evState.marketTip).toBeNull();
 
-    // 抵达夜市并停靠；快进到 t=240s 之前发车，验证在途触发货讯时不强行抢控
-    advanceGame(evState, PHASE_A.eventIntervalMs - 10_000); // t=230s
-    expect(evState.vehicle.status).toBe('docked');
-    expect(evState.vehicle.currentCity).toBe('night');
-    expect(dispatchCommand(evState, { type: 'dispatch', to: 'tidal', goodId: 'night-snacks' }).ok).toBe(
-      true,
-    );
-    advanceGame(evState, 10_000); // t=240s, 仍在途且生成新货讯
+    // 2. 在途遇到新委托：可点击锁定延期而不强行中止当前行程
+    advanceGame(evState, evState.vehicle.durationMs + PHASE_A.arrivingDurationMs);
+    const nextSlotAt = Math.ceil((evState.simTimeMs + 1) / PHASE_A.eventIntervalMs) * PHASE_A.eventIntervalMs;
+    advanceGame(evState, nextSlotAt - evState.simTimeMs - 10_000);
+    const awayTarget = evState.vehicle.currentCity === 'alley' ? 'tidal' : 'alley';
+    expect(dispatchCommand(evState, { type: 'dispatch', to: awayTarget, goodId: 'tea-base' }).ok).toBe(true);
+    advanceGame(evState, 10_000);
     expect(evState.vehicle.status).toBe('traveling');
     expect(evState.marketTip).not.toBeNull();
-    expect(dispatchCommand(evState, { type: 'follow-event' }).ok).toBe(false);
-
-    // 到站后等待至货源地匹配的货讯（t=600s -> slot 5: night-snacks, origin: night）
-    advanceGame(evState, 5 * PHASE_A.eventIntervalMs - evState.simTimeMs);
-    expect(evState.vehicle.status).toBe('docked');
-    expect(evState.vehicle.currentCity).toBe('tidal');
-    // 调拨回夜市再看停靠货源地直接装该货发车
-    dispatchCommand(evState, { type: 'dispatch', to: 'night', goodId: 'reclaimed-cells' });
-    advanceGame(evState, 6 * PHASE_A.eventIntervalMs - evState.simTimeMs); // t=720s -> slot 6: portable-power; t=600s was slot 5
-    // 直接验证 slot 7 (t=840s -> compute-chips, origin: glass) 或先去 glass
-    dispatchCommand(evState, { type: 'dispatch', to: 'glass', goodId: 'blind-boxes' });
-    advanceGame(evState, 7 * PHASE_A.eventIntervalMs - evState.simTimeMs); // t=840s -> compute-chips (origin: glass)
-    expect(evState.vehicle.currentCity).toBe('glass');
-    expect(evState.marketTip?.goodId).toBe('compute-chips');
-    const directLoad = dispatchCommand(evState, { type: 'follow-event' });
-    expect(directLoad.ok).toBe(true);
-    expect(evState.vehicle.cargoGoodId).toBe('compute-chips');
-    expect(evState.vehicle.route.to).toBe(GOODS['compute-chips'].destinations[0]);
+    expect(evState.marketTip?.accepted).toBe(false);
+    const lockInTransit = dispatchCommand(evState, { type: 'follow-event' });
+    expect(lockInTransit.ok).toBe(true);
+    expect(evState.marketTip?.accepted).toBe(true);
+    expect(evState.vehicle.status).toBe('traveling'); // 不抢控、不中断在途货单
+    expect(dispatchCommand(evState, { type: 'follow-event' }).ok).toBe(false); // 重复锁定返回友好提示
   });
 
   it('离线补算边界：L0 未开巡航只完成当前在途一单即停靠；L1/L2 巡航 12h@75% 封顶且不吞本金', () => {
@@ -414,6 +439,8 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
       shuttlePurchased: true,
       loopUnlocked: true,
       loopPurchased: true,
+      smartUnlocked: true,
+      smartPurchased: true,
     };
     dispatchCommand(autoState, { type: 'set-autopilot', autopilot: { mode: 'smart' } });
     saveGame(store, autoState);
@@ -535,6 +562,8 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
       if (mode === 'smart') {
         s.progression.loopUnlocked = true;
         s.progression.loopPurchased = true;
+        s.progression.smartUnlocked = true;
+        s.progression.smartPurchased = true;
       }
 
       const plan =
@@ -621,7 +650,7 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(s.vehicle.route.to).toBe('night');
 
     // 2. 在途周转金预测与到站交车
-    s.cash = 6_643;
+    s.cash = 10_043;
     const fc = vehicleUpgradeForecast(s);
     expect(fc).not.toBeNull();
     expect(fc!.nextTier).toBe('microvan');
@@ -642,12 +671,380 @@ describe('阶段 A V2 · 核心跑商循环与自动巡航', () => {
     expect(s.vehicle.tier).toBe('microvan');
     expect(s.vehicle.pendingTier).toBeNull();
 
-    // 3. 安全备份并清档
+    // 3. 安全备份、导入校验与清档
     const mem = makeMemoryStorage();
     saveGame(mem, s);
     expect(mem.getItem(SAVE_KEY)).not.toBeNull();
+    expect(importSaveJson(mem, s, '{"schemaVersion":2}').ok).toBe(false);
+    expect(importSaveJson(mem, s, JSON.stringify(s), 888_888).ok).toBe(true);
     expect(backupAndClearSave(mem, s, 999_999)).toBe(true);
     expect(mem.getItem(SAVE_KEY)).toBeNull();
     expect(mem.getItem(BACKUP_SAVE_KEY)).toContain('"backedUpAt":999999');
+  });
+
+  it('Batch 2 · 电池工坊双模式供应链（托管保底 ⇄ 自营原料/成品联运）与精确资本守恒', () => {
+    const s = createInitialState(0);
+    s.cash = 32_000;
+    s.vehicle.tier = 'microvan';
+    s.vehicle.currentCity = 'tidal';
+    s.progression = {
+      shuttleUnlocked: true,
+      shuttlePurchased: true,
+      loopUnlocked: true,
+      loopPurchased: true,
+      smartUnlocked: false,
+      smartPurchased: false,
+    };
+
+    const startEquity = availableCapital(s);
+    expect(dispatchCommand(s, { type: 'build-factory' }).ok).toBe(true);
+    const spent = PHASE_A.factoryCost;
+    expect(s.factory.mode).toBe('managed');
+
+    // 1. 切换为自营供应链模式
+    expect(dispatchCommand(s, { type: 'set-factory-mode', mode: 'self-operated' }).ok).toBe(true);
+    expect(s.factory.mode).toBe('self-operated');
+
+    // 2. 潮汐港装运回收电芯运往巷口工坊入库
+    const rawQuote = quoteFactoryRawSupply(s);
+    expect(rawQuote).not.toBeNull();
+    expect(rawQuote!.quantity).toBe(16);
+    const supplyRes = dispatchCommand(s, {
+      type: 'dispatch',
+      to: FACTORY_CITY,
+      goodId: FACTORY_RAW_GOOD,
+      cargoKind: 'factory-raw',
+    });
+    expect(supplyRes.ok).toBe(true);
+    expect(s.vehicle.cargoKind).toBe('factory-raw');
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+
+    // 到站入库，零资金损耗
+    advanceGame(s, s.vehicle.durationMs + PHASE_A.arrivingDurationMs);
+    expect(s.vehicle.currentCity).toBe(FACTORY_CITY);
+    expect(s.factory.rawStock).toBe(16);
+    expect(s.factory.rawCostBasis).toBeGreaterThan(0);
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+
+    // 3. 推进两个加工周期（120s），产出 16 件自营便携电源入成品仓
+    advanceGame(s, PHASE_A.factoryCycleMs * 2);
+    expect(s.factory.rawStock).toBe(0);
+    expect(s.factory.finishedStock).toBe(16);
+    expect(s.factory.selfBatches).toBe(2);
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+
+    // 4. 在巷口零现金占用直接提货工坊成品发往玻璃湾，赚取高额加工溢价
+    const tripToGlass = quoteTrip(s, 'glass');
+    expect(tripToGlass.factoryPickupReady).toBe(true);
+    expect(tripToGlass.best.cargoKind).toBe('factory-finished');
+    expect(tripToGlass.best.cost).toBe(0);
+    const cashBeforePickup = s.cash;
+    const pickupRes = dispatchCommand(s, {
+      type: 'dispatch',
+      to: 'glass',
+      goodId: FACTORY_FINISHED_GOOD,
+      cargoKind: 'factory-finished',
+    });
+    expect(pickupRes.ok).toBe(true);
+    expect(s.cash).toBe(cashBeforePickup); // 零额外现金垫付
+    expect(s.factory.finishedStock).toBe(0);
+    expect(isGameState(s)).toBe(true);
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+
+    advanceGame(s, s.vehicle.durationMs + PHASE_A.arrivingDurationMs);
+    expect(s.vehicle.currentCity).toBe('glass');
+    expect(s.factory.lifetimeNet).toBeGreaterThan(2_500);
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+    expect(isGameState(s)).toBe(true);
+
+    // 5. 自营缺原料时自动托管保底不卡死，且切回托管后余留库存无损出清
+    const beforeFallback = s.lifetimeNet;
+    advanceGame(s, PHASE_A.factoryCycleMs * 2);
+    expect(s.lifetimeNet).toBeGreaterThan(beforeFallback); // 缺原料仍有托管保底收益
+    expect(availableCapital(s) + spent).toBe(startEquity + s.lifetimeNet);
+
+    // 6. L2 自定义 3 城联运环线 (tidal → alley → glass) 对比 托管工坊+同环线，验证显著加工溢价
+    const makeWorkshopBase = (mode: 'managed' | 'self-operated') => {
+      const st = createInitialState(0);
+      st.cash = 12_000;
+      st.vehicle.tier = 'microvan';
+      st.vehicle.currentCity = 'tidal';
+      st.progression = {
+        shuttleUnlocked: true,
+        shuttlePurchased: true,
+        loopUnlocked: true,
+        loopPurchased: true,
+        smartUnlocked: true,
+        smartPurchased: true,
+      };
+      st.factory.built = true;
+      st.factory.mode = mode;
+      dispatchCommand(st, {
+        type: 'set-autopilot',
+        autopilot: { mode: 'loop', cities: ['tidal', 'alley', 'glass'], index: 1 },
+      });
+      return st;
+    };
+
+    const managedRun = makeWorkshopBase('managed');
+    const selfOpRun = makeWorkshopBase('self-operated');
+    advanceGame(managedRun, 60 * 60_000);
+    advanceGame(selfOpRun, 60 * 60_000);
+    const selfGainPct = Math.round(((selfOpRun.lifetimeNet - managedRun.lifetimeNet) / managedRun.lifetimeNet) * 100);
+    console.info(
+      `[工坊1h对照] 托管+环线=${managedRun.lifetimeNet} vs 自营联运环线=${selfOpRun.lifetimeNet} (溢价 +${selfGainPct}%)`,
+    );
+    expect(selfOpRun.lifetimeNet).toBeGreaterThan(managedRun.lifetimeNet * 1.15);
+    expect(availableCapital(selfOpRun)).toBe(12_000 + selfOpRun.lifetimeNet);
+    expect(isGameState(selfOpRun)).toBe(true);
+  });
+
+  it('Batch 2 · 同等资产 3 小时无头对照：拉开 L1往返 / L2环线 / L3智能 / 主动经营 策略层级', () => {
+    function makeEqualAssetState(): GameState {
+      const s = createInitialState(0);
+      s.cash = 5_525;
+      s.vehicle.tier = 'trike';
+      s.vehicle.currentCity = 'alley';
+      s.progression = {
+        shuttleUnlocked: true,
+        shuttlePurchased: true,
+        loopUnlocked: true,
+        loopPurchased: true,
+        smartUnlocked: true,
+        smartPurchased: true,
+      };
+      return s;
+    }
+
+    const durationMs = 3 * hour;
+
+    // 1. 普通固定往返 alley ⇄ tidal
+    const stShuttleBasic = makeEqualAssetState();
+    dispatchCommand(stShuttleBasic, {
+      type: 'set-autopilot',
+      autopilot: { mode: 'shuttle', a: 'alley', b: 'tidal' },
+    });
+    advanceGame(stShuttleBasic, durationMs);
+
+    // 2. 六条固定往返中收益最高的一条
+    const pairs: Array<[CityId, CityId]> = [
+      ['alley', 'tidal'],
+      ['alley', 'night'],
+      ['alley', 'glass'],
+      ['tidal', 'night'],
+      ['tidal', 'glass'],
+      ['night', 'glass'],
+    ];
+    let bestShuttleNet = 0;
+    let bestShuttlePair = '';
+    for (const [a, b] of pairs) {
+      const st = makeEqualAssetState();
+      dispatchCommand(st, { type: 'set-autopilot', autopilot: { mode: 'shuttle', a, b } });
+      advanceGame(st, durationMs);
+      if (st.lifetimeNet > bestShuttleNet) {
+        bestShuttleNet = st.lifetimeNet;
+        bestShuttlePair = `${a}⇄${b}`;
+      }
+    }
+
+    // 3. 候选 3 城 / 4 城固定环线中收益最高的一条
+    const loops: CityId[][] = [
+      ['alley', 'night', 'glass'],
+      ['alley', 'tidal', 'glass'],
+      ['tidal', 'glass', 'night'],
+      ['alley', 'night', 'tidal'],
+      ['alley', 'night', 'glass', 'tidal'],
+      ['alley', 'tidal', 'glass', 'night'],
+      ['alley', 'glass', 'night', 'tidal'],
+    ];
+    let bestLoopNet = 0;
+    let bestLoopName = '';
+    for (const cities of loops) {
+      const st = makeEqualAssetState();
+      dispatchCommand(st, { type: 'set-autopilot', autopilot: { mode: 'loop', cities, index: 1 } });
+      advanceGame(st, durationMs);
+      if (st.lifetimeNet > bestLoopNet) {
+        bestLoopNet = st.lifetimeNet;
+        bestLoopName = cities.join('→');
+      }
+    }
+
+    // 4. L3 智能低热均衡巡航
+    const stSmart = makeEqualAssetState();
+    dispatchCommand(stSmart, { type: 'set-autopilot', autopilot: { mode: 'smart' } });
+    advanceGame(stSmart, durationMs);
+
+    // 5. 基准：到站立即手操最优单程（不接急单）
+    const runManual = (pauseMs: number, useTwoLeg: boolean, takeCommissions: boolean) => {
+      const st = makeEqualAssetState();
+      let paused = 0;
+      while (st.simTimeMs < durationMs) {
+        if (st.vehicle.status === 'docked' || st.vehicle.status === 'arriving') {
+          if (pauseMs > 0 && paused < pauseMs) {
+            const wait = Math.min(pauseMs - paused, durationMs - st.simTimeMs);
+            advanceGame(st, wait);
+            paused += wait;
+            continue;
+          }
+          paused = 0;
+          const tip = st.marketTip;
+          if (takeCommissions && tip && tip.expiresAtMs > st.simTimeMs) {
+            if (st.vehicle.currentCity === tip.from) {
+              if (dispatchCommand(st, { type: 'follow-event' }).ok) continue;
+            } else if (!tip.accepted) {
+              // Check if feeder + commission 2-leg beats normal 2-leg
+              const feeder = quoteTrip(st, tip.from, false, st.vehicle.currentCity, false);
+              const tipLeg = order(
+                st,
+                { from: tip.from, to: tip.to, goodId: tip.goodId, autoCruise: false },
+                false,
+                true,
+              );
+              const commTwoLegRate =
+                ((feeder.best.net + tipLeg.net) * 60_000) / (feeder.durationMs + tipLeg.durationMs);
+              const bestNormal = recommendedDestinations(st, false)[0];
+              if (commTwoLegRate > bestNormal.twoLegNetPerMin * 0.98) {
+                if (dispatchCommand(st, { type: 'follow-event' }).ok) continue;
+              }
+            }
+          }
+          const recs = recommendedDestinations(st, false, undefined, takeCommissions);
+          const pick = useTwoLeg
+            ? recs.reduce((a, b) => (b.twoLegNetPerMin > a.twoLegNetPerMin ? b : a))
+            : recs[0];
+          dispatchCommand(st, {
+            type: 'dispatch',
+            to: pick.to,
+            goodId: pick.best.quantity > 0 ? pick.best.goodId : null,
+          });
+        } else {
+          const rem = Math.min(
+            Math.max(1, st.vehicle.durationMs - st.vehicle.progressMs),
+            durationMs - st.simTimeMs,
+          );
+          advanceGame(st, rem);
+          const afterStatus = st.vehicle.status as GameState['vehicle']['status'];
+          if (afterStatus === 'arriving' && st.simTimeMs < durationMs) {
+            advanceGame(st, Math.min(PHASE_A.arrivingDurationMs, durationMs - st.simTimeMs));
+          }
+        }
+      }
+      return st.lifetimeNet;
+    };
+
+    const manualGreedyBase = runManual(0, false, false);
+    const manual2LegNoComm = runManual(0, true, false);
+    const manualActive5sPause = runManual(5_000, true, true);
+    const manualActiveFull = runManual(0, true, true);
+
+    // Normalize against 2-leg manual baseline (proper active routing without special commissions = 100%)
+    const pct = (v: number) => Number(((v / manual2LegNoComm) * 100).toFixed(1));
+    const report = {
+      shuttleBasic: { net: stShuttleBasic.lifetimeNet, pct: pct(stShuttleBasic.lifetimeNet) },
+      shuttleBest: { pair: bestShuttlePair, net: bestShuttleNet, pct: pct(bestShuttleNet) },
+      smart: { net: stSmart.lifetimeNet, pct: pct(stSmart.lifetimeNet) },
+      loopBest: { loop: bestLoopName, net: bestLoopNet, pct: pct(bestLoopNet) },
+      manualGreedy1Step: { net: manualGreedyBase, pct: pct(manualGreedyBase) },
+      manual2LegBaseline: { net: manual2LegNoComm, pct: 100 },
+      manualActive5sPause: { net: manualActive5sPause, pct: pct(manualActive5sPause) },
+      manualActiveFull: { net: manualActiveFull, pct: pct(manualActiveFull) },
+    };
+    console.info('[同等资产3h对照(基准=两程手动100%)]', JSON.stringify(report, null, 2));
+
+    // Verify genuine, natural hierarchy with ZERO artificial flat multipliers:
+    // 1. Best L1 fixed shuttle stays in 70%–81% reliable idle band
+    expect(pct(bestShuttleNet)).toBeGreaterThanOrEqual(70);
+    expect(pct(bestShuttleNet)).toBeLessThanOrEqual(81);
+    // 2. Best L2 custom multi-city loop beats best shuttle meaningfully AND sits in 85%–95%
+    expect(bestLoopNet).toBeGreaterThan(bestShuttleNet * 1.1);
+    expect(pct(bestLoopNet)).toBeGreaterThanOrEqual(85);
+    expect(pct(bestLoopNet)).toBeLessThanOrEqual(95);
+    // 3. L3 smart sits cleanly in 80%–90% steady-patrol band (below active play)
+    expect(pct(stSmart.lifetimeNet)).toBeGreaterThanOrEqual(80);
+    expect(pct(stSmart.lifetimeNet)).toBeLessThanOrEqual(90.5);
+    // 4. 2-leg return planning genuinely beats naive 1-step greedy by >= 5%
+    expect(manual2LegNoComm).toBeGreaterThan(manualGreedyBase * 1.05);
+    // 5. Even a human pausing 5s per stop who responds to commissions comfortably beats Smart
+    expect(manualActive5sPause).toBeGreaterThan(stSmart.lifetimeNet * 1.08);
+    // 6. Full active opportunistic play (2-leg + commissions) reaches 110%–125%
+    expect(pct(manualActiveFull)).toBeGreaterThanOrEqual(110);
+    expect(pct(manualActiveFull)).toBeLessThanOrEqual(125);
+    // 7. Heat explainability helper sanity
+    const hex = heatExplain(0.5);
+    expect(hex.heatPct).toBe(50);
+    expect(hex.retentionPct).toBe(81);
+    expect(hex.cooldownSec).toBeGreaterThan(0);
+  });
+
+  it('Batch 2 · 前期至中后期自然成长里程碑节奏校验（L1 / 微面 / L2 / 工坊 / L3）', () => {
+    const s = createInitialState(0);
+    const milestones: Record<string, number> = {};
+    const limitMs = 75 * 60_000;
+    const manualPauseMs = 6_000;
+    let pauseAcc = 0;
+
+    while (s.simTimeMs < limitMs) {
+      // Purchase unlocked milestones as soon as affordable
+      if (s.progression.shuttleUnlocked && !s.progression.shuttlePurchased) {
+        if (
+          dispatchCommand(s, {
+            type: 'purchase-automation',
+            tier: 'shuttle',
+            autoStart: { mode: 'shuttle', a: 'alley', b: 'night' },
+          }).ok
+        ) {
+          milestones.L1_shuttle_min = Number((s.simTimeMs / 60_000).toFixed(1));
+        }
+      }
+      if (s.vehicle.tier === 'trike' && s.vehicle.pendingTier === null) {
+        if (dispatchCommand(s, { type: 'buy-vehicle', tier: 'microvan' }).ok) {
+          milestones.microvan_min = Number((s.simTimeMs / 60_000).toFixed(1));
+        }
+      }
+      if (s.progression.loopUnlocked && !s.progression.loopPurchased) {
+        if (dispatchCommand(s, { type: 'purchase-automation', tier: 'loop' }).ok) {
+          milestones.L2_loop_min = Number((s.simTimeMs / 60_000).toFixed(1));
+          dispatchCommand(s, {
+            type: 'set-autopilot',
+            autopilot: { mode: 'loop', cities: ['alley', 'night', 'glass', 'tidal'], index: 1 },
+          });
+        }
+      }
+      if (s.progression.loopPurchased && !s.factory.built) {
+        if (dispatchCommand(s, { type: 'build-factory' }).ok) {
+          milestones.factory_min = Number((s.simTimeMs / 60_000).toFixed(1));
+        }
+      }
+      if (s.progression.smartUnlocked && !s.progression.smartPurchased) {
+        if (dispatchCommand(s, { type: 'purchase-automation', tier: 'smart' }).ok) {
+          milestones.L3_smart_min = Number((s.simTimeMs / 60_000).toFixed(1));
+        }
+      }
+
+      if (s.vehicle.autopilot === null && (s.vehicle.status === 'docked' || s.vehicle.status === 'arriving')) {
+        if (pauseAcc < manualPauseMs) {
+          advanceGame(s, 2_000);
+          pauseAcc += 2_000;
+          continue;
+        }
+        pauseAcc = 0;
+        const rec = recommendedDestinations(s)[0];
+        dispatchCommand(s, { type: 'dispatch', to: rec.to, goodId: rec.best.goodId });
+      } else {
+        advanceGame(s, 5_000);
+      }
+    }
+
+    console.info('[成长里程碑分钟数]', milestones);
+    expect(milestones.L1_shuttle_min).toBeGreaterThanOrEqual(2.0);
+    expect(milestones.L1_shuttle_min).toBeLessThanOrEqual(4.5);
+    expect(milestones.microvan_min).toBeGreaterThanOrEqual(7.0);
+    expect(milestones.microvan_min).toBeLessThanOrEqual(16.0);
+    expect(milestones.L2_loop_min).toBeGreaterThanOrEqual(12.0);
+    expect(milestones.L2_loop_min).toBeLessThanOrEqual(26.0);
+    expect(milestones.factory_min).toBeGreaterThanOrEqual(20.0);
+    expect(milestones.factory_min).toBeLessThanOrEqual(45.0);
+    expect(milestones.L3_smart_min).toBeGreaterThanOrEqual(32.0);
+    expect(milestones.L3_smart_min).toBeLessThanOrEqual(65.0);
   });
 });

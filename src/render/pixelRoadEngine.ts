@@ -648,6 +648,7 @@ export class PixelRoadEngine {
   private contextLost = false;
 
   private atlas: LoadedPixelAtlas | null = null;
+  private outlineCache = new Map<string, HTMLCanvasElement>();
   private ready = false;
   private disposed = false;
 
@@ -855,6 +856,62 @@ export class PixelRoadEngine {
     this.stampInto(this.fgAlbCtx, this.fgEmiCtx, key, dx, dy);
   }
 
+  /**
+   * Stamps a foreground hero sprite with a cached 1px solid dark-ink pixel outline
+   * so the protagonist & vehicle silhouette pops crisply against detailed shopfronts
+   * with zero per-frame pixel-scan overhead.
+   */
+  stampFgOutlined(key: string, dx: number, dy: number, outlineHex = '#141E2E'): void {
+    if (!this.atlas) return;
+    const e = this.atlas.manifest.entries[key];
+    if (!e) return;
+    const pair = this.atlas.sheets[e.sheet];
+    const cacheKey = `${key}|${outlineHex}`;
+    let outlined = this.outlineCache.get(cacheKey);
+    if (!outlined) {
+      outlined = document.createElement('canvas');
+      outlined.width = e.w + 2;
+      outlined.height = e.h + 2;
+      const octx = outlined.getContext('2d', { willReadFrequently: true });
+      if (octx) {
+        octx.imageSmoothingEnabled = false;
+        octx.drawImage(pair.albedo, e.x, e.y, e.w, e.h, 1, 1, e.w, e.h);
+        const img = octx.getImageData(0, 0, outlined.width, outlined.height);
+        const src = img.data;
+        const w = outlined.width;
+        const h = outlined.height;
+        const r = parseInt(outlineHex.slice(1, 3), 16) || 20;
+        const g = parseInt(outlineHex.slice(3, 5), 16) || 30;
+        const b = parseInt(outlineHex.slice(5, 7), 16) || 46;
+        const out = new Uint8ClampedArray(src);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            if (src[idx + 3] > 128) continue;
+            const hasNeighbor =
+              (x > 0 && src[idx - 4 + 3] > 128) ||
+              (x < w - 1 && src[idx + 4 + 3] > 128) ||
+              (y > 0 && src[idx - w * 4 + 3] > 128) ||
+              (y < h - 1 && src[idx + w * 4 + 3] > 128);
+            if (hasNeighbor) {
+              out[idx] = r;
+              out[idx + 1] = g;
+              out[idx + 2] = b;
+              out[idx + 3] = 255;
+            }
+          }
+        }
+        img.data.set(out);
+        octx.putImageData(img, 0, 0);
+      }
+      this.outlineCache.set(cacheKey, outlined);
+    }
+    const rx = Math.round(dx - e.anchorX);
+    const ry = Math.round(dy - e.anchorY);
+    this.fgAlbCtx.drawImage(outlined, rx - 1, ry - 1);
+    this.fgEmiCtx.drawImage(pair.emissive, e.x, e.y, e.w, e.h, rx, ry, e.w, e.h);
+  }
+
   private stampInto(
     albCtx: CanvasRenderingContext2D,
     emiCtx: CanvasRenderingContext2D,
@@ -1036,6 +1093,7 @@ export class PixelRoadEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.outlineCache.clear();
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     const p = this.glPipe;
