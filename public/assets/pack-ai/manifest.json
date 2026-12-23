@@ -37,14 +37,14 @@
       "sheet": "main",
       "x": 224,
       "y": 2,
-      "w": 54,
-      "h": 80,
-      "anchorX": 27,
-      "anchorY": 80
+      "w": 66,
+      "h": 69,
+      "anchorX": 33,
+      "anchorY": 69
     },
     "road.tidal": {
       "sheet": "main",
-      "x": 280,
+      "x": 292,
       "y": 2,
       "w": 84,
       "h": 66,
@@ -53,7 +53,7 @@
     },
     "road.factory": {
       "sheet": "main",
-      "x": 366,
+      "x": 378,
       "y": 2,
       "w": 84,
       "h": 60,
@@ -62,7 +62,7 @@
     },
     "map.alley": {
       "sheet": "main",
-      "x": 452,
+      "x": 464,
       "y": 2,
       "w": 74,
       "h": 36,
@@ -71,7 +71,7 @@
     },
     "map.night": {
       "sheet": "main",
-      "x": 528,
+      "x": 540,
       "y": 2,
       "w": 76,
       "h": 60,
@@ -80,7 +80,7 @@
     },
     "map.tidal": {
       "sheet": "main",
-      "x": 606,
+      "x": 618,
       "y": 2,
       "w": 76,
       "h": 60,
@@ -89,16 +89,16 @@
     },
     "map.glass": {
       "sheet": "main",
-      "x": 684,
+      "x": 696,
       "y": 2,
-      "w": 45,
-      "h": 66,
-      "anchorX": 22,
-      "anchorY": 66
+      "w": 61,
+      "h": 64,
+      "anchorX": 30,
+      "anchorY": 64
     },
     "map.factory": {
       "sheet": "main",
-      "x": 731,
+      "x": 759,
       "y": 2,
       "w": 46,
       "h": 33,

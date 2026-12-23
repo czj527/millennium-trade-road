@@ -179,9 +179,16 @@ export function createRocketPanel(): PanelModule {
     if (status.allStagesBuilt) {
       const isFirst = status.launches === 0;
       const netProfit = status.nextLaunchReward - status.relaunchCost;
+      const speedBonusPct =
+        Math.min(PHASE_B.rocketMaxSpeedBonusLaunches, status.launches) *
+        Math.round(PHASE_B.rocketSpeedBonusPerLaunch * 100);
+      const speedNote =
+        speedBonusPct > 0
+          ? ` · 航天导航已为车队永久提速 +${speedBonusPct}%（上限 +10%）`
+          : ` · 每次成功回收永久提速地面车队 +2%（上限 +10%）`;
       const econLine = isFirst
-        ? `首飞里程碑赏金 <strong class="pb-mono">${money(status.nextLaunchReward)}</strong>（免费点火）· 成功将显著提振星穹动力（ARD）`
-        : `复用整备 <strong class="pb-mono">${money(status.relaunchCost)}</strong> → 任务赏金 <strong class="pb-mono">${money(status.nextLaunchReward)}</strong>（净 <strong class="pb-mono">+${money(netProfit)}</strong>）· 成功将触发星穹动力利好`;
+        ? `首飞里程碑赏金 <strong class="pb-mono">${money(status.nextLaunchReward)}</strong>（免费点火）· 成功将显著提振星穹动力（ARD）${speedNote}`
+        : `复用整备 <strong class="pb-mono">${money(status.relaunchCost)}</strong> → 任务赏金 <strong class="pb-mono">${money(status.nextLaunchReward)}</strong>（净 <strong class="pb-mono">+${money(netProfit)}</strong>）· 触发星穹动力利好${speedNote}`;
 
       const inFlight = status.phase !== 'idle';
       const btnLabel = inFlight

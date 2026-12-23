@@ -102,7 +102,18 @@ const narrowBarMq = matchMedia('(max-height: 210px)');
 const darkSchemeMq = matchMedia('(prefers-color-scheme: dark)');
 const prefKey = 'millennium-trade-road.display.v4';
 const skinKey = 'millennium-trade-road.skin';
+const desktopStartSkinKey = 'millennium-trade-road.desktopStartSkin';
 const schemeKey = 'color-scheme';
+
+function readDesktopStartSkin(): UiSkin {
+  try {
+    return localStorage.getItem(desktopStartSkinKey) === 'sheet' ? 'sheet' : 'pixel-hud';
+  } catch {
+    return 'pixel-hud';
+  }
+}
+
+let desktopStartSkin: UiSkin = readDesktopStartSkin();
 
 const desktop = createDesktopBridge();
 if (desktop.isDesktop) {
@@ -124,15 +135,15 @@ function loadPrefs() {
     const raw = JSON.parse(store.getItem(prefKey) ?? '{}');
     const savedAmb: AmbienceId = AMBIENCE_CYCLE.includes(raw.ambience) ? raw.ambience : 'sunlit';
     const rawSkin = localStorage.getItem(skinKey);
-    // On Windows desktop, cold-start in the non-intrusive bottom bar (`pixel-hud`) so a previous
-    // workbench session never hijacks boot into a focus-stealing full window (press B / tray to switch).
+    // On Windows desktop, honor explicit `desktopStartSkin` (default `pixel-hud` 168px dock to avoid
+    // cold-start focus steal, matching `index.html` boot script with zero FOUC).
     const savedSkin: UiSkin = desktop.isDesktop
-      ? 'pixel-hud'
+      ? desktopStartSkin
       : rawSkin === 'sheet'
         ? 'sheet'
         : 'pixel-hud';
     return {
-      mini: desktop.isDesktop ? raw.mini !== false : raw.mini === true,
+      mini: desktop.isDesktop ? (savedSkin === 'sheet' ? false : raw.mini !== false) : raw.mini === true,
       quiet: raw.quiet === true,
       camera: (raw.camera === 'corridor' ? 'corridor' : 'follow') as CameraMode,
       moving: !reduceMotionMq.matches && raw.moving !== false,
@@ -176,6 +187,8 @@ let saveOk = true;
 let isResetting = false;
 let displayedCash = s.cash;
 let toastTimer = 0;
+let miniMapAutoCloseTimer = 0;
+let hotkeyWarned = false;
 let audio: AudioContext | undefined;
 
 const isCompact = () => mini || (!desktop.isDesktop && narrowBarMq.matches);
@@ -300,13 +313,23 @@ function syncDesktopWindow(force = false, focus = false) {
 }
 
 function syncDesktopButtons(snap: DesktopSnapshot | null) {
-  const passBtn = el('compactPassBtn');
-  if (!passBtn) return;
   const active = Boolean(snap?.ignoreCursorEvents);
-  passBtn.setAttribute('aria-pressed', String(active));
-  passBtn.title = active
-    ? '鼠标穿透已开启（按 Ctrl+Alt+T 或点击系统托盘图标恢复）'
-    : '开启鼠标穿透（Ctrl+Alt+T 或点击系统托盘恢复）';
+  document.body.classList.toggle('pass-through', active);
+  const roadPass = el('roadPassPill');
+  if (roadPass) roadPass.hidden = !active;
+  const quietPass = el('quietPassPill');
+  if (quietPass) quietPass.hidden = !active;
+  const passBtn = el('compactPassBtn');
+  if (passBtn) {
+    passBtn.setAttribute('aria-pressed', String(active));
+    passBtn.title = active
+      ? '鼠标穿透已开启（按 Ctrl+Alt+T 或点击系统托盘图标恢复）'
+      : '开启鼠标穿透（Ctrl+Alt+T 或点击系统托盘恢复）';
+  }
+  if (snap && snap.setupWarnings.length > 0 && !hotkeyWarned) {
+    hotkeyWarned = true;
+    notify(`部分全局热键被占用，请使用系统托盘控制（详见设置）`);
+  }
 }
 
 function applyColorScheme(next: SchemePref, persistStorage = true) {
@@ -985,7 +1008,11 @@ function act(cmd: Command): boolean {
       if (camera === 'follow') road.triggerLoadBounce();
       playChime('depart');
       if (mini && miniMapOpen) {
-        window.setTimeout(() => setMiniMapOpen(false), 700);
+        clearTimeout(miniMapAutoCloseTimer);
+        miniMapAutoCloseTimer = window.setTimeout(() => {
+          miniMapAutoCloseTimer = 0;
+          setMiniMapOpen(false);
+        }, 700);
       }
     } else if (cmd.type === 'purchase-automation' && cmd.tier === 'shuttle') {
       triggerMilestoneCelebration(
@@ -1160,6 +1187,20 @@ drawerCtrl = createDrawerController(
           realignDock: () => {
             void desktop.realignDock().then(() => notify('已按当前显示器工作区重新贴底对齐'));
           },
+          getStartSkin: () => desktopStartSkin,
+          setStartSkin: (next: UiSkin) => {
+            desktopStartSkin = next;
+            try {
+              localStorage.setItem(desktopStartSkinKey, next);
+            } catch {
+              // ignore storage errors
+            }
+            notify(
+              next === 'sheet'
+                ? '下次桌面启动将直接打开商业工作台（全窗）'
+                : '下次桌面启动将保持 168px 底栏（不抢焦点）',
+            );
+          },
         }
       : undefined,
   },
@@ -1187,6 +1228,7 @@ sheetWb = createSheetWorkbook(el('sheetWorkbook'), s, {
   getSaveOk: () => saveOk,
   onRequestUpgrade: openUpgradeModal,
   onRequestResetSave: openResetModal,
+  onRequestImportSave: openImportSaveModal,
 });
 
 let prevMono = performance.now();
@@ -1452,6 +1494,10 @@ function setQuiet(next: boolean) {
 }
 
 function setMiniMapOpen(open: boolean) {
+  if (miniMapAutoCloseTimer) {
+    clearTimeout(miniMapAutoCloseTimer);
+    miniMapAutoCloseTimer = 0;
+  }
   if (open && isCompact()) {
     if (quiet) {
       quiet = false;
@@ -1490,6 +1536,8 @@ function syncDisplayMode(focusDesktop = false) {
   el('compactIndustryBtn').hidden = !compact;
   el('compactStocksBtn').hidden = !compact;
   el('compactRoomBtn').hidden = !compact;
+  el('compactSheetBtn').hidden = !compact;
+  el('compactSysSep').hidden = !compact;
   el('compactQuietBtn').hidden = !compact;
   el('compactPassBtn').hidden = !(compact && desktop.isDesktop);
   el('compactHideBtn').hidden = !(compact && desktop.isDesktop);
@@ -1537,6 +1585,15 @@ el('compactIndustryBtn').onclick = () => {
 };
 el('compactStocksBtn').onclick = () => drawerCtrl.open('stocks');
 el('compactRoomBtn').onclick = () => drawerCtrl.open('room');
+el('compactSheetBtn').onclick = () => {
+  preSheetMini = mini;
+  mini = false;
+  quiet = false;
+  miniMapOpen = false;
+  applySkin('sheet', true);
+  syncDisplayMode(true);
+  sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
+};
 el('rocketReadyChip').onclick = () => drawerCtrl.open('rocket');
 
 el('camPill').querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
@@ -1596,12 +1653,21 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
   const k = e.key.toLowerCase();
-  if (e.key === '1' || e.key === '2' || e.key === '3') {
+  const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
+  const activeEl = document.activeElement as HTMLElement | null;
+  if ((e.key === '1' || e.key === '2' || e.key === '3') && noMod) {
     mapCtrl.selectCityByRank(Number(e.key) - 1);
     sheetWb?.sync(true);
-  } else if (e.key === 'Enter' && (document.activeElement === document.body || document.activeElement === el('wbGridHost'))) {
+  } else if (
+    e.key === 'Enter' &&
+    noMod &&
+    (activeEl === document.body ||
+      activeEl === el('wbGridHost') ||
+      Boolean(activeEl?.matches('[data-pick-dest], [data-pick-good], [data-map-city]')))
+  ) {
+    e.preventDefault();
     mapCtrl.launchSelected();
-  } else if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  } else if (k === 'b' && noMod) {
     const targetSkin: UiSkin = skin === 'sheet' ? 'pixel-hud' : 'sheet';
     applySkin(targetSkin, targetSkin === 'sheet');
     if (targetSkin !== 'sheet') {
@@ -1609,13 +1675,13 @@ window.addEventListener('keydown', (e) => {
     } else {
       sheetWb?.setStatusMessage('已切换至商业数据工作台（H 切纯表 / B 返回图形视图）');
     }
-  } else if (k === 'h' && skin === 'sheet' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  } else if (k === 'h' && skin === 'sheet' && noMod) {
     sheetWb?.toggleCharts();
-  } else if (k === 'v' && skin !== 'sheet' && !quiet && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  } else if (k === 'v' && skin !== 'sheet' && !quiet && noMod) {
     setCamera(camera === 'follow' ? 'corridor' : 'follow', false);
-  } else if (k === 'q' && skin !== 'sheet' && isCompact() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  } else if (k === 'q' && skin !== 'sheet' && isCompact() && noMod) {
     setQuiet(!quiet);
-  } else if (k === 'm' && skin !== 'sheet' && isCompact()) {
+  } else if (k === 'm' && skin !== 'sheet' && isCompact() && noMod) {
     setMiniMapOpen(!miniMapOpen);
   } else if (e.key === 'Escape') {
     if (mapCtrl.isEditingLoop()) mapCtrl.cancelLoopEdit();

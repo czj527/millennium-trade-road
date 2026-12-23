@@ -200,11 +200,17 @@ export function createStocksPanel(): PanelModule {
       .map((p) => `${p.shares}:${p.costBasis}`)
       .join(',');
     const priceSig = Object.values(s.stocks.prices).join(',');
+    const affordSig = unlocked
+      ? getStockQuotes(s)
+          .map((q) => `${q.maxBuyableShares}:${q.maxBuyableByCap}:${q.maxBuyableByCash}`)
+          .join(',')
+      : 'locked';
     return [
       unlocked,
       s.stocks.lastUpdateEpoch,
       priceSig,
       posSig,
+      affordSig,
       s.stocks.realizedPnl,
       s.stocks.lifetimeFees,
       Math.floor(s.cash / 50),

@@ -2,6 +2,8 @@ import { formatMoney as money } from '../core/balance';
 import { exportSaveJson, importSaveJson, type ImportSaveResult } from '../core/save';
 import type { PanelCtx, PanelModule } from './panelTypes';
 
+const MAX_SAVE_IMPORT_BYTES = 1024 * 1024; // 1 MiB safety limit
+
 function saveFilename(): string {
   const d = new Date();
   const yyyy = d.getFullYear();
@@ -103,6 +105,11 @@ export function createSavePanel(): PanelModule {
       render();
       return;
     }
+    if (trimmed.length > MAX_SAVE_IMPORT_BYTES) {
+      lastResult = { ok: false, error: '存档内容超过 1 MB 上限，请确认选择了正确的 JSON 存档。' };
+      render();
+      return;
+    }
     lastResult = importSaveJson(trimmed, Date.now());
     render();
   }
@@ -175,6 +182,12 @@ export function createSavePanel(): PanelModule {
     const input = e.target as HTMLInputElement;
     if (!input || !input.matches('[data-save-file]') || !input.files?.[0]) return;
     const file = input.files[0];
+    if (file.size > MAX_SAVE_IMPORT_BYTES) {
+      lastResult = { ok: false, error: '存档文件过大（上限 1 MB），请确认选择了正确的 JSON 存档。' };
+      render();
+      input.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       rawDraft = typeof reader.result === 'string' ? reader.result : '';

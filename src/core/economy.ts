@@ -7,6 +7,7 @@ import {
   GOODS,
   GOOD_IDS,
   PHASE_A,
+  PHASE_B,
   VEHICLES,
   getRoadLink,
   type CityId,
@@ -32,6 +33,21 @@ export const effectiveVehicleSpec = (state: GameState) =>
   VEHICLES.find((v) => v.id === (state.vehicle.pendingTier ?? state.vehicle.tier))!;
 export const nextVehicle = (state: GameState) =>
   VEHICLES[VEHICLES.indexOf(effectiveVehicleSpec(state)) + 1];
+
+export const factoryRawCap = (state: GameState): number =>
+  state.vehicle.tier === 'box-truck' ? PHASE_A.factoryRawCapBoxTruck : PHASE_A.factoryRawCap;
+
+export const factoryFinishedCap = (state: GameState): number =>
+  state.vehicle.tier === 'box-truck' ? PHASE_A.factoryFinishedCapBoxTruck : PHASE_A.factoryFinishedCap;
+
+export const factorySelfBatchUnits = (state: GameState): number =>
+  state.vehicle.tier === 'box-truck' ? PHASE_A.factorySelfUnitsBoxTruck : PHASE_A.factorySelfUnits;
+
+/** Permanent subtle ground-fleet cruise speed multiplier unlocked by successful rocket recoveries. */
+export const rocketSpeedMultiplier = (state: GameState): number => {
+  const launches = Math.min(PHASE_B.rocketMaxSpeedBonusLaunches, Math.max(0, state.rocket?.launches ?? 0));
+  return 1 - launches * PHASE_B.rocketSpeedBonusPerLaunch;
+};
 
 /** Liquid working capital (cash + in-transit cargo cost). Used for spend-reserve guards. */
 export const liquidCapital = (state: GameState) => state.cash + state.vehicle.cargoCost;
@@ -123,7 +139,8 @@ export function routeDurationMs(
   const tier = typeof tierOrState === 'string' ? tierOrState : tierOrState.vehicle.tier;
   const spec = VEHICLES.find((v) => v.id === tier)!;
   const link = getRoadLink(from, to);
-  return Math.round((spec.cycleMs * link.distanceFactor) / 100) * 100;
+  const speedMult = typeof tierOrState === 'string' ? 1 : rocketSpeedMultiplier(tierOrState);
+  return Math.round((spec.cycleMs * link.distanceFactor * speedMult) / 100) * 100;
 }
 
 export function getRouteQuote(
@@ -144,7 +161,7 @@ export function getRouteQuote(
   const buy = Math.round(base * CITIES[from].supplyFactor * (source ? 0.78 : 1.02));
   // Saturation reduces only the spread, never the principal. Round up to keep the floor intact.
   const spread = Math.round(
-    (source ? 25 : 7) *
+    (source ? 25 : demand ? 11 : 8) *
       (demand ? 1.6 : 0.8) *
       CITIES[to].demandFactor *
       market *
@@ -208,7 +225,7 @@ export function canSupplyFactoryRaw(state: GameState, to: CityId): boolean {
     state.factory.built &&
     state.factory.mode === 'self-operated' &&
     to === FACTORY_CITY &&
-    state.factory.rawStock < PHASE_A.factoryRawCap
+    state.factory.rawStock < factoryRawCap(state)
   );
 }
 
@@ -509,7 +526,7 @@ export function quoteFactoryRawSupply(state: GameState, fromOverride?: CityId) {
   const heat = state.saturation[routeKey(from, FACTORY_CITY, FACTORY_RAW_GOOD)] ?? 0;
   const q = getRouteQuote(from, FACTORY_CITY, FACTORY_RAW_GOOD, state.simTimeMs, heat, false);
   const funds = state.vehicle.status === 'docked' ? state.cash : liquidCapital(state);
-  const space = Math.max(0, PHASE_A.factoryRawCap - state.factory.rawStock);
+  const space = Math.max(0, factoryRawCap(state) - state.factory.rawStock);
   const quantity = Math.min(vehicleSpec(state).capacity, space, Math.floor(funds / q.buy));
   const cost = quantity * q.buy;
   const durationMs = routeDurationMs(state, from, FACTORY_CITY);

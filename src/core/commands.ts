@@ -438,7 +438,7 @@ export function dispatchCommand(state: GameState, command: Command): CommandResu
       state.rocket.stages[stage] = true;
       state.rocket.lifetimeSpent += spec.cost;
       log(state, 'rocket', `火箭工程进度：「${spec.name}」已落成`, -spec.cost);
-      triggerStockNews(state, 'aero-dynamics', 0.07, `火箭「${spec.name}」验收通过，星穹动力利好`);
+      triggerStockNews(state, 'aero-dynamics', 0.09, `火箭「${spec.name}」验收通过，星穹动力利好`);
       syncStocks(state, false);
       return ok(`已完成火箭阶段「${spec.name}」`);
     }

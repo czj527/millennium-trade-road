@@ -108,8 +108,8 @@ body.mini .compact-hide-btn {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-inline-size: 24px;
-  min-block-size: 22px;
+  min-inline-size: 26px;
+  min-block-size: 26px;
   padding: 0 6px;
   border: var(--border-w) solid var(--border-strong);
   background: var(--bg-panel);
@@ -119,16 +119,50 @@ body.mini .compact-hide-btn {
   white-space: nowrap;
 }
 
+body.mini .compact-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
 body.mini .compact-tool-btn,
 body.mini .compact-quiet-btn {
   color: var(--text-primary);
-  padding: 0 5px;
+  padding: 0 6px;
 }
 
 body.mini .compact-pass-btn[aria-pressed='true'] {
   border-color: var(--highlight);
   background: var(--highlight-bg);
   color: var(--highlight-deep);
+}
+
+.pass-active-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1.5px solid var(--highlight);
+  background: var(--highlight-bg);
+  color: var(--highlight-deep);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pass-active-pill[hidden] {
+  display: none;
+}
+
+body.pass-through #roadStrip {
+  border-top: 2px solid var(--highlight);
+}
+
+body.pass-through .quiet-strip {
+  border-top: 2px solid var(--highlight);
 }
 
 @media (hover: hover) {
@@ -185,6 +219,20 @@ body.mini.mini-map-open #stage {
   border: var(--border-w) solid var(--border-strong);
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
   z-index: 25;
+}
+
+@media (max-width: 820px) {
+  body.mini.mini-map-open #stage {
+    grid-template-columns: minmax(0, 1fr) 256px;
+  }
+}
+
+@media (max-width: 680px) {
+  body.mini.mini-map-open #stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(170px, 1fr) minmax(210px, auto);
+    overflow-y: auto;
+  }
 }
 
 body.mini.mini-map-open #closeMiniMap {

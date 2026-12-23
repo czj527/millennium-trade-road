@@ -17,16 +17,20 @@ import {
   canPickupFactoryFinished,
   canSupplyFactoryRaw,
   commissionBonusForOrder,
+  factoryFinishedCap,
   factoryFinishedUnitPrice,
+  factoryRawCap,
+  factorySelfBatchUnits,
   getRouteQuote,
   marketFactor,
   order,
+  quoteFactoryFinished,
   quoteTrip,
   routeDurationMs,
   routeKey,
   vehicleSpec,
 } from './economy';
-import { rocketPhaseDurationMs, syncStocks, triggerStockNews } from './phaseB';
+import { getMaxOfflineMs, rocketPhaseDurationMs, syncStocks, triggerStockNews } from './phaseB';
 import type { CargoKind, CommandResult, FeedKind, GameState, OfflineReceipt } from './types';
 
 export function log(state: GameState, kind: FeedKind, text: string, amount?: number) {
@@ -195,7 +199,7 @@ export function startTrip(
     }
     const heat = state.saturation[routeKey(from, to, FACTORY_RAW_GOOD)] ?? 0;
     const quote = getRouteQuote(from, to, FACTORY_RAW_GOOD, state.simTimeMs, heat, offline);
-    const space = Math.max(0, PHASE_A.factoryRawCap - f.rawStock);
+    const space = Math.max(0, factoryRawCap(state) - f.rawStock);
     const maxAffordable = Math.floor(state.cash / quote.buy);
     const maxPossible = Math.min(capacity, space, maxAffordable);
     const actualQuantity =
@@ -324,30 +328,70 @@ export function autopilotDepart(state: GameState, offline = false): void {
     plan.index = nextIndex;
     to = plan.cities[nextIndex];
   } else {
-    // L3 Smart Dispatch: congestion-first whole-bay steady patrol.
-    // Prioritizes the coolest non-backtracking corridor across all 4 hubs (keeping network saturation
-    // balanced without chasing short-term wave peaks, commissions, or hand-crafted optimal triangles).
+    // L3 Smart Dispatch: congestion-first whole-bay steady patrol + self-operated workshop synergy.
     const candidates = CITY_IDS.filter((cityId) => cityId !== v.currentCity);
-    let bestTarget = candidates[0];
-    let bestScore = -Infinity;
-    for (const candidate of candidates) {
-      const catalog = bestStandardOfferForLeg(state, v.currentCity, candidate, true);
-      // Strongly prefer low heat & non-backtracking; use gentle cube-root of catalog yield
-      // so smart avoids terrible routes without collapsing into the single optimal 3-city triangle.
-      const coolness = Math.max(0.1, 1.05 - catalog.offer.heat);
-      const backtrackPenalty = candidate === v.previousCity ? 0.35 : 1;
-      const yieldWeight = Math.cbrt(Math.max(1, catalog.offer.netPerMin));
-      const score = coolness * backtrackPenalty * yieldWeight;
-      if (score > bestScore) {
-        bestScore = score;
-        bestTarget = candidate;
+    let bestTarget: CityId | null = null;
+    if (!offline && f.built && f.mode === 'self-operated') {
+      const selfUnits = factorySelfBatchUnits(state);
+      const rawCap = factoryRawCap(state);
+      const rawOrigin = GOODS[FACTORY_RAW_GOOD].origin;
+      if (
+        v.currentCity === FACTORY_CITY &&
+        f.finishedStock >= Math.min(selfUnits, vehicleSpec(state).capacity)
+      ) {
+        let bestFinNet = -Infinity;
+        for (const candidate of candidates) {
+          const fin = quoteFactoryFinished(state, candidate, false, false);
+          if (fin && fin.net > bestFinNet) {
+            bestFinNet = fin.net;
+            bestTarget = candidate;
+          }
+        }
+      } else if (
+        v.currentCity === rawOrigin &&
+        f.rawStock <= rawCap - selfUnits &&
+        state.cash - PHASE_A.reserve >=
+          getRouteQuote(rawOrigin, FACTORY_CITY, FACTORY_RAW_GOOD, state.simTimeMs, 0, false).buy *
+            4
+      ) {
+        bestTarget = FACTORY_CITY;
       }
     }
-    to = bestTarget;
+
+    if (!bestTarget) {
+      let bestScore = -Infinity;
+      const selfUnits = factorySelfBatchUnits(state);
+      const rawOrigin = GOODS[FACTORY_RAW_GOOD].origin;
+      const selfActive = !offline && f.built && f.mode === 'self-operated';
+      const needsRaw =
+        selfActive && f.rawStock < Math.max(selfUnits * 2, vehicleSpec(state).capacity);
+      const readyPickup =
+        selfActive && f.finishedStock >= Math.min(vehicleSpec(state).capacity, selfUnits);
+
+      for (const candidate of candidates) {
+        const catalog = bestStandardOfferForLeg(state, v.currentCity, candidate, true);
+        // Strongly prefer low heat & non-backtracking; use gentle cube-root of catalog yield
+        // so smart avoids terrible routes without collapsing into the single optimal 3-city triangle.
+        const coolness = Math.max(0.1, 1.05 - catalog.offer.heat);
+        const backtrackPenalty = candidate === v.previousCity ? 0.35 : 1;
+        const yieldWeight = Math.cbrt(Math.max(1, catalog.offer.netPerMin));
+        let chainBoost = 1;
+        if (readyPickup && candidate === FACTORY_CITY) chainBoost = 2.6;
+        else if (needsRaw && candidate === rawOrigin) chainBoost = 2.4;
+        const score = coolness * backtrackPenalty * yieldWeight * chainBoost;
+        if (score > bestScore) {
+          bestScore = score;
+          bestTarget = candidate;
+        }
+      }
+    }
+    to = bestTarget ?? candidates[0];
   }
 
-  // L2 Custom Loop uniquely supports self-operated Battery Workshop logistics automation!
-  if (!offline && plan.mode === 'loop' && f.built && f.mode === 'self-operated') {
+  // L2 Custom Loop & L3 Smart Dispatch both support self-operated Battery Workshop logistics automation!
+  if (!offline && (plan.mode === 'loop' || plan.mode === 'smart') && f.built && f.mode === 'self-operated') {
+    const selfUnits = factorySelfBatchUnits(state);
+    const rawCap = factoryRawCap(state);
     // 1. Outbound from workshop hub: pick up finished portable-power when ready
     if (
       canPickupFactoryFinished(state, v.currentCity, to) &&
@@ -368,12 +412,12 @@ export function autopilotDepart(state: GameState, offline = false): void {
     if (
       v.currentCity === GOODS[FACTORY_RAW_GOOD].origin &&
       canSupplyFactoryRaw(state, to) &&
-      f.rawStock <= PHASE_A.factoryRawCap - PHASE_A.factorySelfUnits
+      f.rawStock <= rawCap - selfUnits
     ) {
       const q = getRouteQuote(v.currentCity, to, FACTORY_RAW_GOOD, state.simTimeMs, 0, offline);
       const spendable = Math.max(0, state.cash - PHASE_A.reserve);
       const affordable = Math.floor(spendable / q.buy);
-      const space = PHASE_A.factoryRawCap - f.rawStock;
+      const space = rawCap - f.rawStock;
       const qty = Math.min(vehicleSpec(state).capacity, space, affordable);
       if (qty >= 4) {
         const res = startTrip(state, to, FACTORY_RAW_GOOD, qty, offline, {
@@ -415,7 +459,8 @@ function deliver(state: GameState, offline: boolean) {
 
   if (v.cargoQuantity > 0 && goodId !== null) {
     if (cargoKind === 'factory-raw' && f.built && to === FACTORY_CITY) {
-      const space = Math.max(0, PHASE_A.factoryRawCap - f.rawStock);
+      const rawCap = factoryRawCap(state);
+      const space = Math.max(0, rawCap - f.rawStock);
       const toStore = Math.min(v.cargoQuantity, space);
       const overflow = v.cargoQuantity - toStore;
       const storeCost =
@@ -449,7 +494,7 @@ function deliver(state: GameState, offline: boolean) {
           'factory',
           overflow > 0
             ? `工坊入库回收电芯 × ${toStore}（余 ${overflow} 件市价售出）`
-            : `工坊入库回收电芯 × ${toStore}（原料仓 ${f.rawStock}/${PHASE_A.factoryRawCap}）`,
+            : `工坊入库回收电芯 × ${toStore}（原料仓 ${f.rawStock}/${rawCap}）`,
           overflowNet > 0 ? overflowNet : undefined,
         );
       }
@@ -576,12 +621,10 @@ function manufacture(state: GameState, offline: boolean) {
   }
 
   if (f.mode === 'self-operated') {
-    if (f.rawStock > 0 && f.finishedStock < PHASE_A.factoryFinishedCap) {
-      const units = Math.min(
-        PHASE_A.factorySelfUnits,
-        f.rawStock,
-        PHASE_A.factoryFinishedCap - f.finishedStock,
-      );
+    const finCap = factoryFinishedCap(state);
+    const selfUnits = factorySelfBatchUnits(state);
+    if (f.rawStock > 0 && f.finishedStock < finCap) {
+      const units = Math.min(selfUnits, f.rawStock, finCap - f.finishedStock);
       const movedCost =
         units >= f.rawStock ? f.rawCostBasis : Math.round((f.rawCostBasis * units) / f.rawStock);
       f.rawStock -= units;
@@ -594,7 +637,7 @@ function manufacture(state: GameState, offline: boolean) {
       log(
         state,
         'factory',
-        `工坊自产便携电源 × ${units} 入成品仓（待提货 ${f.finishedStock}/${PHASE_A.factoryFinishedCap}）`,
+        `工坊自产便携电源 × ${units} 入成品仓（待提货 ${f.finishedStock}/${finCap}）`,
       );
       maybeNotifyFactoryBatchNews(state);
       return;
@@ -689,7 +732,7 @@ function maybeNotifyFactoryBatchNews(state: GameState) {
     triggerStockNews(
       state,
       'aero-dynamics',
-      0.05,
+      0.075,
       `工坊累计交付 ${state.factory.batches} 批电源，星穹动力产能受关注`,
     );
   }
@@ -713,14 +756,16 @@ function advanceRocketPhase(state: GameState, offline: boolean) {
     const isFirst = r.launches === 0;
     const reward = isFirst ? PHASE_B.rocketFirstLaunchReward : PHASE_B.rocketRelaunchReward;
     const launchCost = isFirst ? 0 : PHASE_B.rocketRelaunchCost;
-    const netReward = reward - launchCost;
+    const rawNet = reward - launchCost;
+    const netReward = settle(rawNet, offline);
+    const payout = launchCost + netReward;
     r.phase = 'idle';
     r.phaseElapsedMs = 0;
     r.cooldownRemainingMs = PHASE_B.rocketCooldownMs;
     r.launches++;
-    r.lifetimeRewards += reward;
+    r.lifetimeRewards += payout;
     r.lastLaunchAtMs = state.simTimeMs;
-    state.cash += reward;
+    state.cash += payout;
     state.lifetimeNet += netReward;
     if (!offline) {
       log(
@@ -734,7 +779,7 @@ function advanceRocketPhase(state: GameState, offline: boolean) {
       triggerStockNews(
         state,
         'aero-dynamics',
-        isFirst ? 0.12 : 0.06,
+        isFirst ? 0.12 : 0.085,
         isFirst ? '星穹动力首飞垂直回收成功！' : `第 ${r.launches} 次火箭复用任务圆满完成`,
       );
     }
@@ -749,10 +794,17 @@ function newTip(state: GameState) {
   const slot = Math.floor(state.simTimeMs / PHASE_A.eventIntervalMs);
   const goodId: GoodId = GOOD_IDS[slot % GOOD_IDS.length];
   const good = GOODS[goodId];
-  const from = good.origin;
+  const isRedist = slot >= 2 && slot % 3 === 0;
   const to = good.destinations[Math.floor(slot / GOOD_IDS.length) % good.destinations.length];
-  const bonusRate = PHASE_A.commissionBonusRate;
-  const flatBonus = Math.round(vehicleSpec(state).capacity * PHASE_A.commissionFlatPerCap);
+  const nonOriginCandidates = CITY_IDS.filter((cid) => cid !== good.origin && cid !== to);
+  const from =
+    isRedist && nonOriginCandidates.length > 0
+      ? nonOriginCandidates[slot % nonOriginCandidates.length]
+      : good.origin;
+  const bonusRate = isRedist ? PHASE_A.commissionBonusRate + 0.76 : PHASE_A.commissionBonusRate;
+  const flatBonus = Math.round(
+    vehicleSpec(state).capacity * PHASE_A.commissionFlatPerCap * (isRedist ? 2.1 : 1),
+  );
   const pctLabel = Math.round(bonusRate * 100);
   state.marketTip = {
     id: state.nextId++,
@@ -761,14 +813,14 @@ function newTip(state: GameState) {
     to,
     bonusRate,
     flatBonus,
-    title: `急单：${CITIES[from].name}→${CITIES[to].name} ${good.name} (+${pctLabel}%+¥${flatBonus})`,
-    detail: `${CITIES[to].name}加急委托：从${CITIES[from].name}运送${good.name}，享价差 +${pctLabel}% 且另补 ¥${flatBonus} 准点奖（忽略无惩罚）。`,
+    title: `${isRedist ? '跨仓急调' : '急单'}：${CITIES[from].name}→${CITIES[to].name} ${good.name} (+${pctLabel}%+¥${flatBonus})`,
+    detail: `${CITIES[to].name}${isRedist ? '临时断货跨仓调拨' : '加急委托'}：从${CITIES[from].name}运送${good.name}，享价差 +${pctLabel}% 且另补 ¥${flatBonus} 准点奖（忽略无惩罚）。`,
     expiresAtMs: state.simTimeMs + PHASE_A.eventLifetimeMs,
     accepted: false,
   };
   const current = state.stocks.news;
   if (!current || current.expiresAtMs <= state.simTimeMs || Math.abs(current.impact) < 0.05) {
-    triggerStockNews(state, 'bay-logistics', 0.02, `${CITIES[good.destinations[0]].name}急调${good.name}，运力走俏`);
+    triggerStockNews(state, 'bay-logistics', 0.04, `${CITIES[to].name}急调${good.name}，运力走俏`);
   }
 }
 
@@ -863,7 +915,7 @@ export function advanceGame(state: GameState, elapsedMs: number, { offline = fal
 
 export function applyOfflineCatchUp(state: GameState, now = Date.now()): OfflineReceipt {
   const elapsedMs = Math.max(0, now - state.lastTickAt);
-  const appliedMs = Math.min(elapsedMs, PHASE_A.maxOfflineMs);
+  const appliedMs = Math.min(elapsedMs, getMaxOfflineMs(state));
   const before = state.lifetimeNet;
   if (appliedMs > 0) advanceGame(state, appliedMs, { offline: true });
   state.lastTickAt = Math.max(now, state.lastTickAt);

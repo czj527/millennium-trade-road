@@ -1551,6 +1551,22 @@ svg {
   text-overflow: ellipsis;
 }
 
+.quiet-pass {
+  margin-left: 4px;
+  padding: 0 8px;
+  height: 22px;
+  line-height: 20px;
+  border: 1.5px solid var(--highlight);
+  background: var(--highlight-bg);
+  color: var(--highlight-deep);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.quiet-pass[hidden] {
+  display: none;
+}
+
 .quiet-restore-btn {
   margin-left: auto;
   display: inline-flex;

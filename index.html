@@ -9,7 +9,10 @@
       var cs = localStorage.getItem('color-scheme');
       document.querySelector('meta[name="color-scheme"]').content =
         cs === 'light' || cs === 'dark' ? cs : 'light dark';
-      var sk = localStorage.getItem('millennium-trade-road.skin');
+      var isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+      var sk = isTauri
+        ? localStorage.getItem('millennium-trade-road.desktopStartSkin')
+        : localStorage.getItem('millennium-trade-road.skin');
       document.documentElement.dataset.skin = sk === 'sheet' ? 'sheet' : 'pixel-hud';
     } catch {}
   </script>
@@ -192,6 +195,7 @@
         <span class="quiet-seg quiet-rate" id="quietRate">停靠待命</span>
         <span class="quiet-seg quiet-factory" id="quietFactory" hidden></span>
         <span class="quiet-seg quiet-rocket" id="quietRocket" hidden></span>
+        <span class="quiet-seg quiet-pass" id="quietPassPill" hidden>穿透中 · Ctrl+Alt+T / 点托盘恢复</span>
         <button type="button" class="quiet-restore-btn" id="quietRestoreBtn" title="退出静默条 (Q 或双击)">
           <i data-lucide="maximize-2" aria-hidden="true"></i><span>恢复</span>
         </button>
@@ -212,6 +216,7 @@
         </div>
 
         <div class="road-right-group">
+          <span class="pass-active-pill" id="roadPassPill" hidden title="窗口处于鼠标穿透状态，按 Ctrl+Alt+T 或点击系统托盘图标恢复交互">穿透中 · Ctrl+Alt+T</span>
           <span class="road-cargo-badge" id="roadCargoBadge">空车待命</span>
           <button type="button" class="road-rocket-chip" id="rocketReadyChip" hidden title="发射塔架已就绪，点击打开火箭面板">塔架就绪</button>
           <button type="button" class="road-tip-btn" id="eventBtn" hidden>
@@ -234,6 +239,10 @@
           <button type="button" class="compact-tool-btn" id="compactRoomBtn" hidden title="个人小屋" aria-label="打开小屋面板">
             <i data-lucide="home" aria-hidden="true"></i>
           </button>
+          <button type="button" class="compact-tool-btn" id="compactSheetBtn" hidden title="切换商业数据工作台 (0 FPS，快捷键 B)" aria-label="切换商业数据工作台">
+            <i data-lucide="table-2" aria-hidden="true"></i>
+          </button>
+          <span class="compact-sep" id="compactSysSep" hidden aria-hidden="true"></span>
           <button type="button" class="compact-quiet-btn" id="compactQuietBtn" hidden title="进入 32px 静默条 (Q，0 FPS)" aria-label="进入静默条">
             <i data-lucide="minus-square" aria-hidden="true"></i>
           </button>

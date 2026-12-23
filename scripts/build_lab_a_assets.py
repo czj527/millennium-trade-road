@@ -21,6 +21,7 @@ Key visual guarantees (fixing every uncanny flaw of v1):
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
@@ -32,11 +33,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import sanitize_pixel_sprites as sps  # noqa: E402
 
-ART_DIR = Path(
-    r"C:\Users\czj\.gemini\antigravity\brain\26e23d46-fa82-4dad-a0d1-acf40dfbaf41"
-)
-OUT_DIR = ROOT / "public" / "assets" / "lab-a"
-PREVIEW_DIR = ART_DIR / "scratch"
+DEFAULT_SRC_DIR = ROOT / "art-src" / "lab-a"
+DEFAULT_OUT_DIR = ROOT / "public" / "assets" / "lab-a"
 
 
 def crisp_downsample(cut: Image.Image, max_w: int, max_h: int) -> Image.Image:
@@ -255,24 +253,23 @@ def build_sprite_emissive(key: str, albedo: Image.Image) -> Image.Image:
         paint_emissive_rect(em, albedo, 1, 34, 3, 36, (255, 72, 64, 255), skip_dark_mullion=False, preserve_detail=False)
 
     elif key == "road.glass":
-        # 3-story sunlit Glass Bay tech-commerce plaza: exact window bays + ground atrium + column sconces
-        # 3rd floor office curtain walls
-        paint_emissive_rect(em, albedo, 10, 26, 41, 45, warm_soft, skip_dark_mullion=True, mullion_lum=88)
-        paint_emissive_rect(em, albedo, 49, 26, 62, 45, warm_win, skip_dark_mullion=True, mullion_lum=88)
-        paint_emissive_rect(em, albedo, 70, 26, 102, 45, warm_soft, skip_dark_mullion=True, mullion_lum=88)
-        # 2nd floor office curtain walls
-        paint_emissive_rect(em, albedo, 10, 56, 41, 75, warm_win, skip_dark_mullion=True, mullion_lum=88)
-        paint_emissive_rect(em, albedo, 49, 56, 62, 75, warm_soft, skip_dark_mullion=True, mullion_lum=88)
-        paint_emissive_rect(em, albedo, 70, 56, 102, 75, warm_win, skip_dark_mullion=True, mullion_lum=88)
-        # 1st floor boutique cafe, grand glass atrium & lounge
-        paint_emissive_rect(em, albedo, 11, 93, 33, 111, (255, 208, 122, 210), skip_dark_mullion=True, mullion_lum=86)
-        paint_emissive_rect(em, albedo, 39, 93, 72, 113, (255, 214, 128, 225), skip_dark_mullion=True, mullion_lum=82)
-        paint_emissive_rect(em, albedo, 78, 93, 100, 111, (255, 208, 122, 205), skip_dark_mullion=True, mullion_lum=86)
+        # Restrained night-office illumination (~35% lit panes with mixed warm/cool depth,
+        # preventing uniform billboard glare on dark office desktops).
+        cool_office = (146, 218, 242, 138)
+        # 3rd floor: left wing warm overtime desk + dark center/right bays
+        paint_emissive_rect(em, albedo, 10, 26, 30, 44, warm_dim, skip_dark_mullion=True, mullion_lum=88)
+        paint_emissive_rect(em, albedo, 84, 30, 100, 44, cool_office, skip_dark_mullion=True, mullion_lum=88)
+        # 2nd floor: center bay cool tech monitor light + right bay warm soft glow (left bay unlit)
+        paint_emissive_rect(em, albedo, 49, 56, 62, 74, cool_office, skip_dark_mullion=True, mullion_lum=88)
+        paint_emissive_rect(em, albedo, 70, 56, 94, 74, warm_soft, skip_dark_mullion=True, mullion_lum=88)
+        # 1st floor: cozy grand atrium doorway + subtle cafe corner (side bay mostly dimmed)
+        paint_emissive_rect(em, albedo, 13, 96, 29, 110, warm_dim, skip_dark_mullion=True, mullion_lum=86)
+        paint_emissive_rect(em, albedo, 41, 94, 70, 112, (255, 206, 122, 178), skip_dark_mullion=True, mullion_lum=82)
         # Rooftop stairhead skylight
-        paint_emissive_rect(em, albedo, 50, 5, 61, 15, (144, 226, 240, 140), skip_dark_mullion=True, mullion_lum=78)
+        paint_emissive_rect(em, albedo, 51, 6, 60, 14, (144, 222, 238, 128), skip_dark_mullion=True, mullion_lum=78)
         # Twin exterior stone column sconces
-        paint_emissive_rect(em, albedo, 4, 93, 6, 99, (255, 236, 158, 255), skip_dark_mullion=False, preserve_detail=False)
-        paint_emissive_rect(em, albedo, 105, 93, 107, 99, (255, 236, 158, 255), skip_dark_mullion=False, preserve_detail=False)
+        paint_emissive_rect(em, albedo, 4, 93, 6, 99, (255, 232, 152, 220), skip_dark_mullion=False, preserve_detail=False)
+        paint_emissive_rect(em, albedo, 105, 93, 107, 99, (255, 232, 152, 220), skip_dark_mullion=False, preserve_detail=False)
 
     elif key == "vehicles.microvan":
         # Crisp headlamp, amber side marker, red-amber taillight & faint warm cab dash glow
@@ -2078,23 +2075,58 @@ def pack_sheet_pair(
     return entries
 
 
-def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Build reproducible sunlit-bay pixel sprite & tile atlases into public/assets/lab-a/."
+    )
+    parser.add_argument(
+        "--src-dir",
+        type=Path,
+        default=DEFAULT_SRC_DIR,
+        help=f"Directory containing the 9 source sprites (default: {DEFAULT_SRC_DIR})",
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help=f"Output atlas directory (default: {DEFAULT_OUT_DIR})",
+    )
+    parser.add_argument(
+        "--preview-dir",
+        type=Path,
+        default=None,
+        help="Optional directory to write 2x day/night verification contact sheets",
+    )
+    return parser.parse_args()
 
-    # 1) Resample all 9 unique high-res AI sprites (6 Nano Banana + 3 AMUX) at TRUE architectural proportions!
-    amux_dir = ART_DIR / "amux_raw"
+
+def main() -> None:
+    args = parse_args()
+    src_dir: Path = args.src_dir.resolve()
+    out_dir: Path = args.out_dir.resolve()
+    preview_dir: Path | None = args.preview_dir.resolve() if args.preview_dir else None
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if preview_dir is not None:
+        preview_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1) Resample all 9 unique in-repo source sprites at TRUE architectural proportions!
     hero_specs = [
-        ("vehicles.trike", ART_DIR / "atao_cargo_trike_sprite_1797568211713.jpg", 76, 46, (38, 46)),
-        ("vehicles.microvan", amux_dir / "vehicles_microvan_amux.png", 86, 62, (43, 60)),
-        ("vehicles.boxTruck", amux_dir / "vehicles_box_truck_amux.png", 112, 66, (56, 63)),
-        ("road.alley1", ART_DIR / "qilou_shophouse_sprite_1797568215754.jpg", 108, 112, None),
-        ("road.alley2", ART_DIR / "qilou_shophouse_sprite_v2_1797568242842.jpg", 112, 112, None),
-        ("road.night", ART_DIR / "retro_asian_snack_shopfront_sprite_1797568310024.jpg", 96, 115, None),
-        ("road.factory", ART_DIR / "solar_workshop_sprite_1797568309006.jpg", 134, 96, None),
-        ("road.tidal", ART_DIR / "coastal_port_cluster_34_pixel_1797568240653.jpg", 154, 121, None),
-        ("road.glass", amux_dir / "road_glass_amux.png", 124, 118, None),
+        ("vehicles.trike", src_dir / "vehicles_trike.jpg", 76, 46, (38, 46)),
+        ("vehicles.microvan", src_dir / "vehicles_microvan.png", 86, 62, (43, 60)),
+        ("vehicles.boxTruck", src_dir / "vehicles_box_truck.png", 112, 66, (56, 63)),
+        ("road.alley1", src_dir / "road_alley1.jpg", 108, 112, None),
+        ("road.alley2", src_dir / "road_alley2.jpg", 112, 112, None),
+        ("road.night", src_dir / "road_night.jpg", 96, 115, None),
+        ("road.factory", src_dir / "road_factory.jpg", 134, 96, None),
+        ("road.tidal", src_dir / "road_tidal.jpg", 154, 121, None),
+        ("road.glass", src_dir / "road_glass.png", 124, 118, None),
     ]
+    missing = [str(p) for _, p, _, _, _ in hero_specs if not p.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Missing required source sprites under --src-dir:\n  " + "\n  ".join(missing)
+        )
 
     raw_heroes: list[tuple[str, Image.Image, tuple[int, int] | None]] = []
     for key, path, mw, mh, anc in hero_specs:
@@ -2216,12 +2248,12 @@ def main() -> None:
 
     # Remove stale v1 normal map PNGs so public/assets/lab-a stays clean
     for stale in ("sprites_normal.png", "tiles_normal.png"):
-        p = OUT_DIR / stale
+        p = out_dir / stale
         if p.exists():
             p.unlink()
 
-    sprites_meta = pack_sheet_pair(sprite_items, OUT_DIR, "sprites")
-    tiles_meta = pack_sheet_pair(tile_items, OUT_DIR, "tiles")
+    sprites_meta = pack_sheet_pair(sprite_items, out_dir, "sprites")
+    tiles_meta = pack_sheet_pair(tile_items, out_dir, "tiles")
 
     manifest = {
         "name": "Option A v2 · Clean Sunlit Bay Pixel + Surgical Emissive Atlas",
@@ -2238,48 +2270,46 @@ def main() -> None:
         },
         "entries": {**sprites_meta, **tiles_meta},
     }
-    (OUT_DIR / "manifest.json").write_text(
+    (out_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
     )
 
-    # Save visual verification sheets:
-    # 1) Hero sprites darkened night preview + exact emissive overlay (verify ZERO plaster glow!)
-    sa = Image.open(OUT_DIR / "sprites.png").convert("RGBA")
-    se = Image.open(OUT_DIR / "sprites_emissive.png").convert("RGBA")
-    night_check = Image.new("RGBA", (sa.width, sa.height * 2 + 8), (18, 24, 38, 255))
-    night_check.alpha_composite(sa, (0, 0))
-    # Darken albedo to simulate night and overlay emissive brightly on row 2
-    dark_sa = sa.copy()
-    dpx = dark_sa.load()
-    for y in range(dark_sa.height):
-        for x in range(dark_sa.width):
-            r, g, b, a = dpx[x, y]
-            if a >= 128:
-                dpx[x, y] = (int(r * 0.34), int(g * 0.40), int(b * 0.56), a)
-    dark_sa.alpha_composite(se)
-    night_check.alpha_composite(dark_sa, (0, sa.height + 8))
-    night_check.resize((night_check.width * 2, night_check.height * 2), Image.Resampling.NEAREST).save(
-        PREVIEW_DIR / "lab_a_v2_sprites_night_check.png"
-    )
+    if preview_dir is not None:
+        # Optional visual verification sheets when --preview-dir is supplied
+        sa = Image.open(out_dir / "sprites.png").convert("RGBA")
+        se = Image.open(out_dir / "sprites_emissive.png").convert("RGBA")
+        night_check = Image.new("RGBA", (sa.width, sa.height * 2 + 8), (18, 24, 38, 255))
+        night_check.alpha_composite(sa, (0, 0))
+        dark_sa = sa.copy()
+        dpx = dark_sa.load()
+        for y in range(dark_sa.height):
+            for x in range(dark_sa.width):
+                r, g, b, a = dpx[x, y]
+                if a >= 128:
+                    dpx[x, y] = (int(r * 0.34), int(g * 0.40), int(b * 0.56), a)
+        dark_sa.alpha_composite(se)
+        night_check.alpha_composite(dark_sa, (0, sa.height + 8))
+        night_check.resize((night_check.width * 2, night_check.height * 2), Image.Resampling.NEAREST).save(
+            preview_dir / "lab_a_v2_sprites_night_check.png"
+        )
 
-    # 2) Tiles preview (day + night emissive check)
-    ta = Image.open(OUT_DIR / "tiles.png").convert("RGBA")
-    te = Image.open(OUT_DIR / "tiles_emissive.png").convert("RGBA")
-    tile_check = Image.new("RGBA", (ta.width, ta.height * 2 + 8), (22, 30, 44, 255))
-    tile_check.alpha_composite(ta, (0, 0))
-    dark_ta = ta.copy()
-    dtpx = dark_ta.load()
-    for y in range(dark_ta.height):
-        for x in range(dark_ta.width):
-            r, g, b, a = dtpx[x, y]
-            if a >= 128:
-                dtpx[x, y] = (int(r * 0.36), int(g * 0.42), int(b * 0.58), a)
-    dark_ta.alpha_composite(te)
-    tile_check.alpha_composite(dark_ta, (0, ta.height + 8))
-    tile_check.resize((tile_check.width * 2, tile_check.height * 2), Image.Resampling.NEAREST).save(
-        PREVIEW_DIR / "lab_a_v2_tiles_check.png"
-    )
-    print(f"[done] Built {len(sprites_meta)} sprites + {len(tiles_meta)} tiles -> {OUT_DIR}")
+        ta = Image.open(out_dir / "tiles.png").convert("RGBA")
+        te = Image.open(out_dir / "tiles_emissive.png").convert("RGBA")
+        tile_check = Image.new("RGBA", (ta.width, ta.height * 2 + 8), (22, 30, 44, 255))
+        tile_check.alpha_composite(ta, (0, 0))
+        dark_ta = ta.copy()
+        dtpx = dark_ta.load()
+        for y in range(dark_ta.height):
+            for x in range(dark_ta.width):
+                r, g, b, a = dtpx[x, y]
+                if a >= 128:
+                    dtpx[x, y] = (int(r * 0.36), int(g * 0.42), int(b * 0.58), a)
+        dark_ta.alpha_composite(te)
+        tile_check.alpha_composite(dark_ta, (0, ta.height + 8))
+        tile_check.resize((tile_check.width * 2, tile_check.height * 2), Image.Resampling.NEAREST).save(
+            preview_dir / "lab_a_v2_tiles_check.png"
+        )
+    print(f"[done] Built {len(sprites_meta)} sprites + {len(tiles_meta)} tiles -> {out_dir}")
 
 
 if __name__ == "__main__":

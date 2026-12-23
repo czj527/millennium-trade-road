@@ -13,7 +13,7 @@ import {
   type RoomSlot,
   type StockId,
 } from './balance';
-import { availableCapital, effectiveVehicleSpec, marketEpoch, marketEpochTimeMs } from './economy';
+import { effectiveVehicleSpec, liquidCapital, marketEpoch, marketEpochTimeMs } from './economy';
 import type {
   GameState,
   IndustrialValuationBreakdown,
@@ -93,6 +93,18 @@ export function isRoomItemOwned(state: GameState, itemId: string): boolean {
 
 export function getRoomItemsBySlot(slot: RoomSlot): RoomItemDefinition[] {
   return ROOM_ITEMS.filter((item) => item.slot === slot);
+}
+
+export function getRoomPaidItemCount(state: GameState): number {
+  return Math.max(0, state.room.owned.length - ROOM_SLOTS.length);
+}
+
+export function getRoomOfflineBonusHours(state: GameState): number {
+  return Math.floor(getRoomPaidItemCount(state) / 5) * PHASE_B.roomOfflineBonusHoursPer5Items;
+}
+
+export function getMaxOfflineMs(state: GameState): number {
+  return PHASE_A.maxOfflineMs + getRoomOfflineBonusHours(state) * 60 * 60 * 1_000;
 }
 
 /** Returns null if the room item's milestone unlock is satisfied, otherwise a short Chinese lock reason. */
@@ -316,7 +328,7 @@ export function canAffordStockBuy(state: GameState, cost: number, fee: number): 
   const cashShort = Math.max(
     0,
     totalOutlay - state.cash,
-    totalOutlay + PHASE_A.reserve - availableCapital(state),
+    totalOutlay + PHASE_A.reserve - liquidCapital(state),
   );
   if (cashShort > 0) {
     return { ok: false, reason: '可用资金不足（需保留周转金）' };
@@ -338,7 +350,7 @@ export function computeMaxBuyableShares(state: GameState, stockId: StockId): {
   }
   const price = computeStockPrice(state, stockId);
   const val = getIndustrialValuation(state);
-  const reserveGap = Math.max(0, availableCapital(state) - PHASE_A.reserve);
+  const reserveGap = Math.max(0, liquidCapital(state) - PHASE_A.reserve);
   const cashLimit = Math.min(state.cash, reserveGap);
 
   // Monotone binary search for byCash
@@ -455,7 +467,7 @@ export function getRocketStatus(state: GameState): RocketStatusSummary {
     r.launches === 0 ? PHASE_B.rocketFirstLaunchReward : PHASE_B.rocketRelaunchReward;
 
   const cashShort = (cost: number) =>
-    Math.max(0, cost - state.cash, cost + PHASE_A.reserve - availableCapital(state));
+    Math.max(0, cost - state.cash, cost + PHASE_A.reserve - liquidCapital(state));
 
   const stages: RocketStageRequirement[] = ROCKET_STAGES.map((stage) => {
     const spec = ROCKET_STAGE_SPECS[stage];

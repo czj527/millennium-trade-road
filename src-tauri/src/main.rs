@@ -909,7 +909,7 @@ fn setup_tray(app: &AppHandle, state: &ProbeState) -> Result<(), String> {
                 }
                 "tray-realign" => {
                     if let Some(h) = dock_height_for_mode(state.current_mode()) {
-                        let _ = place_docked(&window, state.inner(), h, true);
+                        let _ = place_docked(&window, state.inner(), h, false);
                         emit_action(app, "realigned");
                     }
                 }
@@ -1063,6 +1063,9 @@ mod win_hotkeys {
                             let _ = apply_boss_hidden(&handle, &window, state.inner(), next);
                         }
                         HK_CLICK_THROUGH => {
+                            if state.boss_hidden.load(std::sync::atomic::Ordering::SeqCst) {
+                                return;
+                            }
                             let next = !state
                                 .ignore_cursor_events
                                 .load(std::sync::atomic::Ordering::SeqCst);
@@ -1162,7 +1165,7 @@ fn realign_dock(
     state: State<'_, ProbeState>,
 ) -> Result<ProbeSnapshot, String> {
     if let Some(h) = dock_height_for_mode(state.current_mode()) {
-        place_docked(&window, state.inner(), h, true)?;
+        place_docked(&window, state.inner(), h, false)?;
     }
     let snapshot = build_snapshot(&window, state.inner())?;
     let _ = app.emit(PROBE_STATE_EVENT, snapshot.clone());

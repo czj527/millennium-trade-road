@@ -20,18 +20,27 @@ import {
 import { shortfall } from '../core/commands';
 import {
   getIndustrialValuation,
+  getMaxOfflineMs,
   getRocketStatus,
   getRoomItem,
+  getRoomItemLockReason,
+  getRoomItemsBySlot,
+  getRoomOfflineBonusHours,
+  getRoomPaidItemCount,
   getStockQuotes,
+  isRoomItemOwned,
   isStocksUnlocked,
   stockTradeFee,
 } from '../core/phaseB';
-import { exportSaveJson } from '../core/save';
+import { exportSaveJson, importSaveJson, type ImportSaveResult } from '../core/save';
 import {
   batchQuote,
   cityGoodsProfile,
   commissionMatches,
+  factoryFinishedCap,
   factoryFinishedUnitPrice,
+  factoryRawCap,
+  factorySelfBatchUnits,
   getRouteQuote,
   heatExplain,
   nextVehicle,
@@ -63,7 +72,18 @@ export interface SheetWorkbookCallbacks {
   getSaveOk: () => boolean;
   onRequestUpgrade: () => void;
   onRequestResetSave: () => void;
+  onRequestImportSave: (result: ImportSaveResult) => void;
 }
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+const MAX_WB_IMPORT_BYTES = 1024 * 1024;
 
 export interface SheetWorkbookApi {
   sync: (force?: boolean) => void;
@@ -242,6 +262,7 @@ export function createSheetWorkbook(
   let showCharts = true;
   let hoveredNode: CityId | null = null;
   let loopDraft: CityId[] | null = null;
+  let marketOriginCity: CityId | null = null;
   let selectedStockId: StockId = STOCK_IDS[0];
   let activeCellRef = 'C5';
   let activeFormula = '=ROUND(SUM(F5:F7), 0)';
@@ -1270,7 +1291,7 @@ export function createSheetWorkbook(
              <th scope="row">18</th>
              <td class="mono">MAT-IN</td>
              <td colspan="2">自营产线供料：${SKU_META[FACTORY_RAW_GOOD].name} ×${rawSupply.quantity}托 → ${HUB_META[FACTORY_CITY].short}</td>
-             <td colspan="2">原料仓 ${state.factory.rawStock}/${PHASE_A.factoryRawCap} · 链条预估 +${money(rawSupply.projectedChainNet)}</td>
+             <td colspan="2">原料仓 ${state.factory.rawStock}/${factoryRawCap(state)} · 链条预估 +${money(rawSupply.projectedChainNet)}</td>
              <td class="num">${money(rawSupply.cost)}</td>
              <td colspan="2">入库加工后直发 WH-D4</td>
              <td><button type="button" class="wb-cell-act" data-wb-act="launch-empty">空调</button></td>
@@ -1467,8 +1488,13 @@ export function createSheetWorkbook(
   }
 
   function renderMarketSheet(): string {
-    const fromCity = state.vehicle.currentCity;
+    const fromCity = marketOriginCity ?? state.vehicle.currentCity;
+    const isFleetHub = fromCity === state.vehicle.currentCity;
     const destCities = CITY_IDS.filter((cid) => cid !== fromCity);
+    const originPickerHtml = CITY_IDS.map(
+      (cid) =>
+        `<button type="button" class="wb-cell-act${cid === fromCity ? ' is-on' : ''}" data-wb-mkt-origin="${cid}" aria-pressed="${String(cid === fromCity)}">${HUB_META[cid].short}${cid === state.vehicle.currentCity ? '·驻' : ''}</button>`,
+    ).join(' ');
     const rows = GOOD_IDS.map((gid, idx) => {
       const g = GOODS[gid];
       const quotes = destCities.map((to) => {
@@ -1524,7 +1550,8 @@ export function createSheetWorkbook(
         <tbody>
           <tr class="wb-title-row">
             <th scope="row">1</th>
-            <td colspan="10"><strong>当前起运仓「${HUB_META[fromCity].short}」8 类 SKU 采购价与三仓实际收购价矩阵（统一 12s 快照口径）</strong></td>
+            <td colspan="6"><strong>起运仓「${HUB_META[fromCity].short}」${isFleetHub ? '（车队驻留）' : '（异地试算）'} 8 类 SKU 采销矩阵（12s 快照）</strong></td>
+            <td colspan="4">${originPickerHtml}</td>
           </tr>
           <tr class="wb-subhead-row">
             <th scope="row">2</th>
@@ -1549,8 +1576,11 @@ export function createSheetWorkbook(
     const b = batchQuote(state.simTimeMs);
     const gap = shortfall(state, PHASE_A.factoryCost);
     const pct = Math.round((f.progressMs / PHASE_A.factoryCycleMs) * 100);
-    const rawPct = Math.round((f.rawStock / PHASE_A.factoryRawCap) * 100);
-    const finPct = Math.round((f.finishedStock / PHASE_A.factoryFinishedCap) * 100);
+    const rawCap = factoryRawCap(state);
+    const finCap = factoryFinishedCap(state);
+    const selfUnits = factorySelfBatchUnits(state);
+    const rawPct = Math.round((f.rawStock / rawCap) * 100);
+    const finPct = Math.round((f.finishedStock / finCap) * 100);
     const d4UnitSell = factoryFinishedUnitPrice('glass', state.simTimeMs, 0, false);
     const finPreview = quoteFactoryFinished(state, 'glass', false, false);
 
@@ -1594,7 +1624,7 @@ export function createSheetWorkbook(
             <th scope="row">4</th>
             <td class="mono">LINE-01</td>
             <td>便携储能组装线</td>
-            <td class="num wb-hi-pos">${f.mode === 'self-operated' ? '8托/分(自营)' : `+${money(b.net)}`}</td>
+            <td class="num wb-hi-pos">${f.mode === 'self-operated' ? `${selfUnits}托/分(自营)` : `+${money(b.net)}`}</td>
             <td class="wb-multi-act">
               ${
                 f.built
@@ -1618,7 +1648,7 @@ export function createSheetWorkbook(
             <th scope="row">5</th>
             <td class="mono">INV-RAW</td>
             <td>原料仓 · 储能电芯</td>
-            <td class="num">${f.rawStock} / ${PHASE_A.factoryRawCap} 托</td>
+            <td class="num">${f.rawStock} / ${rawCap} 托</td>
             <td class="num">${money(f.rawCostBasis)}</td>
             <td colspan="3">
               <div class="wb-databar"><span class="wb-databar-fill" style="width:${rawPct}%"></span><b class="wb-databar-txt">原料水位 ${rawPct}%</b></div>
@@ -1629,7 +1659,7 @@ export function createSheetWorkbook(
             <th scope="row">6</th>
             <td class="mono">INV-FIN</td>
             <td>成品仓 · 便携储能电源</td>
-            <td class="num">${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 托</td>
+            <td class="num">${f.finishedStock} / ${finCap} 托</td>
             <td class="num wb-hi-pos">${finPreview ? `+${money(finPreview.net)}` : '—'}</td>
             <td colspan="3">
               <div class="wb-databar"><span class="wb-databar-fill" style="width:${finPct}%"></span><b class="wb-databar-txt">成品水位 ${finPct}%</b></div>
@@ -1639,7 +1669,7 @@ export function createSheetWorkbook(
           <tr>
             <th scope="row">7</th>
             <td class="mono">CHAIN-SOP</td>
-            <td colspan="9" class="wb-muted">供应链口径：托管模式 6托/分 自动稳健结算；自营模式 8托/分，由车队从 WH-C3 运储能电芯入 WH-A1 原料仓并直发成品至 WH-D4（缺料自动回退 75% 托管保底；离线统一按 75% 托管基线补算 12h）。</td>
+            <td colspan="9" class="wb-muted">供应链口径：托管模式 6托/分 自动稳健结算；自营模式 ${selfUnits}托/分（T3 运力自动扩容至 14托/分），L2 环线与 L3 智能排班均自动联运（缺料回退 75% 托管保底；离线按 75% 基线补算，当前上限 ${Math.round(getMaxOfflineMs(state) / 3_600_000)}h）。</td>
           </tr>
           ${emptyRowsHtml(8, 26)}
         </tbody>
@@ -1845,21 +1875,34 @@ export function createSheetWorkbook(
     const officeRows = ROOM_SLOTS.map((slot, idx) => {
       const eqId = state.room.equipped[slot];
       const item = getRoomItem(eqId);
-      const tierText = item ? `T${item.tier + 1} · ${item.name}` : eqId;
-      const ownedCount = state.room.owned.filter((id) => getRoomItem(id)?.slot === slot).length;
-      const spentInSlot = state.room.owned
-        .map((id) => getRoomItem(id))
-        .filter((it) => it && it.slot === slot)
-        .reduce((sum, it) => sum + (it?.price ?? 0), 0);
+      const slotItems = getRoomItemsBySlot(slot);
+      const tierText = item ? `T${item.tier + 1} · ${sanitizeCorpText(item.name)}` : eqId;
+      const ownedItems = slotItems.filter((it) => isRoomItemOwned(state, it.id));
+      const ownedCount = ownedItems.length;
+      const spentInSlot = ownedItems.reduce((sum, it) => sum + it.price, 0);
+      const nextUnowned = slotItems.find((it) => !isRoomItemOwned(state, it.id)) ?? null;
+      const highestOwned = ownedItems[ownedItems.length - 1] ?? null;
+      let envAct = '<span class="wb-muted">已满配</span>';
+      if (highestOwned && highestOwned.id !== eqId) {
+        envAct = `<button type="button" class="wb-cell-act" data-wb-room-equip="${highestOwned.id}" data-wb-room-slot="${slot}">启用 T${highestOwned.tier + 1}</button>`;
+      } else if (nextUnowned) {
+        const lockReason = getRoomItemLockReason(state, nextUnowned);
+        const gap = shortfall(state, nextUnowned.price);
+        if (lockReason) {
+          envAct = `<span class="wb-muted">${escapeHtml(sanitizeCorpText(lockReason))}</span>`;
+        } else {
+          envAct = `<button type="button" class="${gap === 0 ? 'wb-cell-confirm' : 'wb-cell-act'}" data-wb-room-buy="${nextUnowned.id}" ${gap > 0 ? `disabled title="资金缺口 ${money(gap)}"` : ''}>升级 T${nextUnowned.tier + 1} (${money(nextUnowned.price)})</button>`;
+        }
+      }
       return `
         <tr>
           <th scope="row">${13 + idx}</th>
           <td class="mono">ENV-0${idx + 1}</td>
           <td colspan="2">${ROOM_SLOT_LABELS[slot]}</td>
-          <td colspan="3">${tierText}</td>
+          <td colspan="3">${escapeHtml(tierText)}</td>
           <td class="num">${ownedCount}/4 档</td>
           <td class="num">${money(spentInSlot)}</td>
-          <td colspan="2"><span class="wb-muted">已在图形视图配置</span></td>
+          <td colspan="2">${envAct}</td>
         </tr>
       `;
     }).join('');
@@ -1931,7 +1974,7 @@ export function createSheetWorkbook(
           </tr>
           <tr class="wb-sec-row">
             <th scope="row">11</th>
-            <td colspan="10">三、办公环境改造台账（${ROOM_SLOTS.length} 个槽位）</td>
+            <td colspan="10">三、办公环境改造台账（${ROOM_SLOTS.length} 个槽位 · 已购 ${getRoomPaidItemCount(state)}/15 项 · 离线补算上限 ${Math.round(getMaxOfflineMs(state) / 3_600_000)}h${getRoomOfflineBonusHours(state) > 0 ? ` [含 +${getRoomOfflineBonusHours(state)}h]` : ''}）</td>
           </tr>
           <tr class="wb-subhead-row">
             <th scope="row">12</th>
@@ -1963,7 +2006,7 @@ export function createSheetWorkbook(
           <tr>
             <th scope="row">${5 + i}</th>
             <td class="mono">JV-${String(entry.id).padStart(4, '0')}</td>
-            <td colspan="5">${cleanText}</td>
+            <td colspan="5">${escapeHtml(cleanText)}</td>
             ${amtCell}
             <td>${
               entry.kind === 'delivery'
@@ -2010,9 +2053,10 @@ export function createSheetWorkbook(
             <td class="num wb-kpi-v wb-hi-pos">+${money(state.lifetimeNet)}</td>
             <td class="wb-kpi-k">完成批次</td>
             <td class="num wb-kpi-v">${state.deliveries}</td>
-            <td colspan="2"><button type="button" class="wb-cell-act" data-wb-act="export-json">复制账套JSON</button></td>
+            <td><button type="button" class="wb-cell-act" data-wb-act="export-json">复制JSON</button></td>
+            <td><button type="button" class="wb-cell-act" data-wb-act="download-json">导出.json</button></td>
+            <td><button type="button" class="wb-cell-act" data-wb-act="import-json">导入.json</button></td>
             <td><button type="button" class="wb-cell-act" data-wb-act="reset-save">重置账套</button></td>
-            <td><button type="button" class="wb-cell-act" data-wb-act="exit-sheet">图形视图</button></td>
           </tr>
           <tr class="wb-sec-row">
             <th scope="row">3</th>
@@ -2147,6 +2191,9 @@ export function createSheetWorkbook(
         .map((b) => (b ? 1 : 0))
         .join(''),
       state.room.owned.length,
+      Object.values(state.room.equipped).join(','),
+      marketOriginCity ?? 'auto',
+      Math.floor(state.cash / 50),
     ].join(':');
 
     if (force || sig !== lastRenderSig) {
@@ -2278,6 +2325,26 @@ export function createSheetWorkbook(
         sync(true);
         return;
       }
+      if (btn.dataset.wbMktOrigin) {
+        const picked = btn.dataset.wbMktOrigin as CityId;
+        marketOriginCity = picked === state.vehicle.currentCity ? null : picked;
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbRoomBuy && !btn.disabled) {
+        cb.act({ type: 'buy-room-item', itemId: btn.dataset.wbRoomBuy });
+        sync(true);
+        return;
+      }
+      if (btn.dataset.wbRoomEquip && !btn.disabled) {
+        cb.act({
+          type: 'equip-room-item',
+          slot: btn.dataset.wbRoomSlot as (typeof ROOM_SLOTS)[number],
+          itemId: btn.dataset.wbRoomEquip,
+        });
+        sync(true);
+        return;
+      }
       if (btn.dataset.wbJump) {
         setActiveTab(btn.dataset.wbJump as SheetTabId);
         return;
@@ -2353,9 +2420,51 @@ export function createSheetWorkbook(
             await navigator.clipboard.writeText(exportSaveJson(state));
             setStatusMessage('已复制账套 JSON 到剪贴板');
           } catch {
-            setStatusMessage('剪贴板受限，无法自动复制');
+            setStatusMessage('剪贴板受限，请改用「导出.json」');
           }
           return;
+        case 'download-json': {
+          const json = exportSaveJson(state);
+          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const d = new Date();
+          a.href = url;
+          a.download = `workbench-v3-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setStatusMessage(`已导出本地账套 ${a.download}`);
+          return;
+        }
+        case 'import-json': {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.json,application/json';
+          input.onchange = () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            if (file.size > MAX_WB_IMPORT_BYTES) {
+              setStatusMessage('导入失败：账套文件超过 1 MB 上限');
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+              const raw = typeof reader.result === 'string' ? reader.result.trim() : '';
+              const res = importSaveJson(raw, Date.now());
+              if (!res.ok) {
+                setStatusMessage(`校验未通过：${res.error ?? 'JSON 格式无效'}`);
+                return;
+              }
+              cb.onRequestImportSave(res);
+            };
+            reader.onerror = () => setStatusMessage('读取账套文件失败');
+            reader.readAsText(file, 'utf-8');
+          };
+          input.click();
+          return;
+        }
         case 'reset-save':
           cb.onRequestResetSave();
           return;

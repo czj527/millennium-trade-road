@@ -27,6 +27,76 @@ export type { MapMilestoneKind } from './mapDistricts';
 export const MAP_W = 640;
 export const MAP_H = 360;
 
+/** Crisp integer-aligned pixel circle/ring (zero anti-aliased vector `ctx.arc` on the 640×360 pixel buffer). */
+function pixelRing(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  thickness = 1,
+  dashed = false,
+  phase = 0,
+): void {
+  const r = Math.max(1, Math.round(radius));
+  const ix = Math.round(cx);
+  const iy = Math.round(cy);
+  const steps = Math.max(24, Math.round(r * 6.5));
+  ctx.fillStyle = color;
+  let lastX = Number.NaN;
+  let lastY = Number.NaN;
+  for (let i = 0; i < steps; i++) {
+    if (dashed && Math.floor((i + phase) / 4) % 2 === 1) continue;
+    const ang = (i / steps) * Math.PI * 2;
+    const px = ix + Math.round(Math.cos(ang) * r);
+    const py = iy + Math.round(Math.sin(ang) * r);
+    if (px === lastX && py === lastY) continue;
+    lastX = px;
+    lastY = py;
+    ctx.fillRect(px, py, thickness, thickness);
+  }
+}
+
+/** Crisp integer-aligned horizontal-span pixel ellipse (replaces smooth anti-aliased `ctx.ellipse`). */
+function pixelEllipse(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  color: string,
+): void {
+  const irx = Math.max(1, Math.round(rx));
+  const iry = Math.max(1, Math.round(ry));
+  const ix = Math.round(cx);
+  const iy = Math.round(cy);
+  ctx.fillStyle = color;
+  for (let dy = -iry; dy <= iry; dy++) {
+    const ny = dy / iry;
+    const span = Math.round(irx * Math.sqrt(Math.max(0, 1 - ny * ny)));
+    if (span > 0) {
+      ctx.fillRect(ix - span, iy + dy, span * 2, 1);
+    }
+  }
+}
+
+/** Crisp stepped pixel district glow pool (replaces blurry `ctx.createRadialGradient`). */
+function pixelGlowPool(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: readonly [number, number, number],
+  maxAlpha: number,
+): void {
+  const steps = 3;
+  for (let i = steps; i >= 1; i--) {
+    const r = Math.round((radius * i) / steps);
+    const a = maxAlpha * (1 - (i - 1) / (steps + 0.6)) * 0.48;
+    disk(ctx, Math.round(cx), Math.round(cy), r, rgb(color, a));
+  }
+}
+
 export interface MapPoint {
   x: number;
   y: number;
@@ -723,49 +793,35 @@ function drawMapLandmarks(
   for (const cid of CITY_IDS) {
     const { x, y } = CITY_LP[cid];
 
-    // Subtle glowing city warm district pool at night
+    // Stepped pixel city district glow pool at night (no smooth vector radial gradient)
     if (night) {
-      ctx.save();
-      const cg = ctx.createRadialGradient(x, y, 4, x, y, 36);
-      const glow = cid === 'glass' ? 'rgba(92,216,255,0.22)' : cid === 'night' ? 'rgba(255,134,92,0.26)' : 'rgba(255,204,112,0.2)';
-      cg.addColorStop(0, glow);
-      cg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = cg;
-      ctx.fillRect(x - 36, y - 36, 72, 72);
-      ctx.restore();
+      const glowRgb: readonly [number, number, number] =
+        cid === 'glass' ? [92, 216, 255] : cid === 'night' ? [255, 134, 92] : [255, 204, 112];
+      const glowAlpha = cid === 'night' ? 0.24 : 0.19;
+      pixelGlowPool(ctx, x, y + 2, 34, glowRgb, glowAlpha);
     }
 
-    // Crisp selection / current-docked indicator ring directly on plaza
+    // Crisp pixel selection / current-docked indicator ring directly on plaza
     if (cid === currentCity) {
       const pulse = 23 + Math.round(Math.sin(timeSec * 2.8) * 1.5);
-      ctx.save();
-      ctx.strokeStyle = '#E8901E';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(x, y + 2, pulse, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      pixelRing(ctx, x, y + 2, pulse, '#E8901E', 2, false);
     }
     if (cid === selectedDest || cid === hoveredCity) {
-      ctx.save();
-      ctx.strokeStyle = cid === selectedDest ? '#2563EB' : '#FFFFFF';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(x, y + 2, 26, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      pixelRing(ctx, x, y + 2, 26, cid === selectedDest ? '#2563EB' : '#FFFFFF', 2, false);
     }
 
     const citySprite = assetPack?.getSlice(`map.${cid}`) ?? null;
     if (citySprite) {
       const tint = spriteAmbienceTint(profile);
-      // Soft contact shadow directly under miniature city cluster
-      ctx.save();
-      ctx.fillStyle = night ? 'rgba(6, 12, 24, 0.48)' : 'rgba(24, 46, 72, 0.22)';
-      ctx.beginPath();
-      ctx.ellipse(x, y + 14, Math.round(citySprite.slice.w * 0.44), 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Crisp pixel-stepped contact shadow directly under miniature city cluster
+      pixelEllipse(
+        ctx,
+        x,
+        y + 14,
+        Math.round(citySprite.slice.w * 0.44),
+        6,
+        night ? 'rgba(6, 12, 24, 0.48)' : 'rgba(24, 46, 72, 0.22)',
+      );
 
       drawTintedSpriteSlice(ctx, citySprite, x, y + 16, {
         tintColor: tint.tintColor,
@@ -779,16 +835,16 @@ function drawMapLandmarks(
       if (cid === 'tidal') {
         const lx = x + Math.round(citySprite.slice.w * 0.34);
         const ly = y + 16 - Math.round(citySprite.slice.h * 0.8);
-        const beamDx = Math.round(Math.cos(timeSec * 1.5) * 28);
-        const beamDy = Math.round(Math.sin(timeSec * 1.5) * 10);
-        ctx.save();
-        ctx.strokeStyle = night ? 'rgba(255,244,176,0.68)' : 'rgba(255,250,220,0.36)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(lx + beamDx, ly + beamDy);
-        ctx.stroke();
-        ctx.restore();
+        const beamDx = Math.round(Math.cos(timeSec * 1.5) * 26);
+        const beamDy = Math.round(Math.sin(timeSec * 1.5) * 9);
+        const beamCol = night ? 'rgba(255,244,176,0.58)' : 'rgba(255,250,220,0.32)';
+        for (let s = 1; s <= 12; s++) {
+          const t = s / 12;
+          const bx = Math.round(lx + beamDx * t);
+          const by = Math.round(ly + beamDy * t);
+          const sz = s > 7 ? 3 : 2;
+          put(bx, by, sz, sz, beamCol);
+        }
       }
       continue;
     }
@@ -941,15 +997,7 @@ function drawMapVehicleSprite(
   const flip = dx < -0.15 ? -1 : 1;
 
   if (isAutopilot) {
-    ctx.save();
-    ctx.strokeStyle = '#10B981';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3, 3]);
-    ctx.lineDashOffset = -timeSec * 14;
-    ctx.beginPath();
-    ctx.arc(px, py - 3, 14, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    pixelRing(ctx, px, py - 3, 14, '#10B981', 1, true, Math.floor(timeSec * 12));
   }
 
   const w = tier === 'box-truck' ? 18 : tier === 'microvan' ? 15 : 12;
@@ -1331,30 +1379,31 @@ export function bayMapRenderer(canvas: HTMLCanvasElement, assetPack?: AssetPackR
         assetPack,
       );
 
-      // Arrival celebration expanding ripple
+      // Arrival celebration expanding pixel ring
       if (lastArrivalCity && timeSec < arrivalRippleUntil) {
         const frac = 1 - (arrivalRippleUntil - timeSec) / 1.1;
         const ap = CITY_LP[lastArrivalCity];
-        oCtx.save();
-        oCtx.strokeStyle = `rgba(16, 185, 129, ${(1 - frac).toFixed(2)})`;
-        oCtx.lineWidth = 2.5;
-        oCtx.beginPath();
-        oCtx.arc(ap.x, ap.y, 10 + frac * 28, 0, Math.PI * 2);
-        oCtx.stroke();
-        oCtx.restore();
+        pixelRing(
+          oCtx,
+          ap.x,
+          ap.y,
+          10 + frac * 28,
+          `rgba(16, 185, 129, ${(1 - frac).toFixed(2)})`,
+          2,
+          false,
+        );
       }
 
-      // 7. Soft Drifting Cloud Shadows (day/golden) or Subtle Starlight Reflections (night)
+      // 7. Crisp Pixel-Stepped Drifting Cloud Shadows (day/golden)
       if (!reducedMotion && !isNight) {
         oCtx.save();
         oCtx.globalCompositeOperation = 'multiply';
-        oCtx.fillStyle = rgb(lastProfile.shadowInk, 0.1);
+        const shadowCol = rgb(lastProfile.shadowInk, 0.1);
         for (let c = 0; c < 3; c++) {
-          const cx = ((timeSec * 9.5 + c * 245) % (MAP_W + 180)) - 90;
-          const cy = 54 + c * 96 + Math.sin(timeSec * 0.2 + c) * 14;
-          oCtx.beginPath();
-          oCtx.ellipse(cx, cy, 56, 22, -0.18, 0, Math.PI * 2);
-          oCtx.fill();
+          const cx = Math.round(((timeSec * 9.5 + c * 245) % (MAP_W + 180)) - 90);
+          const cy = Math.round(54 + c * 96 + Math.sin(timeSec * 0.2 + c) * 14);
+          pixelEllipse(oCtx, cx, cy, 52, 18, shadowCol);
+          pixelEllipse(oCtx, cx + 18, cy - 6, 30, 11, shadowCol);
         }
         oCtx.restore();
       }

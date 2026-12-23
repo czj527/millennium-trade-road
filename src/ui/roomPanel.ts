@@ -7,9 +7,12 @@ import {
 } from '../core/balance';
 import { shortfall } from '../core/commands';
 import {
+  getMaxOfflineMs,
   getRoomItem,
   getRoomItemLockReason,
   getRoomItemsBySlot,
+  getRoomOfflineBonusHours,
+  getRoomPaidItemCount,
   isRoomItemOwned,
 } from '../core/phaseB';
 import {
@@ -79,6 +82,9 @@ export function createRoomPanel(): PanelModule {
     const scale = ctx.compact() ? 2 : 3;
     const cssW = ROOM_LOGICAL_W * scale;
     const cssH = ROOM_LOGICAL_H * scale;
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1;
+    canvasEl.width = Math.round(cssW * dpr);
+    canvasEl.height = Math.round(cssH * dpr);
     canvasEl.style.width = `${cssW}px`;
     canvasEl.style.height = `${cssH}px`;
     lastCompact = ctx.compact();
@@ -135,11 +141,18 @@ export function createRoomPanel(): PanelModule {
     if (!hostEl || !ctx) return;
     const s = ctx.state;
 
+    const paidOwned = getRoomPaidItemCount(s);
+    const offlineBonusH = getRoomOfflineBonusHours(s);
+    const maxOfflineH = Math.round(getMaxOfflineMs(s) / 3_600_000);
     const trophies = [
       { label: '首辆微面', done: s.vehicle.tier !== 'trike' },
       { label: '工坊投产', done: s.factory.built },
       { label: '塔架落成', done: s.rocket.stages.pad },
       { label: '首飞回收', done: s.rocket.launches > 0 },
+      {
+        label: `陈列 ${paidOwned}/15 · 离线上限 ${maxOfflineH}h${offlineBonusH > 0 ? ` (+${offlineBonusH}h)` : ''}`,
+        done: offlineBonusH > 0,
+      },
     ];
 
     const trophyHtml = trophies
@@ -212,11 +225,19 @@ export function createRoomPanel(): PanelModule {
   function computeUiSig(): string {
     if (!ctx) return '';
     const s = ctx.state;
+    const slotAffordSig = getRoomItemsBySlot(activeSlot)
+      .map((item) => {
+        if (isRoomItemOwned(s, item.id)) return 'O';
+        if (getRoomItemLockReason(s, item)) return 'L';
+        return shortfall(s, item.price) <= 0 ? 'B' : 'N';
+      })
+      .join('');
     return [
       activeSlot,
       previewItemId ?? '',
       s.room.owned.length,
       Object.values(s.room.equipped).join(','),
+      slotAffordSig,
       s.vehicle.tier,
       s.factory.built ? 1 : 0,
       s.rocket.stages.pad ? 1 : 0,

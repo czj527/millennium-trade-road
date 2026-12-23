@@ -490,6 +490,12 @@
   font-weight: 700;
 }
 
+.wb-cell-act.is-on {
+  border-color: var(--wb-accent);
+  background: var(--wb-accent);
+  color: #fff;
+}
+
 .wb-cell-act:disabled,
 .wb-cell-confirm:disabled {
   opacity: 0.45;

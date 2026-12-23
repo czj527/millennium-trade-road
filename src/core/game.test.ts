@@ -37,9 +37,11 @@ import {
 import {
   computeStockSignalScore,
   getIndustrialValuation,
+  getMaxOfflineMs,
   getRocketStatus,
   getRoomItemLockReason,
   getRoomItemsBySlot,
+  getRoomOfflineBonusHours,
   getStockQuote,
   getStockQuotes,
   getStockSignalBreakdown,
@@ -1552,5 +1554,111 @@ describe('阶段 B · 实业联动股票、个人小屋、可回收火箭与 v3 
     expect(importSaveJson('{broken').ok).toBe(false);
     expect(importSaveJson('{"schemaVersion":99}').ok).toBe(false);
     expect(importSaveJson('{"schemaVersion":3,"cash":-1}').ok).toBe(false);
+  });
+
+  it('盲评专项回归：厢货期自营扩容 + L3智能兼容自营工坊 + liquidCapital口径 + 离线火箭折算 + 小屋/火箭轻闭环', () => {
+    // 1. 厢式货车期：L2环线与L3智能调度在自营工坊下均显著跑赢托管模式
+    const makeBoxTruckState = (mode: 'managed' | 'self-operated', autoMode: 'loop' | 'smart') => {
+      const st = createInitialState(0);
+      st.cash = 24_000;
+      st.vehicle.tier = 'box-truck';
+      st.vehicle.currentCity = 'tidal';
+      st.progression = {
+        shuttleUnlocked: true,
+        shuttlePurchased: true,
+        loopUnlocked: true,
+        loopPurchased: true,
+        smartUnlocked: true,
+        smartPurchased: true,
+      };
+      st.factory.built = true;
+      st.factory.mode = mode;
+      dispatchCommand(st, {
+        type: 'set-autopilot',
+        autopilot:
+          autoMode === 'loop'
+            ? { mode: 'loop', cities: ['tidal', 'alley', 'glass'], index: 1 }
+            : { mode: 'smart' },
+      });
+      return st;
+    };
+
+    const boxLoopManaged = makeBoxTruckState('managed', 'loop');
+    const boxLoopSelf = makeBoxTruckState('self-operated', 'loop');
+    const boxSmartManaged = makeBoxTruckState('managed', 'smart');
+    const boxSmartSelf = makeBoxTruckState('self-operated', 'smart');
+    advanceGame(boxLoopManaged, hour);
+    advanceGame(boxLoopSelf, hour);
+    advanceGame(boxSmartManaged, hour);
+    advanceGame(boxSmartSelf, hour);
+
+    const loopGainPct = Math.round(
+      ((boxLoopSelf.lifetimeNet - boxLoopManaged.lifetimeNet) / boxLoopManaged.lifetimeNet) * 100,
+    );
+    const smartGainPct = Math.round(
+      ((boxSmartSelf.lifetimeNet - boxSmartManaged.lifetimeNet) / boxSmartManaged.lifetimeNet) * 100,
+    );
+    console.info(
+      `[厢货1h自营对照] L2托管=${boxLoopManaged.lifetimeNet} vs L2自营=${boxLoopSelf.lifetimeNet} (+${loopGainPct}%) | L3托管=${boxSmartManaged.lifetimeNet} vs L3自营=${boxSmartSelf.lifetimeNet} (+${smartGainPct}%)`,
+    );
+    expect(boxLoopSelf.lifetimeNet).toBeGreaterThan(boxLoopManaged.lifetimeNet * 1.2);
+    expect(boxSmartSelf.lifetimeNet).toBeGreaterThan(boxSmartManaged.lifetimeNet * 1.15);
+    expect(boxSmartSelf.factory.selfBatches).toBeGreaterThan(30);
+    expect(availableCapital(boxSmartSelf)).toBe(24_000 + boxSmartSelf.lifetimeNet);
+    expect(isGameState(boxSmartSelf)).toBe(true);
+
+    // 2. liquidCapital 守卫：囤积高额非流动工坊库存时，买股与火箭建造绝不把现金掏空低于 reserve
+    const liqState = createInitialState(0);
+    liqState.factory.built = true;
+    liqState.factory.mode = 'self-operated';
+    liqState.factory.rawStock = 30;
+    liqState.factory.rawCostBasis = 6_000;
+    liqState.cash = 500; // 仅比 reserve (400) 高 100，但 availableCapital 为 6500
+    const quoteByl = getStockQuote(liqState, 'bay-logistics');
+    expect(quoteByl.maxBuyableByCash).toBe(0);
+    expect(dispatchCommand(liqState, { type: 'buy-stock', stockId: 'bay-logistics', shares: 1 }).ok).toBe(
+      false,
+    );
+
+    // 3. 进行中火箭在离线结算时按 75% 折算净收益且退还燃料本金
+    const rkOffline = createInitialState(0);
+    rkOffline.cash = 100_000;
+    rkOffline.factory.built = true;
+    rkOffline.rocket.unlocked = true;
+    rkOffline.rocket.stages = { pad: true, vehicle: true, fueling: true };
+    rkOffline.rocket.launches = 1;
+    expect(dispatchCommand(rkOffline, { type: 'launch-rocket' }).ok).toBe(true);
+    const cashAfterLaunchFee = rkOffline.cash;
+    const netBeforeOffline = rkOffline.lifetimeNet;
+    const expectedOfflineNet = Math.floor(
+      (PHASE_B.rocketRelaunchReward - PHASE_B.rocketRelaunchCost) * PHASE_A.offlineEfficiency,
+    );
+    advanceGame(rkOffline, 20_000, { offline: true });
+    expect(rkOffline.rocket.phase).toBe('idle');
+    expect(rkOffline.rocket.launches).toBe(2);
+    expect(rkOffline.cash).toBe(cashAfterLaunchFee + PHASE_B.rocketRelaunchCost + expectedOfflineNet);
+    expect(rkOffline.lifetimeNet).toBe(netBeforeOffline + expectedOfflineNet);
+
+    // 4. 火箭复用永久提速 + 小屋收藏提升离线补算上限
+    const baseDur = routeDurationMs('box-truck', 'alley', 'glass');
+    const rkBoostState = createInitialState(0);
+    rkBoostState.vehicle.tier = 'box-truck';
+    rkBoostState.rocket.launches = 5;
+    expect(routeDurationMs(rkBoostState, 'alley', 'glass')).toBeLessThan(baseDur);
+
+    const roomBonusState = createInitialState(0);
+    roomBonusState.cash = 500_000;
+    roomBonusState.factory.built = true;
+    roomBonusState.rocket.unlocked = true;
+    roomBonusState.rocket.stages = { pad: true, vehicle: true, fueling: true };
+    roomBonusState.rocket.launches = 1;
+    expect(getRoomOfflineBonusHours(roomBonusState)).toBe(0);
+    expect(getMaxOfflineMs(roomBonusState)).toBe(12 * hour);
+    const paidItems = ROOM_ITEMS.filter((it) => it.price > 0).slice(0, 5);
+    for (const item of paidItems) {
+      expect(dispatchCommand(roomBonusState, { type: 'buy-room-item', itemId: item.id }).ok).toBe(true);
+    }
+    expect(getRoomOfflineBonusHours(roomBonusState)).toBe(2);
+    expect(getMaxOfflineMs(roomBonusState)).toBe(14 * hour);
   });
 });

@@ -12,7 +12,8 @@
  *   4. Per-city crisp architectural night windows & lantern strips for night legibility
  */
 
-import { PHASE_A, type CityId } from '../core/balance';
+import { type CityId } from '../core/balance';
+import { factoryFinishedCap, factoryRawCap } from '../core/economy';
 import type { GameState, VehicleTier } from '../core/types';
 import { drawTintedSpriteSlice, type AssetPackRegistry } from './assetPack';
 import { rgb, spriteAmbienceTint, type AmbienceProfile } from './lighting';
@@ -608,7 +609,7 @@ export function drawPlayerMapAssets(
         // Live physical yard stocks: west = raw cell pallets (`rawStock`), east = finished power packs (`finishedStock`)!
         const rawStacks = Math.min(
           4,
-          Math.ceil((state.factory.rawStock / Math.max(1, PHASE_A.factoryRawCap)) * 4),
+          Math.ceil((state.factory.rawStock / Math.max(1, factoryRawCap(state))) * 4),
         );
         for (let i = 0; i < rawStacks; i++) {
           const sx = fx - 25 + (i % 2) * 5;
@@ -618,7 +619,7 @@ export function drawPlayerMapAssets(
         }
         const finStacks = Math.min(
           4,
-          Math.ceil((state.factory.finishedStock / Math.max(1, PHASE_A.factoryFinishedCap)) * 4),
+          Math.ceil((state.factory.finishedStock / Math.max(1, factoryFinishedCap(state))) * 4),
         );
         for (let i = 0; i < finStacks; i++) {
           const sx = fx + 18 + (i % 2) * 5;
@@ -627,16 +628,17 @@ export function drawPlayerMapAssets(
           put(sx, sy, 4, 1, '#6EE7B7');
         }
 
-        // Stage 2 reveal glow ring & roof shimmer
+        // Stage 2 reveal crisp pixel glow ring
         if (inReveal) {
           const frac = (facAge - 2.4) / 2.1;
-          ctx.save();
-          ctx.strokeStyle = `rgba(253, 224, 71, ${(1 - frac).toFixed(2)})`;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(fx, fy - 4, 14 + frac * 34, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+          drawPixelRing(
+            ctx,
+            fx,
+            fy - 4,
+            14 + frac * 34,
+            `rgba(253, 224, 71, ${(1 - frac).toFixed(2)})`,
+            2,
+          );
         }
       }
     }
@@ -666,13 +668,7 @@ export function drawPlayerMapAssets(
       const dishOff = Math.round(Math.sin(timeSec * 3.2) * 3);
       put(dx - 3 + dishOff, dy - 26, 7, 2, '#E2E8F0');
       put(dx - 1, dy - 28, 3, 2, pulseOn ? '#38BDF8' : '#34D399');
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.arc(dx, dy - 26, 6 + ((timeSec * 10) % 10), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      drawPixelRing(ctx, dx, dy - 26, 6 + ((timeSec * 10) % 10), 'rgba(56, 189, 248, 0.52)', 1);
     } else if (p.loopPurchased) {
       // L2 Multi-Route Operations Office with directional dish & route board
       put(dx - 8, dy + 4, 17, 3, rgb(profile.shadowInk, 0.34));
@@ -704,14 +700,41 @@ export function drawPlayerMapAssets(
       const frac = age / activeMilestone.durationSec;
       const anchor = activeMilestone.kind === 'co-driver' ? DISPATCH_TOWER_LP : FLEET_DEPOT_LP;
       const col = activeMilestone.kind === 'co-driver' ? '52, 211, 153' : '245, 184, 64';
-      ctx.save();
-      ctx.strokeStyle = `rgba(${col}, ${(1 - frac).toFixed(2)})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(anchor.x, anchor.y - 4, 10 + frac * 34, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      drawPixelRing(
+        ctx,
+        anchor.x,
+        anchor.y - 4,
+        10 + frac * 34,
+        `rgba(${col}, ${(1 - frac).toFixed(2)})`,
+        2,
+      );
     }
+  }
+}
+
+function drawPixelRing(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  thickness = 1,
+): void {
+  const r = Math.max(1, Math.round(radius));
+  const ix = Math.round(cx);
+  const iy = Math.round(cy);
+  const steps = Math.max(24, Math.round(r * 6.5));
+  ctx.fillStyle = color;
+  let lastX = Number.NaN;
+  let lastY = Number.NaN;
+  for (let i = 0; i < steps; i++) {
+    const ang = (i / steps) * Math.PI * 2;
+    const px = ix + Math.round(Math.cos(ang) * r);
+    const py = iy + Math.round(Math.sin(ang) * r);
+    if (px === lastX && py === lastY) continue;
+    lastX = px;
+    lastY = py;
+    ctx.fillRect(px, py, thickness, thickness);
   }
 }
 

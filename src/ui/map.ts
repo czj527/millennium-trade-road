@@ -13,6 +13,8 @@ import {
 import { shortfall } from '../core/commands';
 import {
   cityGoodsProfile,
+  factoryFinishedCap,
+  factoryRawCap,
   heatExplain,
   nextVehicle,
   quoteFactoryRawSupply,
@@ -289,11 +291,11 @@ export function createMapController(
           </div>
           <div class="hc-row">
             <span>原料仓（回收电芯）</span>
-            <b>${f.rawStock} / ${PHASE_A.factoryRawCap} 件</b>
+            <b>${f.rawStock} / ${factoryRawCap(state)} 件</b>
           </div>
           <div class="hc-row">
             <span>成品仓（便携电源）</span>
-            <b class="hc-profit">${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 件</b>
+            <b class="hc-profit">${f.finishedStock} / ${factoryFinishedCap(state)} 件</b>
           </div>
           <div class="hc-row">
             <span>累计产值净利</span>
@@ -576,7 +578,7 @@ export function createMapController(
               : `<div class="btn-row">
                    <button type="button" class="btn-secondary" data-act="start-shuttle" title="固定往返 ${shuttleShort}">开启往返</button>
                    ${p.loopPurchased ? `<button type="button" class="btn-secondary" data-act="edit-loop" title="规划 2–4 城环线，支持自营工坊全自动联运">绘环线</button>` : ''}
-                   ${p.smartPurchased ? `<button type="button" class="btn-secondary" data-act="start-smart" title="全网低热均衡巡航（稳健防拥堵）">智能巡航</button>` : ''}
+                   ${p.smartPurchased ? `<button type="button" class="btn-secondary" data-act="start-smart" title="全网低热均衡巡航，并自动兼容自营工坊补料提货">智能巡航</button>` : ''}
                  </div>`
           }
           ${
@@ -604,7 +606,7 @@ export function createMapController(
           <div class="factory-supply-strip">
             <div class="factory-supply-info">
               <strong>工坊自营供料 · 回收电芯 ×${rawSupply.quantity}</strong>
-              <span>原料仓 ${state.factory.rawStock}/${PHASE_A.factoryRawCap} · 成品销玻璃湾预计 +${money(rawSupply.projectedChainNet)}${rawSupply.leavesLowCash ? '（余现较紧）' : ''}</span>
+              <span>原料仓 ${state.factory.rawStock}/${factoryRawCap(state)} · 成品销玻璃湾预计 +${money(rawSupply.projectedChainNet)}${rawSupply.leavesLowCash ? '（余现较紧）' : ''}</span>
             </div>
             <button type="button" class="factory-supply-btn" data-act="supply-factory-raw">运回入库</button>
           </div>
@@ -949,6 +951,35 @@ export function createMapController(
     syncUi(true);
   };
   confirmLoopBtn.onclick = finishLoopEdit;
+
+  dispatchCard.addEventListener('keydown', (e) => {
+    const opt = (e.target as HTMLElement)?.closest<HTMLButtonElement>('[role="option"][data-pick-good]');
+    if (!opt) return;
+    const listbox = opt.closest<HTMLElement>('[role="listbox"]');
+    if (!listbox) return;
+    const options = [...listbox.querySelectorAll<HTMLButtonElement>('[role="option"][data-pick-good]')];
+    const idx = options.indexOf(opt);
+    if (idx < 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowDown') nextIdx = (idx + 1) % options.length;
+    else if (e.key === 'ArrowUp') nextIdx = (idx - 1 + options.length) % options.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = options.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = options[nextIdx];
+      target.focus();
+      if (target.dataset.pickGood) {
+        selectedGood = target.dataset.pickGood as GoodId;
+        goodManuallyPicked = true;
+        syncUi(true);
+        const refocused = dispatchCard.querySelector<HTMLButtonElement>(
+          `[role="option"][data-pick-good="${selectedGood}"]`,
+        );
+        refocused?.focus();
+      }
+    }
+  });
 
   dispatchCard.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLButtonElement>('button');

@@ -9,6 +9,7 @@ import {
   STOCKS,
   STOCK_IDS,
   VEHICLES,
+  getRoadLink,
   type CityId,
   type GoodId,
 } from './balance';
@@ -403,10 +404,11 @@ function validBaseV2OrV3Core(state: LegacyV2State | GameState): boolean {
     typeof f.built === 'boolean' &&
     f.progressMs <= PHASE_A.factoryCycleMs &&
     (f.mode === undefined || f.mode === 'managed' || f.mode === 'self-operated') &&
-    (f.rawStock === undefined || (natural(f.rawStock) && f.rawStock <= PHASE_A.factoryRawCap)) &&
+    (f.rawStock === undefined ||
+      (natural(f.rawStock) && f.rawStock <= PHASE_A.factoryRawCapBoxTruck)) &&
     (f.rawCostBasis === undefined || natural(f.rawCostBasis)) &&
     (f.finishedStock === undefined ||
-      (natural(f.finishedStock) && f.finishedStock <= PHASE_A.factoryFinishedCap)) &&
+      (natural(f.finishedStock) && f.finishedStock <= PHASE_A.factoryFinishedCapBoxTruck)) &&
     (f.finishedCostBasis === undefined || natural(f.finishedCostBasis)) &&
     (f.selfBatches === undefined || natural(f.selfBatches));
   if (!factoryValid) return false;
@@ -434,13 +436,18 @@ function validBaseV2OrV3Core(state: LegacyV2State | GameState): boolean {
     ((v.cargoGoodId === null && v.cargoQuantity === 0 && v.cargoCost === 0 && v.lockedProfit === 0) ||
       (v.cargoGoodId !== null && GOOD_IDS.includes(v.cargoGoodId) && v.cargoQuantity > 0));
 
+  const link = getRoadLink(v.route.from, v.route.to);
   const durationValid =
     v.durationMs > 0 &&
-    VEHICLES.some(
-      (spec) =>
-        spec.cycleMs === v.durationMs ||
-        routeDurationMs(spec.id, v.route.from, v.route.to) === v.durationMs,
-    );
+    VEHICLES.some((spec) => {
+      if (spec.cycleMs === v.durationMs) return true;
+      for (let k = 0; k <= PHASE_B.rocketMaxSpeedBonusLaunches; k++) {
+        const speedMult = 1 - k * PHASE_B.rocketSpeedBonusPerLaunch;
+        const expected = Math.round((spec.cycleMs * link.distanceFactor * speedMult) / 100) * 100;
+        if (expected === v.durationMs) return true;
+      }
+      return false;
+    });
 
   const timingValid =
     v.status === 'traveling'

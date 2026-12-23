@@ -12,7 +12,10 @@ import { shortfall } from '../core/commands';
 import {
   batchQuote,
   commissionMatches,
+  factoryFinishedCap,
   factoryFinishedUnitPrice,
+  factoryRawCap,
+  factorySelfBatchUnits,
   getRouteQuote,
   heatExplain,
   msUntilNextMarketTick,
@@ -56,7 +59,17 @@ export interface DrawerThemeCallbacks {
     toggleClickThrough: () => void;
     hideToTray: () => void;
     realignDock: () => void;
+    getStartSkin: () => UiSkin;
+    setStartSkin: (next: UiSkin) => void;
   };
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 const TITLES: Record<DrawerTab, string> = {
@@ -295,8 +308,11 @@ export function createDrawerController(
       const b = batchQuote(state.simTimeMs);
       const gap = shortfall(state, PHASE_A.factoryCost);
       const pct = Math.round((f.progressMs / PHASE_A.factoryCycleMs) * 100);
-      const rawPct = Math.round((f.rawStock / PHASE_A.factoryRawCap) * 100);
-      const finPct = Math.round((f.finishedStock / PHASE_A.factoryFinishedCap) * 100);
+      const rawCap = factoryRawCap(state);
+      const finCap = factoryFinishedCap(state);
+      const selfUnits = factorySelfBatchUnits(state);
+      const rawPct = Math.round((f.rawStock / rawCap) * 100);
+      const finPct = Math.round((f.finishedStock / finCap) * 100);
       const glassRetailUnit = factoryFinishedUnitPrice('glass', state.simTimeMs, 0, false);
       const finPreview = quoteFactoryFinished(state, 'glass', false, false);
 
@@ -321,28 +337,28 @@ export function createDrawerController(
                     <span>每 60s 自动采购并批发出货 6 件，净赚约 +${money(b.net)}/批，无需车队维护。</span>
                   </button>
                   <button type="button" class="factory-mode-card ${f.mode === 'self-operated' ? 'is-selected' : ''}" data-factory-mode="self-operated" aria-pressed="${f.mode === 'self-operated'}">
-                    <strong>自营供应链（高溢价）</strong>
-                    <span>每 60s 加工 8 件！潮汐港运「回收电芯」入巷口库 → 成品直发玻璃湾（单价 ${money(glassRetailUnit)}），缺料自动保底。</span>
+                    <strong>自营供应链（高溢价 · ${selfUnits} 件/分${state.vehicle.tier === 'box-truck' ? ' 厢货扩容' : ''}）</strong>
+                    <span>每 60s 加工 ${selfUnits} 件！潮汐港运「回收电芯」入巷口库 → 成品直发玻璃湾（单价 ${money(glassRetailUnit)}），缺料自动保底。${state.vehicle.tier !== 'box-truck' ? '升级厢式货车后自动扩容至 14 件/分。' : ''}</span>
                   </button>
                 </div>
                 <div class="factory-stock-grid">
                   <div class="stock-meter">
                     <div class="sec-head">
                       <strong>原料仓 · 回收电芯</strong>
-                      <span>${f.rawStock} / ${PHASE_A.factoryRawCap} 件（成本 ${money(f.rawCostBasis)}）</span>
+                      <span>${f.rawStock} / ${rawCap} 件（成本 ${money(f.rawCostBasis)}）</span>
                     </div>
                     <div class="auto-progress"><span style="width:${rawPct}%"></span></div>
                   </div>
                   <div class="stock-meter">
                     <div class="sec-head">
                       <strong>成品仓 · 便携电源</strong>
-                      <span>${f.finishedStock} / ${PHASE_A.factoryFinishedCap} 件${finPreview ? ` · 直发玻璃湾预计 +${money(finPreview.net)}` : ''}</span>
+                      <span>${f.finishedStock} / ${finCap} 件${finPreview ? ` · 直发玻璃湾预计 +${money(finPreview.net)}` : ''}</span>
                     </div>
                     <div class="auto-progress"><span style="width:${finPct}%"></span></div>
                   </div>
                 </div>
                 <span class="auto-hint">
-                  供应链闭环：<b>潮汐港采购回收电芯 → 运回${CITIES[FACTORY_CITY].name}入原料仓 → 工坊加工 → 零现金提货直发玻璃湾</b>。开通 L2 多城环线后，规划「潮汐港 → ${CITIES[FACTORY_CITY].name} → 玻璃湾」即可全自动运转！（离线固定按 75% 托管基线补算，不损耗库存）
+                  供应链闭环：<b>潮汐港采购回收电芯 → 运回${CITIES[FACTORY_CITY].name}入原料仓 → 工坊加工 → 零现金提货直发玻璃湾</b>。L2 多城环线与 L3 智能调度均支持自营工坊自动补料提货！（离线固定按 75% 托管基线补算，不损耗库存）
                 </span>
               `
               : `
@@ -383,7 +399,7 @@ export function createDrawerController(
             .map(
               (entry) => `
               <li>
-                <span>${entry.text}</span>
+                <span>${escapeHtml(entry.text)}</span>
                 ${
                   entry.amount !== undefined
                     ? `<span class="${entry.amount >= 0 ? 'feed-pos' : 'feed-neg'}">${entry.amount >= 0 ? '+' : '−'}${money(Math.abs(entry.amount))}</span>`
@@ -408,6 +424,11 @@ export function createDrawerController(
     const lowPowerOn = theme.getLowPower();
     const isMuted = theme.getMuted();
     const desktopSnap = theme.desktop?.getSnapshot() ?? null;
+    const startSkin = theme.desktop?.getStartSkin() ?? 'pixel-hud';
+    const desktopWarningsHtml =
+      desktopSnap && desktopSnap.setupWarnings.length > 0
+        ? `<p class="dim-note" style="margin-top:6px;font-size:12px;color:var(--loss)">热键/环境提示：${escapeHtml(desktopSnap.setupWarnings.join('；'))}（可通过系统托盘菜单操作）</p>`
+        : '';
     const desktopHtml = theme.desktop
       ? `
       <div class="auto-box">
@@ -423,7 +444,15 @@ export function createDrawerController(
             老板键隐藏到托盘 (Ctrl+Alt+H)
           </button>
           <button type="button" class="btn-secondary" id="desktopRealignBtn">
-            重新贴底对齐
+            当前屏贴底对齐
+          </button>
+        </div>
+        <div class="btn-row" style="margin-top:6px">
+          <button type="button" class="${startSkin === 'pixel-hud' ? 'btn-primary' : 'btn-secondary'}" data-desktop-start="pixel-hud">
+            默认启动：168px 底栏（不抢焦点）
+          </button>
+          <button type="button" class="${startSkin === 'sheet' ? 'btn-primary' : 'btn-secondary'}" data-desktop-start="sheet">
+            默认启动：商业工作台（全窗）
           </button>
         </div>
         <p class="dim-note" id="optDesktopNote" style="margin-top:6px;font-size:12px">
@@ -433,6 +462,7 @@ export function createDrawerController(
               : '全局快捷键：Ctrl+Alt+H 老板键，Ctrl+Alt+T 鼠标穿透，Ctrl+Alt+D 切底栏/完整窗。'
           }
         </p>
+        ${desktopWarningsHtml}
       </div>
       `
       : '';
@@ -592,6 +622,13 @@ export function createDrawerController(
         theme.desktop!.realignDock();
       };
     }
+
+    body.querySelectorAll<HTMLButtonElement>('[data-desktop-start]').forEach((b) => {
+      b.onclick = () => {
+        theme.desktop?.setStartSkin(b.dataset.desktopStart as UiSkin);
+        renderBody();
+      };
+    });
 
     const soundOptBtn = body.querySelector<HTMLButtonElement>('#toggleSoundOptBtn');
     if (soundOptBtn) {

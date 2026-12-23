@@ -773,37 +773,60 @@ function drawAlleyAndRoom(
     // Rooftop planter
     put(rx0 + 3, by - rh - 4, 4, 2, rgb(shadeForAmbience([76, 148, 86], profile, 0.6)));
   } else if (level === 2) {
-    // Brick-and-glass bay-view loft with illuminated terrace
+    // Brick-and-glass bay-view loft with 1px dark structural framing, mullions & lit terrace
+    const ink = rgb(shadeForAmbience([30, 38, 52], profile, 0.85));
+    put(rx0 - 1, by - rh - 1, rw + 2, rh + 1, ink);
     put(rx0, by - rh, rw, rh, rgb(shadeForAmbience([188, 128, 108], profile, 0.65)));
     put(rx0, by - rh, 2, rh, rgb(litForAmbience([224, 168, 142], profile, 0.55)));
     put(rx0 + rw - 2, by - rh, 2, rh, rgb(shadeForAmbience([126, 78, 68], profile, 0.75)));
-    put(rx0 - 1, by - rh - 2, rw + 2, 2, rgb(shadeForAmbience([72, 86, 108], profile, 0.75)));
-    // Glass loft floors
+    put(rx0 - 2, by - rh - 3, rw + 4, 2, rgb(shadeForAmbience([72, 86, 108], profile, 0.75)));
+    put(rx0 - 1, by - rh - 2, rw + 2, 1, rgb(litForAmbience([154, 174, 198], profile, 0.5)));
+    // Glass loft floors with framed mullions & balconies
     for (let floor = 0; floor < 3; floor++) {
       const fy = by - 8 - floor * 8;
+      put(rx0 + 2, fy - 5, rw - 4, 6, ink);
       put(rx0 + 3, fy - 4, rw - 6, 4, rgb(floor === 2 ? [196, 234, 255] : [255, 226, 152], Math.max(0.35, winGlow)));
-      put(rx0 + Math.floor(rw / 2), fy - 4, 1, 4, rgb(shadeForAmbience([72, 82, 96], profile, 0.8)));
+      put(rx0 + Math.floor(rw / 2), fy - 4, 1, 4, ink);
+      put(rx0 + 3, fy, rw - 6, 1, rgb(shadeForAmbience([92, 106, 124], profile, 0.75)));
     }
-    // Warm string lights along roof edge
-    if (profile.neonAlpha > 0.1 || level >= 2) {
-      for (let sx = rx0 + 2; sx < rx0 + rw - 2; sx += 4) {
-        put(sx, by - rh - 3, 2, 1, rgb([255, 228, 134], Math.max(0.45, profile.neonAlpha)));
-      }
+    // Warm string lights along roof terrace
+    for (let sx = rx0 + 2; sx < rx0 + rw - 2; sx += 4) {
+      put(sx, by - rh - 4, 2, 1, rgb([255, 228, 134], Math.max(0.45, profile.neonAlpha)));
     }
   } else {
-    // Level 3: Executive glass HQ tower with rooftop garden & glowing crown
+    // Level 3: Executive coastal HQ with recessed glass atrium, stepped penthouse, outline & rooftop conservatory
+    const ink = rgb(shadeForAmbience([24, 34, 48], profile, 0.88));
+    put(rx0 - 1, by - rh - 1, rw + 2, rh + 1, ink);
     put(rx0, by - rh, rw, rh, rgb(shadeForAmbience([86, 118, 152], profile, 0.65)));
-    put(rx0, by - rh, 2, rh, rgb(litForAmbience([154, 206, 236], profile, 0.5)));
-    put(rx0 + rw - 3, by - rh, 3, rh, rgb(shadeForAmbience([52, 74, 104], profile, 0.8)));
-    for (let floor = 0; floor < 4; floor++) {
-      const fy = by - 7 - floor * 7;
-      put(rx0 + 3, fy - 4, rw - 7, 4, rgb(floor % 2 === 0 ? [255, 230, 156] : [164, 228, 255], Math.max(0.4, winGlow)));
+    put(rx0, by - rh, 2, rh, rgb(litForAmbience([166, 214, 242], profile, 0.45)));
+    put(rx0 + rw - 3, by - rh, 3, rh, rgb(shadeForAmbience([48, 70, 98], profile, 0.82)));
+    // Ground-floor double-height grand glass lobby with warm interior & canopy
+    put(rx0 + 2, by - 8, rw - 4, 8, ink);
+    put(rx0 + 3, by - 7, rw - 6, 7, rgb([255, 226, 152], Math.max(0.45, winGlow)));
+    put(rx0 + Math.floor(rw / 2) - 1, by - 7, 2, 7, rgb(shadeForAmbience([64, 86, 112], profile, 0.75)));
+    put(rx0 - 1, by - 9, rw + 2, 2, rgb(shadeForAmbience([54, 146, 168], profile, 0.55)));
+    // Upper curtain-wall floors with crisp vertical mullions & varied office light depth
+    for (let floor = 1; floor < 4; floor++) {
+      const fy = by - 9 - floor * 7;
+      put(rx0 + 2, fy - 4, rw - 4, 5, ink);
+      for (let bay = 0; bay < 3; bay++) {
+        const bx = rx0 + 3 + bay * 6;
+        const bw = bay === 1 ? 6 : 5;
+        const lit = (floor + bay) % 2 === 0;
+        const col = lit
+          ? rgb(bay === 1 ? [168, 232, 255] : [255, 228, 154], Math.max(0.42, winGlow))
+          : rgb(shadeForAmbience([58, 86, 118], profile, 0.78));
+        put(bx, fy - 3, bw, 3, col);
+      }
     }
-    // Crown & rooftop garden
-    put(rx0 - 1, by - rh - 2, rw + 2, 2, rgb(shadeForAmbience([62, 78, 102], profile, 0.75)));
-    put(rx0 + 2, by - rh - 4, 6, 2, rgb(shadeForAmbience([72, 166, 98], profile, 0.55)));
-    put(rx0 + rw - 6, by - rh - 7, 1, 5, rgb(shadeForAmbience([166, 184, 204], profile, 0.6)));
-    put(rx0 + rw - 6, by - rh - 8, 2, 1, rgb([106, 236, 255], 0.9));
+    // Stepped penthouse glass conservatory + rooftop garden + comms spire
+    put(rx0 - 2, by - rh - 2, rw + 4, 2, ink);
+    put(rx0 - 1, by - rh - 2, rw + 2, 1, rgb(litForAmbience([192, 224, 244], profile, 0.45)));
+    put(rx0 + 4, by - rh - 6, rw - 10, 4, ink);
+    put(rx0 + 5, by - rh - 5, rw - 12, 3, rgb([174, 232, 252], Math.max(0.42, winGlow)));
+    put(rx0 + 1, by - rh - 4, 4, 2, rgb(shadeForAmbience([72, 168, 98], profile, 0.55)));
+    put(rx0 + rw - 5, by - rh - 9, 1, 7, rgb(shadeForAmbience([178, 198, 216], profile, 0.6)));
+    put(rx0 + rw - 5, by - rh - 10, 2, 1, rgb([106, 236, 255], 0.92));
   }
   put(rx0 - 1, by, rw + 2, 1, rgb(profile.shadowInk, profile.shadowAlpha));
 }
@@ -911,24 +934,32 @@ function drawFactory(
     put(px, py, size, Math.max(2, size - 1), rgb([232, 236, 242], alpha));
   }
 
-  // Main workshop body
+  // Main workshop body with crisp 1px dark perimeter outline
+  const ink = rgb(shadeForAmbience([30, 38, 52], profile, 0.86));
+  put(x0 - 1, by - fh - 1, fw + 2, fh + 1, ink);
   put(x0, by - fh, fw, fh, rgb(shadeForAmbience([214, 218, 222], profile, 0.68)));
   put(x0, by - fh, 2, fh, rgb(litForAmbience([244, 246, 248], profile, 0.5)));
   put(x0 + fw - 3, by - fh, 3, fh, rgb(shadeForAmbience([162, 170, 180], profile, 0.78)));
 
-  // Sawtooth roofs with solar panel accents
+  // Sawtooth roofs with framed solar panel array
   for (let s = 0; s < 3; s++) {
-    const sx = x0 + s * 10;
+    const sx = x0 + s * 11;
+    put(sx - 1, by - fh - 5, 11, 5, ink);
     put(sx, by - fh - 4, 9, 4, rgb(shadeForAmbience([86, 114, 148], profile, 0.7)));
     put(sx + 1, by - fh - 3, 7, 2, rgb(litForAmbience([72, 152, 218], profile, 0.5)));
+    put(sx + 4, by - fh - 3, 1, 2, rgb(shadeForAmbience([204, 228, 246], profile, 0.45)));
   }
 
-  // Warm factory bay windows & roll-up door
+  // Framed warm factory bay windows & teal ribbed roll-up door
   const winGlow = Math.max(0.28, profile.lampAlpha);
+  put(x0 + 3, by - 14, 8, 6, ink);
   put(x0 + 4, by - 13, 6, 4, rgb([255, 220, 134], winGlow));
+  put(x0 + 12, by - 14, 8, 6, ink);
   put(x0 + 13, by - 13, 6, 4, rgb([255, 220, 134], winGlow));
-  put(x0 + 22, by - 9, 9, 9, rgb(shadeForAmbience([92, 102, 116], profile, 0.78)));
-  put(x0 + 23, by - 8, 7, 2, rgb(shadeForAmbience([132, 144, 158], profile, 0.7)));
+  put(x0 + 21, by - 10, 11, 10, ink);
+  put(x0 + 22, by - 9, 9, 9, rgb(shadeForAmbience([58, 136, 142], profile, 0.68)));
+  put(x0 + 23, by - 7, 7, 1, rgb(shadeForAmbience([108, 184, 188], profile, 0.6)));
+  put(x0 + 23, by - 4, 7, 1, rgb(shadeForAmbience([38, 96, 102], profile, 0.75)));
 
   // Tiny embedded production progress bar along the cornice
   const p = clamp01(factoryProgress);
@@ -1300,54 +1331,76 @@ function drawVehicle(
     put(wx, wy - 1, 1, 1, rgb(hub as unknown as RGB));
   };
 
+  const outlineCol = rgb([20, 30, 46]);
+
   if (vehicle.tier === 'trike') {
     const x0 = cx - 7;
-    // Cargo bed rear vs front cab depending on facing
     const bedX = f > 0 ? x0 : x0 + 6;
-    const cabX = f > 0 ? x0 + 6 : x0 + 2;
-    put(bedX, wy - 5, 7, 3, rgb(shadeForAmbience([78, 118, 146], profile, 0.55)));
+    const cabX = f > 0 ? x0 + 7 : x0 + 2;
+    // Crisp dark silhouette backing so A-Tao & trike pop against every district facade
+    put(bedX - 1, wy - 6, 9, 5, outlineCol);
+    put(bedX, wy - 5, 7, 3, rgb(shadeForAmbience([78, 126, 154], profile, 0.52)));
+    put(bedX, wy - 5, 7, 1, rgb(litForAmbience([148, 198, 222], profile, 0.45)));
     if (cargoColor) {
-      put(bedX + 1, wy - 8, 5, 3, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.35)));
+      put(bedX, wy - 9, 7, 4, outlineCol);
+      put(bedX + 1, wy - 8, 5, 3, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.3)));
     }
-    // Courier body & cap ('阿淘')
-    put(cabX, wy - 7, 3, 4, rgb(shadeForAmbience([226, 198, 152], profile, 0.45)));
-    put(cabX + (f > 0 ? 1 : 0), wy - 9, 2, 2, rgb([74, 152, 222]));
+    // Rider '阿淘' with signature blue cap & fluttering red courier scarf
+    put(cabX - 1, wy - 10, 5, 8, outlineCol);
+    put(cabX, wy - 7, 3, 4, rgb(shadeForAmbience([234, 206, 158], profile, 0.42)));
+    put(cabX + (f > 0 ? -1 : 2), wy - 7, 2, 1, rgb([218, 86, 56])); // red scarf tail
+    put(cabX + (f > 0 ? 1 : 0), wy - 9, 2, 2, rgb([74, 152, 222])); // cap
     put(cabX + (f > 0 ? 2 : -1), wy - 6, 3, 3, rgb(shadeForAmbience([58, 134, 192], profile, 0.5)));
     drawWheel(x0 + 2);
     drawWheel(x0 + 11);
   } else if (vehicle.tier === 'microvan') {
     const x0 = cx - 9;
-    put(x0, wy - 9, 18, 7, rgb(shadeForAmbience([240, 244, 248], profile, 0.4)));
+    // Crisp 1px dark vehicle outline
+    put(x0 - 1, wy - 10, 20, 9, outlineCol);
+    put(x0, wy - 9, 18, 7, rgb(shadeForAmbience([242, 245, 248], profile, 0.38)));
     put(x0, wy - 9, 18, 1, rgb([255, 255, 255]));
-    // Coastal stripe
-    put(x0, wy - 5, 18, 2, rgb(shadeForAmbience([62, 166, 168], profile, 0.45)));
-    // Cab windshield
+    // Coastal teal-and-amber wave livery matching lab-a microvan
+    put(x0, wy - 5, 18, 2, rgb(shadeForAmbience([46, 158, 168], profile, 0.42)));
+    put(x0, wy - 6, 18, 1, rgb(shadeForAmbience([232, 182, 92], profile, 0.4)));
+    // Cab windshield & side cargo window
     const winX = f > 0 ? x0 + 12 : x0 + 1;
-    put(winX, wy - 8, 5, 3, rgb(shadeForAmbience([84, 146, 198], profile, 0.5)));
-    // Cargo rack parcel on roof if loaded
+    const sideWinX = f > 0 ? x0 + 3 : x0 + 9;
+    put(winX, wy - 8, 5, 3, rgb(shadeForAmbience([84, 152, 208], profile, 0.45)));
+    put(sideWinX, wy - 8, 5, 2, rgb(shadeForAmbience([122, 168, 204], profile, 0.5)));
+    // Roof rack + loaded parcel
+    put(x0 + 2, wy - 11, 12, 1, outlineCol);
     if (cargoColor) {
-      const rx = f > 0 ? x0 + 2 : x0 + 8;
-      put(rx, wy - 11, 6, 2, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.3)));
+      const rx = f > 0 ? x0 + 3 : x0 + 8;
+      put(rx - 1, wy - 13, 8, 3, outlineCol);
+      put(rx, wy - 12, 6, 2, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.28)));
     }
     drawWheel(x0 + 4);
     drawWheel(x0 + 14);
   } else {
-    // box-truck (24x12 LP)
+    // box-truck (24x12 LP) with crisp outline, ribbed cargo box & signature wave stripe
     const x0 = cx - 12;
     const boxX = f > 0 ? x0 : x0 + 8;
     const cabX = f > 0 ? x0 + 16 : x0;
-    // Cargo container box
-    put(boxX, wy - 12, 16, 9, rgb(shadeForAmbience([244, 246, 248], profile, 0.42)));
+    // Outlined cargo container box
+    put(boxX - 1, wy - 13, 18, 11, outlineCol);
+    put(boxX, wy - 12, 16, 9, rgb(shadeForAmbience([244, 242, 232], profile, 0.4)));
     put(boxX, wy - 12, 16, 1, rgb([255, 255, 255]));
     put(boxX, wy - 4, 16, 1, rgb(shadeForAmbience([148, 158, 170], profile, 0.6)));
-    if (cargoColor) {
-      put(boxX + 3, wy - 9, 10, 3, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.25)));
-    } else {
-      put(boxX + 2, wy - 8, 12, 2, rgb(shadeForAmbience([72, 128, 186], profile, 0.45)));
+    // Corrugated box ribs
+    for (let rx = boxX + 3; rx < boxX + 15; rx += 4) {
+      put(rx, wy - 11, 1, 7, rgb(shadeForAmbience([212, 210, 200], profile, 0.5)));
     }
-    // Cab
-    put(cabX, wy - 9, 8, 7, rgb(shadeForAmbience([58, 96, 142], profile, 0.5)));
-    put(cabX + (f > 0 ? 3 : 1), wy - 8, 4, 3, rgb(shadeForAmbience([132, 204, 244], profile, 0.4)));
+    if (cargoColor) {
+      put(boxX + 2, wy - 9, 12, 3, rgb(shadeForAmbience(hexToRgb(cargoColor), profile, 0.25)));
+    } else {
+      put(boxX + 1, wy - 9, 14, 2, rgb(shadeForAmbience([46, 148, 168], profile, 0.42)));
+      put(boxX + 1, wy - 7, 14, 1, rgb(shadeForAmbience([226, 176, 86], profile, 0.42)));
+    }
+    // Outlined forward cab + windshield + bumper
+    put(cabX - 1, wy - 10, 10, 8, outlineCol);
+    put(cabX, wy - 9, 8, 7, rgb(shadeForAmbience([44, 124, 154], profile, 0.46)));
+    put(cabX + (f > 0 ? 3 : 1), wy - 8, 4, 3, rgb(shadeForAmbience([142, 212, 248], profile, 0.38)));
+    put(cabX + (f > 0 ? 6 : 0), wy - 4, 2, 1, rgb([244, 204, 112]));
     drawWheel(x0 + 4);
     drawWheel(x0 + 10);
     drawWheel(x0 + 20);

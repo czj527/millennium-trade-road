@@ -212,8 +212,11 @@ export const PHASE_A = {
   factoryAssemblyFeePerUnit: 32,
   factoryRawCap: 32,
   factoryFinishedCap: 32,
+  factoryRawCapBoxTruck: 56,
+  factoryFinishedCapBoxTruck: 56,
   factoryUnits: 6,
   factorySelfUnits: 8,
+  factorySelfUnitsBoxTruck: 14,
   factorySelfFallbackRate: 0.75,
   reserve: 400,
   operatingCostRate: 0.08,
@@ -400,7 +403,7 @@ export const ROCKET_STAGE_SPECS: Record<RocketStage, RocketStageDefinition> = {
 
 export const PHASE_B = {
   stockCapRatio: 0.2,
-  stockFeeRate: 0.004,
+  stockFeeRate: 0.002,
   stockMaxHistoryLength: 24,
   stockNewsDurationMs: 120_000,
   stockNewsRampMs: 48_000,
@@ -409,6 +412,9 @@ export const PHASE_B = {
   rocketLandingMs: 6_000,
   rocketCooldownMs: 600_000,
   rocketFirstLaunchReward: 48_000,
-  rocketRelaunchReward: 17_000,
+  rocketRelaunchReward: 22_000,
   rocketRelaunchCost: 12_000,
+  rocketSpeedBonusPerLaunch: 0.02,
+  rocketMaxSpeedBonusLaunches: 5,
+  roomOfflineBonusHoursPer5Items: 2,
 } as const;
